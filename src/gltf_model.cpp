@@ -718,7 +718,7 @@ void GltfModel::BuildBatches(ID3D11Device* device)
                     XMStoreFloat3(&n, XMVector3Normalize(XMVector3TransformNormal(XMLoadFloat3(&src.normal), nodeWorld)));
                     v.normal = n;
                     XMFLOAT3 t;
-                    XMStoreFloat3(&t, XMVector3Normalize(XMVector3TransformNormal(XMLoadFloat3(&src.tangent), nodeWorld)));
+                    XMStoreFloat3(&t, XMVector3Normalize(XMVector3TransformNormal(XMLoadFloat4(&src.tangent), nodeWorld)));
                     v.tangent = { t.x, t.y, t.z, src.tangent.w };
                     for (int k = 0; k < 4; ++k) { v.joints[k] = 0; v.weights[k] = 0.0f; }
                 }
