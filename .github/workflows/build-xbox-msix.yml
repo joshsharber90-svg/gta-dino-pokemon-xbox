@@ -21,12 +21,18 @@ jobs:
         shell: pwsh
         run: |
           $fxc = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\fxc.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Host "Using FXC: $($fxc.FullName)"
           & $fxc.FullName /T vs_5_0 /E MainVS   /nologo assets\shaders\pbr.hlsl /Fo $env:TEMP\MainVS.cso
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $fxc.FullName /T ps_5_0 /E MainPS   /nologo assets\shaders\pbr.hlsl /Fo $env:TEMP\MainPS.cso
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $fxc.FullName /T vs_5_0 /E ShadowVS /nologo assets\shaders\pbr.hlsl /Fo $env:TEMP\ShadowVS.cso
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $fxc.FullName /T vs_5_0 /E SkyVS    /nologo assets\shaders\pbr.hlsl /Fo $env:TEMP\SkyVS.cso
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           & $fxc.FullName /T ps_5_0 /E SkyPS    /nologo assets\shaders\pbr.hlsl /Fo $env:TEMP\SkyPS.cso
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Write-Host "All 5 HLSL shaders compiled cleanly!"
 
@@ -76,7 +82,7 @@ jobs:
           Export-Certificate -Cert $cert -FilePath "dist-xbox\GtaDinoPokemonXbox.cer" | Out-Null
 
           # Pack MSIX
-          $msixPath = "dist-xbox\GtaDinoPokemonXbox_1.0.0.0_x64.msix"
+          $msixPath = "dist-xbox\GtaDinoPokemonXbox_1.0.1.0_x64.msix"
           & "$sdkBin\MakeAppx.exe" pack /d msix_layout /p $msixPath /o
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

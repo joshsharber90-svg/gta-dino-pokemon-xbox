@@ -457,6 +457,8 @@ void CityWorld::Draw(
             d.material.uvScale,
             d.material.emissiveBoost
         };
+        // Static city surfaces use Poly Haven DirectX-convention normal maps
+        ocb.extraFlags = { d.material.normalSRV ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
         ctx->UpdateSubresource(objectCB, 0, nullptr, &ocb, 0, 0);
 
         if (!shadowPass)
@@ -491,9 +493,11 @@ void CityWorld::Draw(
         if (!e.isCar && !shadowPass && e.walkAnim >= 0)
             e.model->UpdateAnimation(e.walkAnim, e.animTime);
 
+        // car_concept.glb has minY = -0.16; lift it so the tires rest on the asphalt
+        const float drawY = e.pos.y + (e.isCar ? 0.16f : 0.0f);
         XMMATRIX ew = XMMatrixScaling(e.scale, e.scale, e.scale) *
                       XMMatrixRotationY(e.yaw) *
-                      XMMatrixTranslation(e.pos.x, e.pos.y, e.pos.z);
+                      XMMatrixTranslation(e.pos.x, drawY, e.pos.z);
         e.model->Draw(ctx, objectCB, boneCB, ew, fallbackWhite, shadowPass);
     }
 }

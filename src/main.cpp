@@ -35,6 +35,7 @@ static std::string WideToUtf8(const std::wstring& w)
 
 static float ApplyDeadzone(float v, float dz = 0.14f)
 {
+    if (!std::isfinite(v)) return 0.0f;
     if (std::fabs(v) < dz) return 0.0f;
     return (v > 0.0f ? (v - dz) : (v + dz)) / (1.0f - dz);
 }
@@ -49,10 +50,13 @@ public:
     void SetWindow(CoreWindow const& window)
     {
         m_window = window;
+        {
+            auto bounds = m_window.Bounds();
+            UpdatePixelSize(bounds.Width, bounds.Height);
+        }
         m_window.Closed([this](auto&&, auto&&) { m_running = false; });
         m_window.SizeChanged([this](auto&&, WindowSizeChangedEventArgs const& args) {
-            m_width = std::max(640u, static_cast<uint32_t>(args.Size().Width));
-            m_height = std::max(360u, static_cast<uint32_t>(args.Size().Height));
+            UpdatePixelSize(args.Size().Width, args.Size().Height);
             if (m_swapChain) ResizeSwapChain();
         });
     }
@@ -91,6 +95,30 @@ public:
     void Uninitialize() {}
 
 private:
+    // Convert CoreWindow size in DIPs to physical pixels so the swapchain renders at native TV resolution.
+    void UpdatePixelSize(float dipW, float dipH)
+    {
+        float scale = 1.0f;
+        try
+        {
+            scale = static_cast<float>(winrt::Windows::Graphics::Display::DisplayInformation::GetForCurrentView().RawPixelsPerViewPixel());
+        }
+        catch (...)
+        {
+            scale = 1.0f;
+        }
+        if (!std::isfinite(scale) || scale <= 0.0f) scale = 1.0f;
+
+        float pw = std::isfinite(dipW) ? dipW * scale : 1920.0f;
+        float ph = std::isfinite(dipH) ? dipH * scale : 1080.0f;
+        if (pw < 1.0f) pw = 1920.0f;
+        if (ph < 1.0f) ph = 1080.0f;
+        pw = std::clamp(pw, 1.0f, 3840.0f);
+        ph = std::clamp(ph, 1.0f, 2160.0f);
+        m_width = static_cast<uint32_t>(std::lround(pw));
+        m_height = static_cast<uint32_t>(std::lround(ph));
+    }
+
     bool InitD3D()
     {
         D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0 };
@@ -104,11 +132,11 @@ private:
         }
 
         ComPtr<IDXGIDevice3> dxgiDevice;
-        m_device.As(&dxgiDevice);
+        if (FAILED(m_device.As(&dxgiDevice)) || !dxgiDevice) return false;
         ComPtr<IDXGIAdapter> adapter;
-        dxgiDevice->GetAdapter(&adapter);
+        if (FAILED(dxgiDevice->GetAdapter(&adapter)) || !adapter) return false;
         ComPtr<IDXGIFactory2> factory;
-        adapter->GetParent(IID_PPV_ARGS(&factory));
+        if (FAILED(adapter->GetParent(IID_PPV_ARGS(&factory))) || !factory) return false;
 
         DXGI_SWAP_CHAIN_DESC1 scd = {};
         scd.Width = m_width;
@@ -126,20 +154,20 @@ private:
             return false;
         }
 
-        CreateBackBufferTargets();
+        if (!CreateBackBufferTargets()) return false;
         CreateShadowMap();
         m_fallbackWhite = CreateSolidTexture(m_device.Get(), 255, 255, 255, 255);
         return true;
     }
 
-    void CreateBackBufferTargets()
+    bool CreateBackBufferTargets()
     {
         m_rtv.Reset();
         m_dsv.Reset();
 
         ComPtr<ID3D11Texture2D> backBuf;
-        m_swapChain->GetBuffer(0, IID_PPV_ARGS(&backBuf));
-        m_device->CreateRenderTargetView(backBuf.Get(), nullptr, &m_rtv);
+        if (FAILED(m_swapChain->GetBuffer(0, IID_PPV_ARGS(&backBuf))) || !backBuf) return false;
+        if (FAILED(m_device->CreateRenderTargetView(backBuf.Get(), nullptr, &m_rtv))) return false;
 
         D3D11_TEXTURE2D_DESC dsd = {};
         dsd.Width = m_width;
@@ -151,8 +179,9 @@ private:
         dsd.BindFlags = D3D11_BIND_DEPTH_STENCIL;
 
         ComPtr<ID3D11Texture2D> depthTex;
-        m_device->CreateTexture2D(&dsd, nullptr, &depthTex);
-        m_device->CreateDepthStencilView(depthTex.Get(), nullptr, &m_dsv);
+        if (FAILED(m_device->CreateTexture2D(&dsd, nullptr, &depthTex)) || !depthTex) return false;
+        if (FAILED(m_device->CreateDepthStencilView(depthTex.Get(), nullptr, &m_dsv))) return false;
+        return true;
     }
 
     void ResizeSwapChain()
@@ -160,7 +189,7 @@ private:
         m_ctx->OMSetRenderTargets(0, nullptr, nullptr);
         m_rtv.Reset();
         m_dsv.Reset();
-        m_swapChain->ResizeBuffers(2, m_width, m_height, DXGI_FORMAT_B8G8R8A8_UNORM, 0);
+        if (FAILED(m_swapChain->ResizeBuffers(2, m_width, m_height, DXGI_FORMAT_B8G8R8A8_UNORM, 0))) return;
         CreateBackBufferTargets();
     }
 
@@ -295,7 +324,7 @@ private:
             bool lsPressed = (reading.Buttons & GamepadButtons::LeftThumbstick) == GamepadButtons::LeftThumbstick;
             if (lsPressed && !m_prevLsPressed) m_sprintToggle = !m_sprintToggle;
             m_prevLsPressed = lsPressed;
-            m_sprinting = m_sprintToggle || (reading.RightTrigger > 0.35);
+            m_sprinting = m_sprintToggle; // LS click only; RT reserved for roar/tools/weapons
             if (std::fabs(m_moveX) < 0.05f && std::fabs(m_moveZ) < 0.05f) m_sprintToggle = false;
         }
         else
@@ -316,7 +345,7 @@ private:
         }
 
         m_camYaw   += lookX * 2.3f * dt;
-        m_camPitch  = std::clamp(m_camPitch + lookY * 1.7f * dt, -0.35f, 1.05f);
+        m_camPitch  = std::clamp(m_camPitch - lookY * 1.7f * dt, -0.35f, 1.05f); // stick up -> camera lowers -> view pitches up
     }
 
     void RenderFrame(float totalTime)
@@ -386,6 +415,7 @@ private:
         m_world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_fallbackWhite.Get(), true);
 
         // PASS 2: Main PBR Pass
+        if (!m_rtv || !m_dsv) { m_swapChain->Present(1, 0); return; }
         float clearColor[4] = { 0.52f, 0.68f, 0.86f, 1.0f };
         ID3D11RenderTargetView* rtv = m_rtv.Get();
         m_ctx->OMSetRenderTargets(1, &rtv, m_dsv.Get());

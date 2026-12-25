@@ -40,6 +40,7 @@ struct alignas(16) ObjectCB
     XMFLOAT4   baseColorFactor;
     XMFLOAT4   pbrFactors;  // x = metallic, y = roughness, z = hasNormalMap, w = isSkinned
     XMFLOAT4   texFlags;    // x = hasBaseColorTex, y = hasRoughTex, z = uvScale, w = emissiveBoost
+    XMFLOAT4   extraFlags;  // x = normalFlipY (1 = DirectX normal map convention), yzw = reserved
 };
 
 static constexpr int MAX_BONES = 96;

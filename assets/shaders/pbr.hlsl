@@ -19,6 +19,7 @@ cbuffer ObjectCB : register(b1)
     float4 gBaseColorFactor;
     float4 gPbrFactors;     // x = metallic, y = roughness, z = hasNormalMap, w = isSkinned
     float4 gTexFlags;       // x = hasBaseColorTex, y = hasRoughTex, z = uvScale, w = emissiveBoost
+    float4 gExtraFlags;     // x = normalFlipY (1 = DirectX-convention normal map, e.g. Poly Haven city textures)
 };
 
 cbuffer BoneCB : register(b2)
@@ -221,6 +222,8 @@ float4 MainPS(VSOutput input) : SV_TARGET
         float3 T = normalize(input.worldTang.xyz - dot(input.worldTang.xyz, N) * N);
         float3 B = cross(N, T) * (input.worldTang.w < 0.0f ? -1.0f : 1.0f);
         float3 mapN = gNormalTex.Sample(gLinearWrap, input.uv).xyz * 2.0f - 1.0f;
+        // glTF normal maps are OpenGL convention (Y-up); Poly Haven *_nor.jpg are DirectX convention (Y-down)
+        if (gExtraFlags.x > 0.5f) mapN.y = -mapN.y;
         N = normalize(T * mapN.x + B * mapN.y + N * mapN.z);
     }
 
