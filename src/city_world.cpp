@@ -584,7 +584,7 @@ void CityWorld::Draw(
         if (wd.tamed) continue;
         GltfModel* mdl = GetSpeciesModel(gp, wd.speciesIdx);
         if (!mdl || !mdl->IsLoaded()) continue;
-        const auto& sp = gp.species[wd.speciesIdx];
+        const auto& sp = gp.species[std::clamp(wd.speciesIdx, 0, static_cast<int>(gp.species.size()) - 1)];
         int anim = mdl->FindAnimation("walk");
         mdl->UpdateAnimation(anim, wd.animTime);
         float sc = sp.targetHeight / 3.5f;
@@ -622,7 +622,7 @@ void CityWorld::Draw(
             }
             GltfModel* mdl = GetSpeciesModel(gp, d.speciesIdx);
             if (!mdl || !mdl->IsLoaded()) continue;
-            const auto& sp = gp.species[d.speciesIdx];
+            const auto& sp = gp.species[std::clamp(d.speciesIdx, 0, static_cast<int>(gp.species.size()) - 1)];
             int anim = mdl->FindAnimation("walk");
             mdl->UpdateAnimation(anim, d.animTime);
             float sc = gp.GetDinoEffectiveHeight(d) / 3.5f;
@@ -633,12 +633,13 @@ void CityWorld::Draw(
         }
 
         // Active Arena NPC opponent
-        if (p.arenaActive)
+        // LOCAL PVP (arenaBattleType == 1) spawns no NPC opponent.
+        if (p.arenaActive && p.arenaBattleType != 1)
         {
             GltfModel* mdl = GetSpeciesModel(gp, p.arenaNpcSpeciesIdx);
             if (mdl && mdl->IsLoaded())
             {
-                const auto& sp = gp.species[p.arenaNpcSpeciesIdx];
+                const auto& sp = gp.species[std::clamp(p.arenaNpcSpeciesIdx, 0, static_cast<int>(gp.species.size()) - 1)];
                 mdl->UpdateAnimation(mdl->FindAnimation("walk"), p.animTime);
                 float sc = sp.targetHeight / 3.3f;
                 XMMATRIX w = XMMatrixScaling(sc, sc, sc) * XMMatrixRotationY(p.arenaNpcYaw) * XMMatrixTranslation(p.arenaNpcPos.x, 0.0f, p.arenaNpcPos.z);

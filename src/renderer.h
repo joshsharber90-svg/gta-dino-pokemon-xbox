@@ -13,7 +13,7 @@ public:
     bool Init(void* coreWindowUnknown, uint32_t width, uint32_t height, const AssetResolver& resolver);
     bool Resize(uint32_t width, uint32_t height);
 
-    void RenderFrame(
+    HRESULT RenderFrame(
         CityWorld& world,
         const GameplayState& gp,
         const InputManager& input,
@@ -23,6 +23,9 @@ public:
         float daySpeed,
         const std::string& updaterStatus
     );
+
+    // v2.1 UWP lifecycle: release cached device memory on suspend.
+    void Trim();
 
     ID3D11Device* GetDevice() const { return m_device.Get(); }
     ID3D11DeviceContext* GetContext() const { return m_ctx.Get(); }

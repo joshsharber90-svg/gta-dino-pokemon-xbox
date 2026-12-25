@@ -6,7 +6,7 @@
 bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, float timeOfDay)
 {
     mjson::Value root = mjson::Value::Obj();
-    root["version"] = mjson::Value::Str("2.0.0.0");
+    root["version"] = mjson::Value::Str("2.1.0.0");
     root["timeOfDay"] = mjson::Value::Num(timeOfDay);
 
     mjson::Value playersArr = mjson::Value::Arr();

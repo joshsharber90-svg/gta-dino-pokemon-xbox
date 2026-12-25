@@ -96,6 +96,22 @@ static bool LoadShaderBytes(const std::string& csoPath, const std::string& hlslP
     return true;
 }
 
+// v2.1: bounds-safe species lookup. A shrunken remote dinosaurs.json (Wi-Fi content
+// update) can leave saved speciesIdx values out of range; never index past the end.
+static const DinoSpeciesDef& SafeSpecies(const GameplayState& gp, int idx)
+{
+    static const DinoSpeciesDef kFallback = [] {
+        DinoSpeciesDef d;
+        d.id = "unknown";
+        d.name = "Unknown Dino";
+        d.armorTiers = { "None", "None", "None", "None" };
+        return d;
+    }();
+    if (gp.species.empty()) return kFallback;
+    int i = std::clamp(idx, 0, static_cast<int>(gp.species.size()) - 1);
+    return gp.species[static_cast<size_t>(i)];
+}
+
 void HudRenderer::BuildFontTexture(ID3D11Device* device)
 {
     // 16x8 grid of 8x8 cells = 128x64 RGBA texture; cell (15,7) is solid white for rectangles!
@@ -191,6 +207,13 @@ bool HudRenderer::Init(ID3D11Device* device, ID3D11DeviceContext* /*ctx*/, const
     dsd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
     device->CreateDepthStencilState(&dsd, &m_noDepth);
 
+    D3D11_RASTERIZER_DESC rsd = {};
+    rsd.FillMode = D3D11_FILL_SOLID;
+    rsd.CullMode = D3D11_CULL_NONE;
+    rsd.DepthClipEnable = TRUE;
+    rsd.ScissorEnable = TRUE;
+    device->CreateRasterizerState(&rsd, &m_rsScissor);
+
     BuildFontTexture(device);
     m_verts.reserve(8192);
     return true;
@@ -201,6 +224,7 @@ void HudRenderer::BeginFrame(float screenW, float screenH)
     m_screenW = screenW;
     m_screenH = screenH;
     m_verts.clear();
+    m_ranges.clear();
 }
 
 void HudRenderer::PushQuad(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, const XMFLOAT4& col)
@@ -348,15 +372,16 @@ void HudRenderer::DrawMenuOverlay(
     else if (p.menu == MenuMode::DinoCare && !p.dinos.empty())
     {
         const auto& d = p.dinos[std::clamp(p.activeDinoIdx, 0, (int)p.dinos.size() - 1)];
-        const auto& sp = gp.species[d.speciesIdx];
-        const auto& st = gp.stages[std::clamp(d.stage, 0, (int)gp.stages.size() - 1)];
+        const auto& sp = SafeSpecies(gp, d.speciesIdx);
+        static const EvolutionStageDef kFallbackStage = [] { EvolutionStageDef e; e.name = "Dino"; return e; }();
+        const auto& st = gp.stages.empty() ? kFallbackStage : gp.stages[std::clamp(d.stage, 0, (int)gp.stages.size() - 1)];
         DrawText(px + 18, y, sc * 1.1f, "DINO CARE [LB/RB SWITCH, A SELECT, B CLOSE]", { 0.55f, 0.98f, 0.62f, 1 });
         y += step * 1.25f;
         DrawText(px + 20, y, sc, sp.name + " (" + (d.isEgg ? "EGG" : st.name) + ") HP:" + std::to_string((int)d.hp) + "/" + std::to_string((int)d.maxHp), { 1, 1, 1, 1 });
         y += step;
         DrawText(px + 20, y, sc, "HUNGER:" + std::to_string((int)d.hunger) + "%  REST:" + std::to_string((int)d.rest) + "%  XP:" + std::to_string(d.xp), { 0.85f, 0.95f, 1, 1 });
         y += step;
-        DrawText(px + 20, y, sc, "ARMOR: " + sp.armorTiers[std::clamp(d.armorTier, 0, 3)], { 0.98f, 0.85f, 0.5f, 1 });
+        DrawText(px + 20, y, sc, "ARMOR: " + (sp.armorTiers.empty() ? std::string("None") : sp.armorTiers[std::clamp(d.armorTier, 0, (int)sp.armorTiers.size() - 1)]), { 0.98f, 0.85f, 0.5f, 1 });
         y += step * 1.2f;
         drawRow(0, y, d.isEgg ? "HATCH EGG NOW" : ("FEED TREAT (" + std::to_string(p.treats) + ")")); y += step;
         drawRow(1, y, "REST (+100% REST & +25% HP)"); y += step;
@@ -393,13 +418,13 @@ void HudRenderer::DrawMenuOverlay(
         DrawText(px + 18, y, sc * 1.15f, "4X COLOSSEUM BATTLE ARENA SETUP", { 1.0f, 0.65f, 0.25f, 1 });
         y += step * 1.4f;
         drawRow(0, y, std::string("BATTLE MODE: ") + modeNames[p.arenaBattleType % 3]); y += step;
-        drawRow(1, y, "OPPONENT: " + gp.species[p.arenaNpcSpeciesIdx % gp.species.size()].name); y += step;
+        drawRow(1, y, "OPPONENT: " + SafeSpecies(gp, p.arenaNpcSpeciesIdx).name); y += step;
         drawRow(2, y, "START ARENA BATTLE!"); y += step;
         drawRow(3, y, "EXIT SETUP");
     }
     else if (p.menu == MenuMode::Pause)
     {
-        DrawText(px + 18, y, sc * 1.15f, "PAUSE MENU (V2.0.0.0 XBOX SERIES S)", { 0.95f, 0.85f, 0.45f, 1 });
+        DrawText(px + 18, y, sc * 1.15f, "PAUSE MENU (V2.1.0.0 XBOX SERIES S)", { 0.95f, 0.85f, 0.45f, 1 });
         y += step * 1.35f;
         drawRow(0, y, "RESUME GAME"); y += step;
         drawRow(1, y, "SAVE GAME NOW"); y += step;
@@ -418,6 +443,7 @@ void HudRenderer::DrawPlayerViewportHud(
     const std::string& updaterStatus,
     float daySpeed)
 {
+    const UINT rangeStart = static_cast<UINT>(m_verts.size());
     float sc = (vp.h < 600.0f) ? 1.45f : 1.9f;
     float pad = 16.0f;
 
@@ -446,7 +472,7 @@ void HudRenderer::DrawPlayerViewportHud(
     {
         const auto& d = p.dinos[std::clamp(p.activeDinoIdx, 0, (int)p.dinos.size() - 1)];
         DrawText(vp.x + pad + 10, vp.y + pad + 76, sc * 0.78f,
-            "DINO[Y]: " + gp.species[d.speciesIdx].name + (d.isEgg ? " (EGG)" : ""),
+            "DINO[Y]: " + SafeSpecies(gp, d.speciesIdx).name + (d.isEgg ? " (EGG)" : ""),
             { 0.58f, 0.96f, 0.65f, 1 });
     }
 
@@ -486,14 +512,22 @@ void HudRenderer::DrawPlayerViewportHud(
     }
 
     // Active Battle Arena Opponent Health Bar (strictly inside battling player's viewport!)
-    if (p.arenaActive)
+    if (p.arenaActive && p.arenaBattleType == 1)
+    {
+        float bw = std::min(vp.w * 0.45f, 360.0f);
+        float bx = vp.x + (vp.w - bw) * 0.5f;
+        float by = vp.y + 20.0f;
+        DrawRect(bx - 6, by - 6, bw + 12, 30, { 0.05f, 0.05f, 0.12f, 0.88f });
+        DrawText(bx, by, sc * 0.9f, "LOCAL PVP: DEFEAT THE OTHER PLAYERS", { 0.65f, 0.85f, 1.0f, 1 });
+    }
+    else if (p.arenaActive)
     {
         float bw = std::min(vp.w * 0.45f, 360.0f);
         float bx = vp.x + (vp.w - bw) * 0.5f;
         float by = vp.y + 20.0f;
         float frac = std::clamp(p.arenaNpcHp / std::max(p.arenaNpcMaxHp, 1.0f), 0.0f, 1.0f);
         DrawRect(bx - 6, by - 6, bw + 12, 42, { 0.12f, 0.05f, 0.05f, 0.88f });
-        DrawText(bx, by, sc * 0.9f, "ARENA OPPONENT: " + gp.species[p.arenaNpcSpeciesIdx].name, { 1.0f, 0.65f, 0.55f, 1 });
+        DrawText(bx, by, sc * 0.9f, "ARENA OPPONENT: " + SafeSpecies(gp, p.arenaNpcSpeciesIdx).name, { 1.0f, 0.65f, 0.55f, 1 });
         DrawRect(bx, by + 20, bw, 12, { 0.3f, 0.08f, 0.08f, 1 });
         DrawRect(bx, by + 20, bw * frac, 12, { 0.96f, 0.24f, 0.18f, 1 });
     }
@@ -511,10 +545,23 @@ void HudRenderer::DrawPlayerViewportHud(
     // Modal overlay if open
     if (p.menu != MenuMode::None)
         DrawMenuOverlay(vp, gp, p, updaterStatus, daySpeed);
+
+    // Record this player's vertex range with a scissor rect equal to their viewport,
+    // so long toasts/menus can never bleed into another split-screen quadrant.
+    HudRange rg;
+    rg.start = rangeStart;
+    rg.count = static_cast<UINT>(m_verts.size()) - rangeStart;
+    rg.rect.left = static_cast<LONG>(std::floor(std::max(0.0f, vp.x)));
+    rg.rect.top = static_cast<LONG>(std::floor(std::max(0.0f, vp.y)));
+    rg.rect.right = static_cast<LONG>(std::ceil(std::min(m_screenW, vp.x + vp.w)));
+    rg.rect.bottom = static_cast<LONG>(std::ceil(std::min(m_screenH, vp.y + vp.h)));
+    rg.useScissor = true;
+    if (rg.count > 0) m_ranges.push_back(rg);
 }
 
 void HudRenderer::DrawSplitDividers(float screenW, float screenH, int activePlayers)
 {
+    const UINT rangeStart = static_cast<UINT>(m_verts.size());
     XMFLOAT4 lineCol = { 0.04f, 0.06f, 0.09f, 1.0f };
     if (activePlayers == 2)
     {
@@ -525,11 +572,16 @@ void HudRenderer::DrawSplitDividers(float screenW, float screenH, int activePlay
         DrawRect(0, screenH * 0.5f - 2.0f, screenW, 4.0f, lineCol);
         DrawRect(screenW * 0.5f - 2.0f, 0, 4.0f, screenH, lineCol);
     }
+    HudRange rg;
+    rg.start = rangeStart;
+    rg.count = static_cast<UINT>(m_verts.size()) - rangeStart;
+    rg.useScissor = false;
+    if (rg.count > 0) m_ranges.push_back(rg);
 }
 
 void HudRenderer::EndFrame(ID3D11DeviceContext* ctx)
 {
-    if (m_verts.empty()) return;
+    if (m_verts.empty() || !m_vb || !m_vs || !m_ps) return;
 
     HudCB hcb = { { m_screenW, m_screenH }, { 0, 0 } };
     ctx->UpdateSubresource(m_cb.Get(), 0, nullptr, &hcb, 0, 0);
@@ -562,7 +614,26 @@ void HudRenderer::EndFrame(ID3D11DeviceContext* ctx)
     ctx->OMSetBlendState(m_alphaBlend.Get(), blendFactor, 0xFFFFFFFF);
     ctx->OMSetDepthStencilState(m_noDepth.Get(), 0);
 
-    ctx->Draw(static_cast<UINT>(m_verts.size()), 0);
+    if (m_rsScissor && !m_ranges.empty())
+    {
+        ctx->RSSetState(m_rsScissor.Get());
+        D3D11_RECT full = { 0, 0, static_cast<LONG>(std::ceil(m_screenW)), static_cast<LONG>(std::ceil(m_screenH)) };
+        for (const auto& rg : m_ranges)
+        {
+            if (rg.count == 0) continue;
+            D3D11_RECT rc = rg.useScissor ? rg.rect : full;
+            if (rc.right < rc.left) rc.right = rc.left;
+            if (rc.bottom < rc.top) rc.bottom = rc.top;
+            ctx->RSSetScissorRects(1, &rc);
+            ctx->Draw(rg.count, rg.start);
+        }
+        ctx->RSSetState(nullptr);
+    }
+    else
+    {
+        ctx->RSSetState(nullptr);
+        ctx->Draw(static_cast<UINT>(m_verts.size()), 0);
+    }
 
     ctx->OMSetBlendState(nullptr, blendFactor, 0xFFFFFFFF);
     ctx->OMSetDepthStencilState(nullptr, 0);

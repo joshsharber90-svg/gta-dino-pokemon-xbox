@@ -291,7 +291,7 @@ bool Renderer::Resize(uint32_t width, uint32_t height)
     return CreateSizeDependentResources();
 }
 
-void Renderer::RenderFrame(
+HRESULT Renderer::RenderFrame(
     CityWorld& world,
     const GameplayState& gp,
     const InputManager& input,
@@ -338,16 +338,50 @@ void Renderer::RenderFrame(
     // =========================================================================
     // 2. 2-CASCADE REAL-TIME DIRECTIONAL SHADOW MAPS (Near 35m + Far 180m)
     // =========================================================================
-    XMFLOAT3 focusPos = gp.players[0].pos;
-    auto buildLightVP = [&](float radius, float depthSpan) {
-        XMVECTOR center = XMVectorSet(focusPos.x, 0.0f, focusPos.z, 1.0f);
+    // v2.1: frame cascades around ALL active split-screen players (1-4), not just P1.
+    int shadowPlayers = std::clamp(activePlayers, 1, static_cast<int>(MAX_LOCAL_PLAYERS));
+    XMFLOAT3 p1 = gp.players[0].pos;
+    float cx = 0.0f, cz = 0.0f;
+    for (int i = 0; i < shadowPlayers; ++i) { cx += gp.players[i].pos.x; cz += gp.players[i].pos.z; }
+    cx /= static_cast<float>(shadowPlayers);
+    cz /= static_cast<float>(shadowPlayers);
+    float spread = 0.0f;   // max distance of any active player from the centroid
+    float fromP1 = 0.0f;   // max distance of any active player from P1
+    for (int i = 0; i < shadowPlayers; ++i)
+    {
+        float dx = gp.players[i].pos.x - cx, dz = gp.players[i].pos.z - cz;
+        spread = std::max(spread, std::sqrt(dx * dx + dz * dz));
+        float ex = gp.players[i].pos.x - p1.x, ez = gp.players[i].pos.z - p1.z;
+        fromP1 = std::max(fromP1, std::sqrt(ex * ex + ez * ez));
+    }
+    if (!std::isfinite(spread)) spread = 0.0f;
+    if (!std::isfinite(fromP1)) fromP1 = 0.0f;
+
+    // Cascade 0 (near): tight around P1 while everyone is close; once players separate,
+    // follow the group centroid but never grow past ~2x the original 35 m radius.
+    XMFLOAT3 nearCenter = p1;
+    float nearRadius = 35.0f;
+    if (shadowPlayers > 1 && fromP1 > 20.0f)
+    {
+        nearCenter = { cx, 0.0f, cz };
+        nearRadius = std::clamp(spread + 35.0f, 35.0f, 70.0f);
+    }
+    // Cascade 1 (far): centered on the centroid, expanded to cover every active player
+    // (plus margin), capped at 260 m.
+    XMFLOAT3 farCenter = (shadowPlayers > 1) ? XMFLOAT3{ cx, 0.0f, cz } : p1;
+    float farRadius = 180.0f;
+    if (shadowPlayers > 1)
+        farRadius = std::clamp(spread + 120.0f, 180.0f, 260.0f);
+
+    auto buildLightVP = [&](const XMFLOAT3& focus, float radius, float depthSpan) {
+        XMVECTOR center = XMVectorSet(focus.x, 0.0f, focus.z, 1.0f);
         XMVECTOR eye = XMVectorAdd(center, XMVectorScale(sunDirV, depthSpan * 0.5f));
         XMMATRIX lv = XMMatrixLookAtLH(eye, center, XMVectorSet(0, 1, 0, 0));
         XMMATRIX lp = XMMatrixOrthographicLH(radius * 2.0f, radius * 2.0f, 1.0f, depthSpan);
         return lv * lp;
     };
-    XMMATRIX lightVPNear = buildLightVP(35.0f, 160.0f);
-    XMMATRIX lightVPFar  = buildLightVP(180.0f, 360.0f);
+    XMMATRIX lightVPNear = buildLightVP(nearCenter, nearRadius, 160.0f + nearRadius);
+    XMMATRIX lightVPFar  = buildLightVP(farCenter, farRadius, 360.0f + farRadius);
 
     ID3D11ShaderResourceView* nullSRVs[6] = {};
     m_ctx->PSSetShaderResources(0, 6, nullSRVs);
@@ -442,7 +476,7 @@ void Renderer::RenderFrame(
         fcb.sunDir = { sunDirF.x, sunDirF.y, sunDirF.z, sunIntensity };
         fcb.sunColor = { sunRgb.x, sunRgb.y, sunRgb.z, 0.0042f };
         fcb.fogColor = { fogRgb.x, fogRgb.y, fogRgb.z, 55.0f };
-        fcb.skyParams = { dayFactor, 35.0f, 0.65f + dayFactor * 0.45f, nightLampBoost };
+        fcb.skyParams = { dayFactor, nearRadius, 0.65f + dayFactor * 0.45f, nightLampBoost };
         m_ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, &fcb, 0, 0);
 
         // 3a. Skybox
@@ -546,5 +580,13 @@ void Renderer::RenderFrame(
         hud.DrawSplitDividers(static_cast<float>(m_width), static_cast<float>(m_height), activePlayers);
     hud.EndFrame(m_ctx.Get());
 
-    m_swapChain->Present(1, 0);
+    return m_swapChain ? m_swapChain->Present(1, 0) : E_FAIL;
+}
+
+void Renderer::Trim()
+{
+    if (m_ctx) m_ctx->ClearState();
+    ComPtr<IDXGIDevice3> dxgiDevice;
+    if (m_device && SUCCEEDED(m_device.As(&dxgiDevice)) && dxgiDevice)
+        dxgiDevice->Trim();
 }

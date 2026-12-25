@@ -16,6 +16,16 @@ struct GltfMesh
     std::vector<GltfPrimitive> primitives;
 };
 
+// v2.1 draw-call batch: primitives sharing one material, merged into one VB/IB.
+struct GltfBatch
+{
+    ComPtr<ID3D11Buffer> vb;
+    ComPtr<ID3D11Buffer> ib;
+    uint32_t indexCount = 0;
+    int materialIndex = -1;
+    bool transparent = false;
+};
+
 struct GltfNode
 {
     std::string name;
@@ -81,9 +91,26 @@ public:
     float GetRadius() const { return m_radius; }
     bool IsLoaded() const { return !m_meshes.empty(); }
 
+    // Draw-call statistics (for diagnostics / review)
+    uint32_t GetSourcePrimitiveCount() const { return m_sourcePrimCount; }
+    uint32_t GetOpaqueBatchCount() const { return m_opaqueBatchCount; }
+    uint32_t GetTransparentBatchCount() const { return m_transparentBatchCount; }
+    bool HasShadowMesh() const { return m_shadowIndexCount > 0; }
+
 private:
     void ComputeWorldMatrices();
     void ComputeBounds();
+    void BuildBatches(ID3D11Device* device);
+    void DrawLegacy(
+        ID3D11DeviceContext* ctx,
+        ID3D11Buffer* objectCB,
+        ID3D11Buffer* boneCB,
+        const XMMATRIX& rootWorld,
+        ID3D11ShaderResourceView* fallbackWhite,
+        bool shadowPass,
+        bool transparentPass,
+        const XMFLOAT4& tintMul) const;
+    void UploadNodePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB) const;
 
     std::vector<PbrMaterial> m_materials;
     std::vector<GltfMesh> m_meshes;
@@ -91,6 +118,28 @@ private:
     std::vector<int> m_rootNodes;
     std::vector<GltfSkin> m_skins;
     std::vector<GltfAnimation> m_animations;
+
+    // CPU copies kept until batches are built (freed afterwards)
+    struct CpuPrim
+    {
+        std::vector<PbrVertex> verts;
+        std::vector<uint32_t> indices;
+        int materialIndex = -1;
+        bool hasSkin = false;
+    };
+    std::vector<std::vector<CpuPrim>> m_cpuMeshes;
+
+    std::vector<GltfBatch> m_batches;          // merged per material group
+    ComPtr<ID3D11Buffer> m_shadowVB;           // single combined opaque shadow mesh
+    ComPtr<ID3D11Buffer> m_shadowIB;
+    uint32_t m_shadowIndexCount = 0;
+    bool m_batched = false;                    // batches valid (unskinned models)
+    bool m_batchesUseNodePalette = false;      // animated rigid nodes -> node matrices as bones
+    bool m_anySkin = false;
+
+    uint32_t m_sourcePrimCount = 0;
+    uint32_t m_opaqueBatchCount = 0;
+    uint32_t m_transparentBatchCount = 0;
 
     float m_minY = 0.0f;
     float m_maxY = 1.0f;

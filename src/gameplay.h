@@ -243,6 +243,10 @@ public:
 
     void UpdateWorldGameplay(float dt, float totalTime);
 
+    // v2.1 Arena LOCAL PVP / MIXED: melee hit against other participating human players.
+    // Returns true if another human opponent was hit.
+    bool TryArenaPvpAttack(PlayerState& attacker, float dmg, AudioEngine& audio);
+
     static const char* GetToolName(ToolSlot s);
     float GetDinoEffectiveHeight(const OwnedDino& d) const;
     float GetDinoEffectiveDamage(const OwnedDino& d) const;

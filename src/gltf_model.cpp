@@ -230,6 +230,9 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
 
     // Meshes
     m_meshes.resize(data->meshes_count);
+    m_cpuMeshes.assign(data->meshes_count, {});
+    m_anySkin = false;
+    m_sourcePrimCount = 0;
     for (cgltf_size m = 0; m < data->meshes_count; ++m)
     {
         const cgltf_mesh& srcMesh = data->meshes[m];
@@ -341,6 +344,16 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
             D3D11_SUBRESOURCE_DATA iinit = { indices.data(), 0, 0 };
             if (FAILED(device->CreateBuffer(&ibd, &iinit, &gp.ib))) continue;
 
+            ++m_sourcePrimCount;
+            if (gp.hasSkin) m_anySkin = true;
+
+            CpuPrim cpu;
+            cpu.materialIndex = matIdx;
+            cpu.hasSkin = gp.hasSkin;
+            cpu.verts = std::move(verts);
+            cpu.indices = std::move(indices);
+            m_cpuMeshes[m].push_back(std::move(cpu));
+
             dstMesh.primitives.push_back(std::move(gp));
         }
     }
@@ -436,6 +449,9 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
     cgltf_free(data);
     ComputeWorldMatrices();
     ComputeBounds();
+    BuildBatches(device);
+    m_cpuMeshes.clear();
+    m_cpuMeshes.shrink_to_fit();
     return true;
 }
 
@@ -535,14 +551,230 @@ void GltfModel::ComputeWorldMatrices()
     for (int root : m_rootNodes) visit(root, id);
 }
 
-void GltfModel::ComputeBounds()
+namespace
 {
-    m_minY = 0.0f;
-    m_maxY = 2.0f;
-    m_radius = 1.5f;
+struct BatchGroup
+{
+    int materialIndex = -1;
+    std::vector<PbrVertex> verts;
+    std::vector<uint32_t> indices;
+};
+
+bool SameSrv(const ComPtr<ID3D11ShaderResourceView>& a, const ComPtr<ID3D11ShaderResourceView>& b)
+{
+    return a.Get() == b.Get();
 }
 
-void GltfModel::Draw(
+bool NearlyEq(float a, float b) { return std::fabs(a - b) < 1e-5f; }
+
+// Two materials belong to the same batch group when they bind the same textures and
+// carry the same alpha mode / factors (so one ObjectCB + SRV set shades both).
+bool SameMaterialGroup(const PbrMaterial& a, const PbrMaterial& b)
+{
+    return SameSrv(a.baseColorSRV, b.baseColorSRV) &&
+           SameSrv(a.normalSRV, b.normalSRV) &&
+           SameSrv(a.roughSRV, b.roughSRV) &&
+           a.isTransparent == b.isTransparent &&
+           a.isGlass == b.isGlass &&
+           a.normalFlipY == b.normalFlipY &&
+           a.nightEmissive == b.nightEmissive &&
+           NearlyEq(a.alphaCutoff, b.alphaCutoff) &&
+           NearlyEq(a.metallicFactor, b.metallicFactor) &&
+           NearlyEq(a.roughnessFactor, b.roughnessFactor) &&
+           NearlyEq(a.uvScale, b.uvScale) &&
+           NearlyEq(a.emissiveBoost, b.emissiveBoost) &&
+           NearlyEq(a.baseColorFactor.x, b.baseColorFactor.x) &&
+           NearlyEq(a.baseColorFactor.y, b.baseColorFactor.y) &&
+           NearlyEq(a.baseColorFactor.z, b.baseColorFactor.z) &&
+           NearlyEq(a.baseColorFactor.w, b.baseColorFactor.w);
+}
+
+bool CreateVBIB(ID3D11Device* device, const std::vector<PbrVertex>& verts, const std::vector<uint32_t>& indices,
+                ComPtr<ID3D11Buffer>& vb, ComPtr<ID3D11Buffer>& ib)
+{
+    if (verts.empty() || indices.empty()) return false;
+    D3D11_BUFFER_DESC vbd = {};
+    vbd.ByteWidth = static_cast<UINT>(verts.size() * sizeof(PbrVertex));
+    vbd.Usage = D3D11_USAGE_IMMUTABLE;
+    vbd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
+    D3D11_SUBRESOURCE_DATA vi = { verts.data(), 0, 0 };
+    if (FAILED(device->CreateBuffer(&vbd, &vi, &vb))) return false;
+
+    D3D11_BUFFER_DESC ibd = {};
+    ibd.ByteWidth = static_cast<UINT>(indices.size() * sizeof(uint32_t));
+    ibd.Usage = D3D11_USAGE_IMMUTABLE;
+    ibd.BindFlags = D3D11_BIND_INDEX_BUFFER;
+    D3D11_SUBRESOURCE_DATA ii = { indices.data(), 0, 0 };
+    if (FAILED(device->CreateBuffer(&ibd, &ii, &ib))) return false;
+    return true;
+}
+}
+
+void GltfModel::ComputeBounds()
+{
+    // Accurate bounds over every mesh instance, transformed by its node's bind-pose world matrix.
+    bool any = false;
+    XMFLOAT3 mn = { 0, 0, 0 }, mx = { 0, 0, 0 };
+    for (const auto& node : m_nodes)
+    {
+        if (node.meshIndex < 0 || node.meshIndex >= static_cast<int>(m_cpuMeshes.size())) continue;
+        XMMATRIX world = XMLoadFloat4x4(&node.worldMatrix);
+        for (const auto& prim : m_cpuMeshes[node.meshIndex])
+        {
+            for (const auto& v : prim.verts)
+            {
+                XMFLOAT3 wp;
+                XMStoreFloat3(&wp, XMVector3TransformCoord(XMLoadFloat3(&v.pos), world));
+                if (!std::isfinite(wp.x) || !std::isfinite(wp.y) || !std::isfinite(wp.z)) continue;
+                if (!any) { mn = mx = wp; any = true; continue; }
+                mn.x = std::min(mn.x, wp.x); mn.y = std::min(mn.y, wp.y); mn.z = std::min(mn.z, wp.z);
+                mx.x = std::max(mx.x, wp.x); mx.y = std::max(mx.y, wp.y); mx.z = std::max(mx.z, wp.z);
+            }
+        }
+    }
+    if (!any)
+    {
+        m_minY = 0.0f;
+        m_maxY = 2.0f;
+        m_radius = 1.5f;
+        return;
+    }
+    m_minY = mn.y;
+    m_maxY = mx.y;
+    float rx = std::max(std::fabs(mn.x), std::fabs(mx.x));
+    float rz = std::max(std::fabs(mn.z), std::fabs(mx.z));
+    m_radius = std::max(0.1f, std::sqrt(rx * rx + rz * rz));
+}
+
+void GltfModel::BuildBatches(ID3D11Device* device)
+{
+    m_batches.clear();
+    m_shadowVB.Reset();
+    m_shadowIB.Reset();
+    m_shadowIndexCount = 0;
+    m_batched = false;
+    m_batchesUseNodePalette = false;
+    m_opaqueBatchCount = 0;
+    m_transparentBatchCount = 0;
+
+    // Skinned models (e.g. soldier.glb) keep their per-primitive path: joints index a
+    // per-skin palette, so merging across skins would be incorrect.
+    if (m_anySkin || !m_skins.empty()) return;
+
+    const bool animated = !m_animations.empty();
+    if (animated && m_nodes.size() > static_cast<size_t>(MAX_BONES)) return; // cannot address nodes as bones
+    const bool bakeStatic = !animated;
+    m_batchesUseNodePalette = animated;
+
+    std::vector<BatchGroup> groups;
+    std::vector<PbrVertex> shadowVerts;
+    std::vector<uint32_t> shadowIndices;
+
+    for (size_t ni = 0; ni < m_nodes.size(); ++ni)
+    {
+        const GltfNode& node = m_nodes[ni];
+        if (node.meshIndex < 0 || node.meshIndex >= static_cast<int>(m_cpuMeshes.size())) continue;
+        if (node.skinIndex >= 0) continue;
+        XMMATRIX nodeWorld = XMLoadFloat4x4(&node.worldMatrix);
+
+        for (const auto& prim : m_cpuMeshes[node.meshIndex])
+        {
+            const bool hasMat = prim.materialIndex >= 0 && prim.materialIndex < static_cast<int>(m_materials.size());
+
+            // Find or create the material group
+            int gi = -1;
+            for (size_t g = 0; g < groups.size(); ++g)
+            {
+                const int gm = groups[g].materialIndex;
+                const bool gHasMat = gm >= 0 && gm < static_cast<int>(m_materials.size());
+                if (gHasMat != hasMat) continue;
+                if (!hasMat || gm == prim.materialIndex || SameMaterialGroup(m_materials[gm], m_materials[prim.materialIndex]))
+                {
+                    gi = static_cast<int>(g);
+                    break;
+                }
+            }
+            if (gi < 0)
+            {
+                BatchGroup ng;
+                ng.materialIndex = hasMat ? prim.materialIndex : -1;
+                groups.push_back(std::move(ng));
+                gi = static_cast<int>(groups.size()) - 1;
+            }
+
+            const bool transparent = hasMat ? m_materials[prim.materialIndex].isTransparent : false;
+            BatchGroup& grp = groups[gi];
+            const uint32_t base = static_cast<uint32_t>(grp.verts.size());
+            const uint32_t shadowBase = static_cast<uint32_t>(shadowVerts.size());
+
+            for (const auto& src : prim.verts)
+            {
+                PbrVertex v = src;
+                if (bakeStatic)
+                {
+                    // Static model (no animations): bake the node transform into the vertex.
+                    XMStoreFloat3(&v.pos, XMVector3TransformCoord(XMLoadFloat3(&src.pos), nodeWorld));
+                    XMFLOAT3 n;
+                    XMStoreFloat3(&n, XMVector3Normalize(XMVector3TransformNormal(XMLoadFloat3(&src.normal), nodeWorld)));
+                    v.normal = n;
+                    XMFLOAT3 t;
+                    XMStoreFloat3(&t, XMVector3Normalize(XMVector3TransformNormal(XMLoadFloat3(&src.tangent), nodeWorld)));
+                    v.tangent = { t.x, t.y, t.z, src.tangent.w };
+                    for (int k = 0; k < 4; ++k) { v.joints[k] = 0; v.weights[k] = 0.0f; }
+                }
+                else
+                {
+                    // Animated rigid hierarchy: vertex stays in node-local space; the node's
+                    // animated world matrix is supplied through the bone palette each draw.
+                    v.joints[0] = static_cast<uint32_t>(ni);
+                    v.joints[1] = v.joints[2] = v.joints[3] = 0;
+                    v.weights[0] = 1.0f;
+                    v.weights[1] = v.weights[2] = v.weights[3] = 0.0f;
+                }
+                grp.verts.push_back(v);
+                if (!transparent) shadowVerts.push_back(v);
+            }
+            for (uint32_t idx : prim.indices)
+            {
+                if (idx >= prim.verts.size()) idx = 0;
+                grp.indices.push_back(base + idx);
+                if (!transparent) shadowIndices.push_back(shadowBase + idx);
+            }
+        }
+    }
+
+    for (auto& g : groups)
+    {
+        GltfBatch b;
+        b.materialIndex = g.materialIndex;
+        b.indexCount = static_cast<uint32_t>(g.indices.size());
+        b.transparent = (g.materialIndex >= 0) ? m_materials[g.materialIndex].isTransparent : false;
+        if (!CreateVBIB(device, g.verts, g.indices, b.vb, b.ib)) continue;
+        if (b.transparent) ++m_transparentBatchCount; else ++m_opaqueBatchCount;
+        m_batches.push_back(std::move(b));
+    }
+
+    if (!shadowVerts.empty() && !shadowIndices.empty())
+    {
+        if (CreateVBIB(device, shadowVerts, shadowIndices, m_shadowVB, m_shadowIB))
+            m_shadowIndexCount = static_cast<uint32_t>(shadowIndices.size());
+    }
+
+    m_batched = !m_batches.empty();
+}
+
+void GltfModel::UploadNodePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB) const
+{
+    BoneCB bcb = {};
+    size_t count = std::min<size_t>(m_nodes.size(), MAX_BONES);
+    for (size_t i = 0; i < count; ++i)
+        bcb.bones[i] = m_nodes[i].worldMatrix;
+    for (size_t i = count; i < MAX_BONES; ++i)
+        XMStoreFloat4x4(&bcb.bones[i], XMMatrixIdentity());
+    ctx->UpdateSubresource(boneCB, 0, nullptr, &bcb, 0, 0);
+}
+
+void GltfModel::DrawLegacy(
     ID3D11DeviceContext* ctx,
     ID3D11Buffer* objectCB,
     ID3D11Buffer* boneCB,
@@ -652,5 +884,111 @@ void GltfModel::Draw(
             ctx->IASetIndexBuffer(prim.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
             ctx->DrawIndexed(prim.indexCount, 0, 0);
         }
+    }
+}
+
+void GltfModel::Draw(
+    ID3D11DeviceContext* ctx,
+    ID3D11Buffer* objectCB,
+    ID3D11Buffer* boneCB,
+    const XMMATRIX& rootWorld,
+    ID3D11ShaderResourceView* fallbackWhite,
+    bool shadowPass,
+    bool transparentPass,
+    const XMFLOAT4& tintMul) const
+{
+    if (!m_batched)
+    {
+        DrawLegacy(ctx, objectCB, boneCB, rootWorld, fallbackWhite, shadowPass, transparentPass, tintMul);
+        return;
+    }
+
+    UINT stride = sizeof(PbrVertex);
+    UINT offset = 0;
+
+    if (m_batchesUseNodePalette)
+        UploadNodePalette(ctx, boneCB);
+
+    auto fillCommon = [&](ObjectCB& ocb) {
+        XMStoreFloat4x4(&ocb.world, rootWorld);
+        XMMATRIX invT = XMMatrixTranspose(XMMatrixInverse(nullptr, rootWorld));
+        XMStoreFloat4x4(&ocb.normalMatrix, invT);
+    };
+
+    // Shadow cascades: one combined opaque mesh -> exactly 1 DrawIndexed per model instance.
+    if (shadowPass)
+    {
+        if (m_shadowIndexCount == 0 || !m_shadowVB || !m_shadowIB) return;
+        ObjectCB ocb = {};
+        fillCommon(ocb);
+        ocb.baseColorFactor = tintMul;
+        ocb.pbrFactors = { 0.0f, 0.7f, 0.0f, m_batchesUseNodePalette ? 1.0f : 0.0f };
+        ocb.texFlags = { 0.0f, 0.0f, 1.0f, 0.0f };
+        ocb.extraFlags = { 0.0f, 0.0f, 0.0f, 0.0f };
+        ctx->UpdateSubresource(objectCB, 0, nullptr, &ocb, 0, 0);
+        ID3D11Buffer* vb = m_shadowVB.Get();
+        ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
+        ctx->IASetIndexBuffer(m_shadowIB.Get(), DXGI_FORMAT_R32_UINT, 0);
+        ctx->DrawIndexed(m_shadowIndexCount, 0, 0);
+        return;
+    }
+
+    // Color passes: one draw per material group (opaque and glass/alpha-blend kept separate).
+    for (const auto& b : m_batches)
+    {
+        if (b.transparent != transparentPass) continue;
+        const PbrMaterial* mat = (b.materialIndex >= 0 && b.materialIndex < static_cast<int>(m_materials.size()))
+            ? &m_materials[b.materialIndex] : nullptr;
+
+        ObjectCB ocb = {};
+        fillCommon(ocb);
+        if (mat)
+        {
+            ocb.baseColorFactor = {
+                mat->baseColorFactor.x * tintMul.x,
+                mat->baseColorFactor.y * tintMul.y,
+                mat->baseColorFactor.z * tintMul.z,
+                mat->baseColorFactor.w * tintMul.w
+            };
+            ocb.pbrFactors = {
+                mat->metallicFactor,
+                mat->roughnessFactor,
+                mat->normalSRV ? 1.0f : 0.0f,
+                m_batchesUseNodePalette ? 1.0f : 0.0f
+            };
+            ocb.texFlags = {
+                mat->baseColorSRV ? 1.0f : 0.0f,
+                mat->roughSRV ? 1.0f : 0.0f,
+                mat->uvScale,
+                mat->emissiveBoost
+            };
+            ocb.extraFlags = {
+                mat->normalFlipY ? 1.0f : 0.0f,
+                mat->isGlass ? 1.0f : 0.0f,
+                mat->alphaCutoff,
+                mat->nightEmissive ? 1.0f : 0.0f
+            };
+            ID3D11ShaderResourceView* srvs[3] = {
+                mat->baseColorSRV ? mat->baseColorSRV.Get() : fallbackWhite,
+                mat->normalSRV ? mat->normalSRV.Get() : fallbackWhite,
+                mat->roughSRV ? mat->roughSRV.Get() : fallbackWhite
+            };
+            ctx->PSSetShaderResources(0, 3, srvs);
+        }
+        else
+        {
+            ocb.baseColorFactor = tintMul;
+            ocb.pbrFactors = { 0.0f, 0.7f, 0.0f, m_batchesUseNodePalette ? 1.0f : 0.0f };
+            ocb.texFlags = { 0.0f, 0.0f, 1.0f, 0.0f };
+            ocb.extraFlags = { 0.0f, 0.0f, 0.0f, 0.0f };
+            ID3D11ShaderResourceView* srvs[3] = { fallbackWhite, fallbackWhite, fallbackWhite };
+            ctx->PSSetShaderResources(0, 3, srvs);
+        }
+
+        ctx->UpdateSubresource(objectCB, 0, nullptr, &ocb, 0, 0);
+        ID3D11Buffer* vb = b.vb.Get();
+        ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
+        ctx->IASetIndexBuffer(b.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+        ctx->DrawIndexed(b.indexCount, 0, 0);
     }
 }

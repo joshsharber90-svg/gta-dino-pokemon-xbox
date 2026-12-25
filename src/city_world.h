@@ -71,6 +71,9 @@ public:
         bool transparentPass
     );
 
+    // Drop cached GPU models so Init can reload them on a fresh device.
+    void ReleaseGpuResourcesForReload() { m_dinoModels.clear(); }
+
     const std::vector<AABB>& GetColliders() const { return m_colliders; }
     ID3D11ShaderResourceView* GetSkySRV() const { return m_skySRV.Get(); }
     const std::vector<TrafficCar>& GetTrafficCars() const { return m_cars; }

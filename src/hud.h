@@ -54,6 +54,17 @@ private:
     ComPtr<ID3D11SamplerState> m_pointSampler;
     ComPtr<ID3D11BlendState>   m_alphaBlend;
     ComPtr<ID3D11DepthStencilState> m_noDepth;
+    ComPtr<ID3D11RasterizerState> m_rsScissor;
+
+    // Per-player HUD vertex ranges, each clipped to that player's viewport rect.
+    struct HudRange
+    {
+        UINT start = 0;
+        UINT count = 0;
+        D3D11_RECT rect = { 0, 0, 0, 0 };
+        bool useScissor = false;
+    };
+    std::vector<HudRange> m_ranges;
 
     static constexpr size_t MAX_HUD_VERTS = 32768;
     std::vector<HudVertex> m_verts;

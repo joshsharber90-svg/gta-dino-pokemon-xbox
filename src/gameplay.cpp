@@ -553,11 +553,53 @@ void GameplayState::HandleMenuInput(
             // Start Battle!
             p.arenaActive = true;
             p.menu = MenuMode::None;
-            p.arenaNpcMaxHp = species[p.arenaNpcSpeciesIdx].baseHp * 1.15f;
-            p.arenaNpcHp = p.arenaNpcMaxHp;
-            p.arenaNpcPos = { arenaCenter.x + 8.0f, 0.0f, arenaCenter.z - 8.0f };
-            p.arenaNpcAttackTimer = 1.6f;
-            p.toastText = "ARENA BATTLE STARTED! Use RT to Attack/Roar!";
+            if (p.arenaBattleType == 1)
+            {
+                // LOCAL PVP: spawn ZERO NPC opponents. Only participating human players fight.
+                p.arenaNpcHp = 0.0f;
+                p.arenaNpcMaxHp = 0.0f;
+                p.hp = p.maxHp;
+                int joined = 0;
+                for (int oi = 0; oi < MAX_LOCAL_PLAYERS; ++oi)
+                {
+                    PlayerState& o = players[oi];
+                    if (&o == &p) continue;
+                    if (!o.inArenaZone) continue;
+                    o.arenaActive = true;
+                    o.arenaBattleType = 1;
+                    o.hp = o.maxHp;
+                    if (o.menu == MenuMode::ArenaSetup) o.menu = MenuMode::None;
+                    ++joined;
+                }
+                p.toastText = (joined > 0)
+                    ? "LOCAL PVP STARTED! Fight the other players with RT!"
+                    : "LOCAL PVP: waiting for another player to enter the Arena!";
+            }
+            else
+            {
+                // VS NPC (0) and MIXED PLAYERS + NPCS (2): spawn the NPC opponent.
+                int npcSp = std::clamp(p.arenaNpcSpeciesIdx, 0, std::max(0, (int)species.size() - 1));
+                p.arenaNpcMaxHp = species.empty() ? 220.0f : species[npcSp].baseHp * 1.15f;
+                p.arenaNpcHp = p.arenaNpcMaxHp;
+                p.arenaNpcPos = { arenaCenter.x + 8.0f, 0.0f, arenaCenter.z - 8.0f };
+                p.arenaNpcAttackTimer = 1.6f;
+                p.toastText = "ARENA BATTLE STARTED! Use RT to Attack/Roar!";
+                if (p.arenaBattleType == 2)
+                {
+                    for (int oi = 0; oi < MAX_LOCAL_PLAYERS; ++oi)
+                    {
+                        PlayerState& o = players[oi];
+                        if (&o == &p || !o.inArenaZone) continue;
+                        o.arenaActive = true;
+                        o.arenaBattleType = 2;
+                        o.arenaNpcSpeciesIdx = p.arenaNpcSpeciesIdx;
+                        o.arenaNpcMaxHp = p.arenaNpcMaxHp;
+                        o.arenaNpcHp = p.arenaNpcHp;
+                        o.arenaNpcPos = p.arenaNpcPos;
+                        if (o.menu == MenuMode::ArenaSetup) o.menu = MenuMode::None;
+                    }
+                }
+            }
             p.toastTimer = 4.0f;
             audio.Play(SfxId::DinoRoar, 0.85f, species[p.arenaNpcSpeciesIdx].roarPitch);
         }
@@ -693,6 +735,63 @@ void GameplayState::HandleContextAction(PlayerState& p, AudioEngine& audio)
     }
 }
 
+bool GameplayState::TryArenaPvpAttack(PlayerState& attacker, float dmg, AudioEngine& audio)
+{
+    const float reach = (attacker.ridingDinoIdx >= 0) ? 7.5f : 4.5f;
+    PlayerState* best = nullptr;
+    float bestD = reach;
+    for (int oi = 0; oi < MAX_LOCAL_PLAYERS; ++oi)
+    {
+        PlayerState& o = players[oi];
+        if (&o == &attacker) continue;
+        if (!o.arenaActive || o.arenaBattleType == 0) continue; // must be a participating PVP/MIXED human
+        if (!o.inArenaZone) continue;
+        float d = physics::Dist2D(attacker.pos, o.pos);
+        if (d <= bestD) { bestD = d; best = &o; }
+    }
+    if (!best) return false;
+
+    audio.Play(SfxId::BattleHit, 0.85f, 1.0f);
+    best->hp -= dmg;
+    best->toastText = "Hit by Player " + std::to_string(attacker.playerIndex + 1) + "! HP " + std::to_string((int)std::max(0.0f, best->hp));
+    best->toastTimer = 1.2f;
+
+    if (best->hp <= 0.0f)
+    {
+        // Knocked out of this arena battle
+        best->arenaActive = false;
+        best->hp = best->maxHp;
+        best->toastText = "KNOCKED OUT by Player " + std::to_string(attacker.playerIndex + 1) + "!";
+        best->toastTimer = 4.0f;
+
+        // Win condition: no other participating human opponents remain standing.
+        int remaining = 0;
+        for (int oi = 0; oi < MAX_LOCAL_PLAYERS; ++oi)
+        {
+            const PlayerState& o = players[oi];
+            if (&o == &attacker) continue;
+            if (o.arenaActive && o.arenaBattleType != 0 && o.inArenaZone) ++remaining;
+        }
+        bool npcStillUp = (attacker.arenaBattleType == 2 && attacker.arenaNpcHp > 0.0f);
+        if (remaining == 0 && !npcStillUp)
+        {
+            attacker.arenaActive = false;
+            attacker.coins += 120;
+            AwardXp(attacker, 110, audio);
+            AdvanceQuest(attacker, "arena_win", 1, audio);
+            attacker.toastText = "PVP VICTORY! Last player standing! +120 Coins";
+            attacker.toastTimer = 5.0f;
+            audio.Play(SfxId::CoinReward, 0.85f, 1.05f);
+        }
+        else
+        {
+            attacker.toastText = "Knocked out Player " + std::to_string(best->playerIndex + 1) + "!";
+            attacker.toastTimer = 3.0f;
+        }
+    }
+    return true;
+}
+
 void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
 {
     p.attackFlash = 0.25f;
@@ -702,7 +801,14 @@ void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
     {
         auto& d = p.dinos[p.ridingDinoIdx];
         audio.Play(SfxId::DinoRoar, 0.8f, species[d.speciesIdx].roarPitch);
-        if (p.arenaActive && p.arenaPlayerAttackCooldown <= 0.0f)
+        if (p.arenaActive && p.arenaPlayerAttackCooldown <= 0.0f && (p.arenaBattleType == 1 || p.arenaBattleType == 2))
+        {
+            float dmg = GetDinoEffectiveDamage(d);
+            bool hitHuman = TryArenaPvpAttack(p, dmg, audio);
+            p.arenaPlayerAttackCooldown = 0.75f;
+            if (p.arenaBattleType == 1 || hitHuman || !p.arenaActive) return;
+        }
+        if (p.arenaActive && p.arenaBattleType != 1 && p.arenaPlayerAttackCooldown <= 0.0f)
         {
             float dmg = GetDinoEffectiveDamage(d);
             p.arenaNpcHp -= dmg;
@@ -723,8 +829,17 @@ void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
         return;
     }
 
-    // In Arena on foot -> Attack NPC opponent
-    if (p.arenaActive && p.arenaPlayerAttackCooldown <= 0.0f)
+    // In Arena on foot, LOCAL PVP / MIXED -> Attack other human players
+    if (p.arenaActive && (p.arenaBattleType == 1 || p.arenaBattleType == 2) && p.arenaPlayerAttackCooldown <= 0.0f)
+    {
+        float dmg = 26.0f + p.level * 5.0f;
+        bool hitHuman = TryArenaPvpAttack(p, dmg, audio);
+        p.arenaPlayerAttackCooldown = 0.65f;
+        if (p.arenaBattleType == 1 || hitHuman || !p.arenaActive) return;
+    }
+
+    // In Arena on foot -> Attack NPC opponent (VS NPC / MIXED only)
+    if (p.arenaActive && p.arenaBattleType != 1 && p.arenaPlayerAttackCooldown <= 0.0f)
     {
         float dmg = 26.0f + p.level * 5.0f;
         p.arenaNpcHp -= dmg;
@@ -1038,8 +1153,8 @@ void GameplayState::UpdatePlayer(
         p.arenaActive = false;
     }
 
-    // Active Arena NPC combat AI
-    if (p.arenaActive)
+    // Active Arena NPC combat AI (never runs in LOCAL PVP: no NPC exists there)
+    if (p.arenaActive && p.arenaBattleType != 1)
     {
         float dToP = physics::Dist2D(p.arenaNpcPos, p.pos);
         if (dToP > 4.2f)

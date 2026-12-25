@@ -4,13 +4,65 @@
 
 #include <windows.h>
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Security.Cryptography.h>
+#include <winrt/Windows.Security.Cryptography.Core.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.Web.Http.h>
+#include <algorithm>
+#include <cctype>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 
 namespace fs = std::filesystem;
+
+static constexpr uint64_t kMaxManifestBytes = 2ull * 1024ull * 1024ull;   // 2 MB
+static constexpr uint64_t kMaxFileBytes     = 64ull * 1024ull * 1024ull;  // 64 MB
+
+// v2.1 hardening: reject unsafe manifest paths.
+static bool IsSafeRelativePath(const std::string& rel)
+{
+    if (rel.empty()) return false;
+    if (rel.find("..") != std::string::npos) return false;
+    if (rel[0] == '/' || rel[0] == '\\') return false;
+    if (rel.find(':') != std::string::npos) return false; // drive letters / NTFS streams / URLs
+    for (unsigned char c : rel)
+    {
+        if (c < 0x20 || c == 0x7F) return false; // control characters
+    }
+    return true;
+}
+
+static std::string ToLowerAscii(std::string s)
+{
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
+}
+
+// SHA-256 lowercase hex digest via WinRT Cryptography.
+static bool Sha256Hex(const std::string& bytes, std::string& outHex)
+{
+    try
+    {
+        using namespace winrt::Windows::Security::Cryptography;
+        using namespace winrt::Windows::Security::Cryptography::Core;
+        auto alg = HashAlgorithmProvider::OpenAlgorithm(HashAlgorithmNames::Sha256());
+        winrt::Windows::Storage::Streams::DataWriter writer;
+        if (!bytes.empty())
+        {
+            writer.WriteBytes(winrt::array_view<const uint8_t>(
+                reinterpret_cast<const uint8_t*>(bytes.data()),
+                reinterpret_cast<const uint8_t*>(bytes.data()) + bytes.size()));
+        }
+        auto hash = alg.HashData(writer.DetachBuffer());
+        outHex = ToLowerAscii(winrt::to_string(CryptographicBuffer::EncodeToHexString(hash)));
+        return true;
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
 
 static std::wstring Utf8ToWide(const std::string& s)
 {
@@ -21,7 +73,7 @@ static std::wstring Utf8ToWide(const std::string& s)
     return out;
 }
 
-static bool DownloadToString(const std::string& url, std::string& outBytes)
+static bool DownloadToString(const std::string& url, std::string& outBytes, uint64_t maxBytes)
 {
     try
     {
@@ -32,6 +84,8 @@ static bool DownloadToString(const std::string& url, std::string& outBytes)
         auto buf = resp.Content().ReadAsBufferAsync().get();
         auto reader = winrt::Windows::Storage::Streams::DataReader::FromBuffer(buf);
         uint32_t len = buf.Length();
+        // v2.1 hardening: reject oversized downloads before copying them anywhere.
+        if (static_cast<uint64_t>(len) > maxBytes) return false;
         outBytes.resize(len);
         if (len > 0)
         {
@@ -101,7 +155,7 @@ void ContentUpdater::WorkerThread()
         }
 
         std::string remoteManifestStr;
-        if (!DownloadToString(manifestUrl, remoteManifestStr))
+        if (!DownloadToString(manifestUrl, remoteManifestStr, kMaxManifestBytes))
         {
             setStatus("Offline (using installed content)");
             m_busy.store(false);
@@ -129,7 +183,8 @@ void ContentUpdater::WorkerThread()
         const auto& filesArr = remoteJson.Get("files");
 
         int totalToUpdate = 0;
-        std::vector<std::pair<std::string, std::string>> pending; // (relPath, versionKey)
+        struct PendingFile { std::string rel; std::string key; std::string sha; };
+        std::vector<PendingFile> pending;
         if (filesArr.IsArray())
         {
             for (const auto& entry : filesArr.aVal)
@@ -137,13 +192,13 @@ void ContentUpdater::WorkerThread()
                 std::string rel = entry.Get("path").AsString();
                 std::string ver = entry.Get("version").AsString();
                 std::string sha = entry.Get("sha256").AsString();
-                if (rel.empty() || rel.find("..") != std::string::npos) continue;
+                if (!IsSafeRelativePath(rel)) continue;
                 std::string key = ver + ":" + sha;
                 std::string curKey = installedJson.Get("files").Get(rel).AsString();
                 std::string localFile = m_localContentDir + "/" + rel;
                 if (curKey != key || !AssetResolver::FileExists(localFile))
                 {
-                    pending.push_back({ rel, key });
+                    pending.push_back({ rel, key, sha });
                 }
             }
         }
@@ -159,15 +214,30 @@ void ContentUpdater::WorkerThread()
         int downloaded = 0;
         for (int i = 0; i < totalToUpdate; ++i)
         {
-            const auto& rel = pending[i].first;
+            const auto& rel = pending[i].rel;
             setStatus("Downloading " + std::to_string(i + 1) + "/" + std::to_string(totalToUpdate) + ": " + rel);
             std::string fileBytes;
-            if (DownloadToString(baseUrl + rel, fileBytes))
+            if (DownloadToString(baseUrl + rel, fileBytes, kMaxFileBytes))
             {
+                // v2.1: verify sha256 when the manifest supplies one.
+                std::string expect = ToLowerAscii(pending[i].sha);
+                if (!expect.empty())
+                {
+                    std::string actual;
+                    if (!Sha256Hex(fileBytes, actual) || actual != expect)
+                    {
+                        // Mismatch: discard download, keep the existing asset.
+                        std::error_code rmEc;
+                        fs::remove(m_localContentDir + "/" + rel + ".tmp", rmEc);
+                        setStatus("Checksum mismatch, skipped: " + rel);
+                        continue;
+                    }
+                }
+                if (fileBytes.size() > kMaxFileBytes) continue;
                 std::string dstPath = m_localContentDir + "/" + rel;
                 if (AssetResolver::WriteTextFileAtomic(dstPath, fileBytes))
                 {
-                    installedJson["files"][rel] = mjson::Value::Str(pending[i].second);
+                    installedJson["files"][rel] = mjson::Value::Str(pending[i].key);
                     ++downloaded;
                 }
             }

@@ -40,7 +40,21 @@ class XboxGameApp : public implements<XboxGameApp, IFrameworkViewSource, IFramew
 {
 public:
     IFrameworkView CreateView() { return *this; }
-    void Initialize(CoreApplicationView const&) {}
+    void Initialize(CoreApplicationView const&)
+    {
+        // v2.1: UWP suspend/resume lifecycle.
+        CoreApplication::Suspending([this](auto&&, SuspendingEventArgs const& args) {
+            auto deferral = args.SuspendingOperation().GetDeferral();
+            if (m_rendererReady && !m_savePath.empty())
+                SaveSystem::Save(m_savePath, m_gameplay, m_timeOfDay);
+            if (m_rendererReady)
+                m_renderer.Trim();
+            deferral.Complete();
+        });
+        CoreApplication::Resuming([this](auto&&, auto&&) {
+            m_resumed = true;
+        });
+    }
 
     void SetWindow(CoreWindow const& window)
     {
@@ -65,6 +79,7 @@ public:
         std::string localRoot = WideToUtf8(ApplicationData::Current().LocalFolder().Path().c_str());
         std::string localContentDir = localRoot + "/content";
         std::string savePath = localRoot + "/savegame.json";
+        m_savePath = savePath;
 
         m_resolver.Init(pkgRoot + "/assets", localContentDir);
 
@@ -76,14 +91,17 @@ public:
             return;
         m_rendererReady = true;
 
-        m_hud.Init(m_renderer.GetDevice(), m_renderer.GetContext(), m_resolver);
+        m_hudReady = m_hud.Init(m_renderer.GetDevice(), m_renderer.GetContext(), m_resolver);
+        if (!m_hudReady)
+            OutputDebugStringA("GtaDinoPokemonXbox: HUD initialization failed; continuing without HUD.\n");
         m_audio.Init();
 
         m_gameplay.LoadData(m_resolver);
         m_gameplay.InitNewGame(1);
 
-        float timeOfDay = 0.24f; // bright morning sun
-        SaveSystem::Load(savePath, m_gameplay, timeOfDay);
+        m_timeOfDay = 0.24f; // bright morning sun
+        SaveSystem::Load(savePath, m_gameplay, m_timeOfDay);
+        float& timeOfDay = m_timeOfDay;
 
         m_world.Init(m_renderer.GetDevice(), m_renderer.GetContext(), m_resolver, m_gameplay);
 
@@ -149,7 +167,16 @@ public:
                 m_gameplay.players[0].toastTimer = 4.5f;
             }
 
-            m_renderer.RenderFrame(
+            if (m_resumed)
+            {
+                // Avoid a huge dt spike after resume.
+                m_resumed = false;
+                prevTime = std::chrono::steady_clock::now();
+            }
+
+            if (!m_rendererReady) continue;
+
+            HRESULT presentHr = m_renderer.RenderFrame(
                 m_world,
                 m_gameplay,
                 m_input,
@@ -159,6 +186,21 @@ public:
                 daySpeed,
                 m_updater.GetStatus()
             );
+
+            // v2.1: device removed / reset recovery.
+            if (presentHr == DXGI_ERROR_DEVICE_REMOVED || presentHr == DXGI_ERROR_DEVICE_RESET)
+            {
+                OutputDebugStringA("GtaDinoPokemonXbox: D3D device removed/reset; recreating device.\n");
+                m_rendererReady = false;
+                if (m_renderer.Init(winrt::get_unknown(m_window), m_width, m_height, m_resolver))
+                {
+                    m_rendererReady = true;
+                    m_hudReady = m_hud.Init(m_renderer.GetDevice(), m_renderer.GetContext(), m_resolver);
+                    m_world.ReleaseGpuResourcesForReload();
+                    m_world.Init(m_renderer.GetDevice(), m_renderer.GetContext(), m_resolver, m_gameplay);
+                }
+                prevTime = std::chrono::steady_clock::now();
+            }
         }
 
         // Save cleanly on exit
@@ -188,6 +230,10 @@ private:
     }
 
     CoreWindow m_window{ nullptr };
+    std::string m_savePath;
+    float m_timeOfDay = 0.24f;
+    bool m_resumed = false;
+    bool m_hudReady = false;
     bool m_running = true;
     bool m_rendererReady = false;
     uint32_t m_width = 1920;
