@@ -27,6 +27,10 @@ public:
     // v2.1 UWP lifecycle: release cached device memory on suspend.
     void Trim();
 
+    // v2.1 device-lost recovery: release every D3D11/DXGI object owned by the renderer
+    // (including the swap chain) so a new device + swap chain can be created on the same CoreWindow.
+    void Reset();
+
     ID3D11Device* GetDevice() const { return m_device.Get(); }
     ID3D11DeviceContext* GetContext() const { return m_ctx.Get(); }
     uint32_t GetWidth() const { return m_width; }

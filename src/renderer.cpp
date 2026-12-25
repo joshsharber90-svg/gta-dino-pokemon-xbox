@@ -183,8 +183,73 @@ bool Renderer::InitShaders(const AssetResolver& resolver)
     return true;
 }
 
+void Renderer::Reset()
+{
+    // Unbind everything first so the immediate context drops its references.
+    if (m_ctx)
+    {
+        m_ctx->ClearState();
+        m_ctx->Flush();
+    }
+
+    // Size-dependent targets (backbuffer, HDR, depth, bloom, shadow cascades).
+    m_backbufferRTV.Reset();
+    m_hdrRTV.Reset();
+    m_hdrSRV.Reset();
+    m_hdrTex.Reset();
+    m_dsv.Reset();
+    for (int i = 0; i < 2; ++i)
+    {
+        m_bloomRTV[i].Reset();
+        m_bloomSRV[i].Reset();
+    }
+    m_shadowNearDSV.Reset();
+    m_shadowNearSRV.Reset();
+    m_shadowFarDSV.Reset();
+    m_shadowFarSRV.Reset();
+
+    // Shaders and input layout.
+    m_mainVS.Reset();
+    m_mainPS.Reset();
+    m_shadowVS.Reset();
+    m_skyVS.Reset();
+    m_skyPS.Reset();
+    m_pbrLayout.Reset();
+    m_postVS.Reset();
+    m_bloomBrightPS.Reset();
+    m_bloomBlurPS.Reset();
+    m_compositePS.Reset();
+
+    // Constant buffers.
+    m_frameCB.Reset();
+    m_objectCB.Reset();
+    m_boneCB.Reset();
+    m_postCB.Reset();
+
+    // States and samplers.
+    m_linearWrap.Reset();
+    m_linearClamp.Reset();
+    m_shadowCmp.Reset();
+    m_rsSolid.Reset();
+    m_rsShadow.Reset();
+    m_dsDefault.Reset();
+    m_dsDepthReadOnly.Reset();
+    m_dsSky.Reset();
+    m_bsAlpha.Reset();
+    m_fallbackWhite.Reset();
+
+    // Swap chain must be gone before CreateSwapChainForCoreWindow is called again
+    // on the same CoreWindow (otherwise DXGI_ERROR_INVALID_CALL).
+    m_swapChain.Reset();
+    m_ctx.Reset();
+    m_device.Reset();
+}
+
 bool Renderer::Init(void* coreWindowUnknown, uint32_t width, uint32_t height, const AssetResolver& resolver)
 {
+    // Drop any previous device/swap chain first (no-op on the very first call).
+    Reset();
+
     m_width = std::max(1u, width);
     m_height = std::max(1u, height);
 

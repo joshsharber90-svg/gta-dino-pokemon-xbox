@@ -160,8 +160,26 @@ void HudRenderer::BuildFontTexture(ID3D11Device* device)
         device->CreateShaderResourceView(tex.Get(), nullptr, &m_fontSRV);
 }
 
+void HudRenderer::Reset()
+{
+    m_vs.Reset();
+    m_ps.Reset();
+    m_layout.Reset();
+    m_cb.Reset();
+    m_vb.Reset();
+    m_fontSRV.Reset();
+    m_pointSampler.Reset();
+    m_alphaBlend.Reset();
+    m_noDepth.Reset();
+    m_rsScissor.Reset();
+    m_ranges.clear();
+    m_verts.clear();
+}
+
 bool HudRenderer::Init(ID3D11Device* device, ID3D11DeviceContext* /*ctx*/, const AssetResolver& resolver)
 {
+    Reset(); // start from clean ComPtrs if re-initialized on a fresh device
+
     std::vector<uint8_t> vsBytes, psBytes;
     if (!LoadShaderBytes(resolver.Resolve("shaders/HudVS.cso"), resolver.Resolve("shaders/hud.hlsl"), "HudVS", "vs_5_0", vsBytes)) return false;
     if (!LoadShaderBytes(resolver.Resolve("shaders/HudPS.cso"), resolver.Resolve("shaders/hud.hlsl"), "HudPS", "ps_5_0", psBytes)) return false;

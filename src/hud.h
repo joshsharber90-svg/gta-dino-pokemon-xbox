@@ -21,6 +21,8 @@ class HudRenderer
 {
 public:
     bool Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const AssetResolver& resolver);
+    // v2.1 device-lost recovery: release all HUD GPU objects before the old device goes away.
+    void Reset();
     void BeginFrame(float screenW, float screenH);
 
     void DrawRect(float x, float y, float w, float h, const XMFLOAT4& color);

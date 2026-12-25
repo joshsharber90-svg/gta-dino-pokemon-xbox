@@ -761,6 +761,21 @@ void GltfModel::BuildBatches(ID3D11Device* device)
     }
 
     m_batched = !m_batches.empty();
+
+    // Merged batches (and the combined shadow mesh) are the only buffers drawn when
+    // m_batched is true, so free the per-primitive GPU buffers instead of keeping a
+    // second copy of the geometry in VRAM.
+    if (m_batched)
+    {
+        for (auto& mesh : m_meshes)
+        {
+            for (auto& prim : mesh.primitives)
+            {
+                prim.vb.Reset();
+                prim.ib.Reset();
+            }
+        }
+    }
 }
 
 void GltfModel::UploadNodePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB) const

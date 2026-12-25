@@ -74,6 +74,10 @@ public:
     // Drop cached GPU models so Init can reload them on a fresh device.
     void ReleaseGpuResourcesForReload() { m_dinoModels.clear(); }
 
+    // v2.1 device-lost recovery: release every GPU object (batches, unit box, sky,
+    // material textures, player/car/dino models) so nothing references the old device.
+    void ResetGpuResources();
+
     const std::vector<AABB>& GetColliders() const { return m_colliders; }
     ID3D11ShaderResourceView* GetSkySRV() const { return m_skySRV.Get(); }
     const std::vector<TrafficCar>& GetTrafficCars() const { return m_cars; }

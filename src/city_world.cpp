@@ -70,6 +70,37 @@ void CityWorld::AddBatchedBox(
     }
 }
 
+void CityWorld::ResetGpuResources()
+{
+    for (auto& batch : m_batches)
+    {
+        batch.vb.Reset();
+        batch.ib.Reset();
+        batch.indexCount = 0;
+        // batch.material holds copies of the material texture SRVs.
+        batch.material.baseColorSRV.Reset();
+        batch.material.normalSRV.Reset();
+        batch.material.roughSRV.Reset();
+    }
+    for (auto& mat : m_materials)
+    {
+        mat.baseColorSRV.Reset();
+        mat.normalSRV.Reset();
+        mat.roughSRV.Reset();
+    }
+    m_unitBoxVB.Reset();
+    m_unitBoxIB.Reset();
+    m_unitBoxIdxCount = 0;
+    m_skySRV.Reset();
+
+    // Recreate the model objects so Load() starts from empty state (Load appends
+    // primitives/nodes when called again on an already-loaded model).
+    m_playerModel = GltfModel{};
+    m_carModel = GltfModel{};
+    m_dinoModels.clear();
+    m_playerIdle = m_playerWalk = m_playerRun = -1;
+}
+
 bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const AssetResolver& resolver, const GameplayState& gp)
 {
     // Load Poly Haven 2K PBR textures (DirectX normal maps -> normalFlipY = true)

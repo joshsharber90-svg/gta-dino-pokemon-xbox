@@ -17,6 +17,7 @@
 #include "save_system.h"
 
 #include <algorithm>
+#include <mutex>
 #include <chrono>
 #include <cmath>
 #include <string>
@@ -45,10 +46,14 @@ public:
         // v2.1: UWP suspend/resume lifecycle.
         CoreApplication::Suspending([this](auto&&, SuspendingEventArgs const& args) {
             auto deferral = args.SuspendingOperation().GetDeferral();
-            if (m_rendererReady && !m_savePath.empty())
-                SaveSystem::Save(m_savePath, m_gameplay, m_timeOfDay);
-            if (m_rendererReady)
-                m_renderer.Trim();
+            // Serialize against the frame loop so Save/ClearState/Trim never race a live draw.
+            {
+                std::lock_guard<std::mutex> lock(m_renderMutex);
+                if (m_rendererReady && !m_savePath.empty())
+                    SaveSystem::Save(m_savePath, m_gameplay, m_timeOfDay);
+                if (m_rendererReady)
+                    m_renderer.Trim();
+            }
             deferral.Complete();
         });
         CoreApplication::Resuming([this](auto&&, auto&&) {
@@ -65,7 +70,8 @@ public:
         m_window.Closed([this](auto&&, auto&&) { m_running = false; });
         m_window.SizeChanged([this](auto&&, WindowSizeChangedEventArgs const& args) {
             UpdatePixelSize(args.Size().Width, args.Size().Height);
-            if (m_rendererReady) m_renderer.Resize(m_width, m_height);
+            std::lock_guard<std::mutex> lock(m_renderMutex);
+            if (m_rendererReady && !m_deviceLost) m_renderer.Resize(m_width, m_height);
         });
     }
 
@@ -112,7 +118,10 @@ public:
 
         while (m_running)
         {
+            // Process window events outside the render lock (SizeChanged takes the lock itself).
             m_window.Dispatcher().ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent);
+
+            std::lock_guard<std::mutex> frameLock(m_renderMutex);
 
             auto now = std::chrono::steady_clock::now();
             float dt = std::chrono::duration<float>(now - prevTime).count();
@@ -174,6 +183,31 @@ public:
                 prevTime = std::chrono::steady_clock::now();
             }
 
+            // v2.1: device removed / reset recovery. If an attempt fails, stay in the
+            // lost state and retry about every 0.5 s instead of giving up for the session.
+            if (m_deviceLost)
+            {
+                auto attemptNow = std::chrono::steady_clock::now();
+                float sinceAttempt = std::chrono::duration<float>(attemptNow - m_lastRecoveryAttempt).count();
+                if (m_recoveryAttempted && sinceAttempt < 0.5f) continue;
+                m_recoveryAttempted = true;
+                m_lastRecoveryAttempt = attemptNow;
+
+                if (TryRecoverDevice())
+                {
+                    m_deviceLost = false;
+                    m_rendererReady = true;
+                    OutputDebugStringA("GtaDinoPokemonXbox: D3D device recovered.\n");
+                }
+                else
+                {
+                    m_rendererReady = false;
+                    OutputDebugStringA("GtaDinoPokemonXbox: D3D device recovery failed; will retry.\n");
+                }
+                prevTime = std::chrono::steady_clock::now();
+                continue;
+            }
+
             if (!m_rendererReady) continue;
 
             HRESULT presentHr = m_renderer.RenderFrame(
@@ -187,18 +221,12 @@ public:
                 m_updater.GetStatus()
             );
 
-            // v2.1: device removed / reset recovery.
             if (presentHr == DXGI_ERROR_DEVICE_REMOVED || presentHr == DXGI_ERROR_DEVICE_RESET)
             {
                 OutputDebugStringA("GtaDinoPokemonXbox: D3D device removed/reset; recreating device.\n");
+                m_deviceLost = true;
                 m_rendererReady = false;
-                if (m_renderer.Init(winrt::get_unknown(m_window), m_width, m_height, m_resolver))
-                {
-                    m_rendererReady = true;
-                    m_hudReady = m_hud.Init(m_renderer.GetDevice(), m_renderer.GetContext(), m_resolver);
-                    m_world.ReleaseGpuResourcesForReload();
-                    m_world.Init(m_renderer.GetDevice(), m_renderer.GetContext(), m_resolver, m_gameplay);
-                }
+                m_recoveryAttempted = false; // attempt on the next frame
                 prevTime = std::chrono::steady_clock::now();
             }
         }
@@ -211,6 +239,25 @@ public:
     void Uninitialize() {}
 
 private:
+    // Release every GPU object that references the old device, then rebuild.
+    bool TryRecoverDevice()
+    {
+        m_hudReady = false;
+        m_hud.Reset();
+        m_world.ResetGpuResources();
+        m_renderer.Reset(); // releases the old swap chain before a new one is created
+
+        if (!m_renderer.Init(winrt::get_unknown(m_window), m_width, m_height, m_resolver))
+            return false;
+
+        m_hudReady = m_hud.Init(m_renderer.GetDevice(), m_renderer.GetContext(), m_resolver);
+        if (!m_hudReady)
+            OutputDebugStringA("GtaDinoPokemonXbox: HUD re-initialization failed after device recovery.\n");
+        if (!m_world.Init(m_renderer.GetDevice(), m_renderer.GetContext(), m_resolver, m_gameplay))
+            return false;
+        return true;
+    }
+
     void UpdatePixelSize(float dipW, float dipH)
     {
         float scale = 1.0f;
@@ -236,6 +283,10 @@ private:
     bool m_hudReady = false;
     bool m_running = true;
     bool m_rendererReady = false;
+    bool m_deviceLost = false;
+    bool m_recoveryAttempted = false;
+    std::chrono::steady_clock::time_point m_lastRecoveryAttempt{};
+    std::mutex m_renderMutex;
     uint32_t m_width = 1920;
     uint32_t m_height = 1080;
 
