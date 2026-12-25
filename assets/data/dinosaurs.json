@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
+  "version": "2.2.0",
   "stages": [
     {
       "name": "Infant",
@@ -42,7 +42,8 @@
       "targetHeight": 12.4,
       "baseHp": 260,
       "baseDamage": 28,
-      "baseSpeed": 6.2,
+      "baseSpeed": 15,
+      "predator": false,
       "roarPitch": 0.62,
       "tint": [
         1,
@@ -54,7 +55,10 @@
         "Sauropod Saddle Harness",
         "Colossus Iron Barding",
         "Titan Aegis Plate"
-      ]
+      ],
+      "canFly": false,
+      "saddleOffsetY": 4.55,
+      "saddleOffsetZ": 0.4
     },
     {
       "id": "trex",
@@ -63,7 +67,8 @@
       "targetHeight": 4.3,
       "baseHp": 220,
       "baseDamage": 48,
-      "baseSpeed": 9.2,
+      "baseSpeed": 18.5,
+      "predator": true,
       "roarPitch": 0.72,
       "tint": [
         1,
@@ -75,7 +80,10 @@
         "Jaw-Guard Leather",
         "Plated T-Rex War Armor",
         "Apex Tyrant Exo-Plate"
-      ]
+      ],
+      "canFly": false,
+      "saddleOffsetY": 2.85,
+      "saddleOffsetZ": 0.1
     },
     {
       "id": "triceratops",
@@ -84,7 +92,8 @@
       "targetHeight": 2.9,
       "baseHp": 240,
       "baseDamage": 36,
-      "baseSpeed": 7.8,
+      "baseSpeed": 16.5,
+      "predator": false,
       "roarPitch": 0.85,
       "tint": [
         1,
@@ -96,7 +105,10 @@
         "Crest Leather Guard",
         "Spiked Triceratops Armor",
         "Fortress Horn Barding"
-      ]
+      ],
+      "canFly": false,
+      "saddleOffsetY": 2.15,
+      "saddleOffsetZ": -0.15
     },
     {
       "id": "velociraptor",
@@ -105,7 +117,8 @@
       "targetHeight": 1.65,
       "baseHp": 130,
       "baseDamage": 34,
-      "baseSpeed": 12.5,
+      "baseSpeed": 22,
+      "predator": true,
       "roarPitch": 1.48,
       "tint": [
         1,
@@ -117,7 +130,10 @@
         "Swift Runner Harness",
         "Raptor Blade-Weave",
         "Shadow Hunter Carbon"
-      ]
+      ],
+      "canFly": false,
+      "saddleOffsetY": 1.35,
+      "saddleOffsetZ": 0
     },
     {
       "id": "stegosaurus",
@@ -126,7 +142,8 @@
       "targetHeight": 3.6,
       "baseHp": 230,
       "baseDamage": 38,
-      "baseSpeed": 6.8,
+      "baseSpeed": 15.5,
+      "predator": false,
       "roarPitch": 0.8,
       "tint": [
         1,
@@ -138,16 +155,20 @@
         "Plate Rim Straps",
         "Ridge Stego Plate",
         "Thagomizer Steel Guard"
-      ]
+      ],
+      "canFly": false,
+      "saddleOffsetY": 2.55,
+      "saddleOffsetZ": -0.1
     },
     {
       "id": "pteranodon",
       "name": "Pteranodon",
-      "model": "models/velociraptor.glb",
-      "targetHeight": 1.9,
+      "model": "models/pteranodon.glb",
+      "targetHeight": 2.2,
       "baseHp": 120,
       "baseDamage": 26,
-      "baseSpeed": 13.8,
+      "baseSpeed": 22.5,
+      "predator": false,
       "roarPitch": 1.72,
       "tint": [
         0.85,
@@ -159,7 +180,10 @@
         "Aero Wing Straps",
         "Sky-Crest Light Mail",
         "Stormwing Titanium"
-      ]
+      ],
+      "canFly": true,
+      "saddleOffsetY": 1.25,
+      "saddleOffsetZ": 0.15
     },
     {
       "id": "spinosaurus",
@@ -168,7 +192,8 @@
       "targetHeight": 5.1,
       "baseHp": 235,
       "baseDamage": 52,
-      "baseSpeed": 9.6,
+      "baseSpeed": 19,
+      "predator": true,
       "roarPitch": 0.68,
       "tint": [
         0.92,
@@ -180,7 +205,10 @@
         "Riverhide Sail Wrap",
         "Spine-Fin War Plate",
         "Leviathan Scale Armor"
-      ]
+      ],
+      "canFly": false,
+      "saddleOffsetY": 3.35,
+      "saddleOffsetZ": 0.15
     },
     {
       "id": "ankylosaurus",
@@ -189,7 +217,8 @@
       "targetHeight": 2.3,
       "baseHp": 290,
       "baseDamage": 40,
-      "baseSpeed": 6,
+      "baseSpeed": 14.5,
+      "predator": false,
       "roarPitch": 0.76,
       "tint": [
         1.06,
@@ -201,7 +230,10 @@
         "Reinforced Shell Rivets",
         "Club-Tail Iron Plating",
         "Juggernaut Bastion Shell"
-      ]
+      ],
+      "canFly": false,
+      "saddleOffsetY": 1.65,
+      "saddleOffsetZ": -0.05
     },
     {
       "id": "parasaurolophus",
@@ -210,7 +242,8 @@
       "targetHeight": 3.3,
       "baseHp": 175,
       "baseDamage": 24,
-      "baseSpeed": 10.4,
+      "baseSpeed": 20,
+      "predator": false,
       "roarPitch": 1.18,
       "tint": [
         0.96,
@@ -222,7 +255,10 @@
         "Scout Trail Saddle",
         "Crest Echo Barding",
         "Herdleader Vanguard Plate"
-      ]
+      ],
+      "canFly": false,
+      "saddleOffsetY": 2.3,
+      "saddleOffsetZ": -0.1
     }
   ]
 }

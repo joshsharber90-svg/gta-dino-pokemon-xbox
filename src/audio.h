@@ -2,7 +2,10 @@
 #include <xaudio2.h>
 #include <wrl/client.h>
 #include <cstdint>
+#include <string>
 #include <vector>
+
+class AssetResolver;
 
 enum class SfxId
 {
@@ -23,6 +26,9 @@ class AudioEngine
 public:
     bool Init();
     void Shutdown();
+    void LoadOverrides(const AssetResolver& resolver);
+    void SetMasterVolume(float vol);
+    float GetMasterVolume() const { return m_masterVolume; }
     void Play(SfxId id, float volume = 0.7f, float pitch = 1.0f);
 
 private:
@@ -39,6 +45,7 @@ private:
     IXAudio2SourceVoice* m_voices[VOICE_POOL_SIZE] = {};
     int m_nextVoice = 0;
     bool m_ready = false;
+    float m_masterVolume = 1.0f;
 
     SoundBuffer m_buffers[static_cast<int>(SfxId::Count)];
 };

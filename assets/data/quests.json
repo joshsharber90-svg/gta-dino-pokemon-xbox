@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
+  "version": "2.2.0",
   "quests": [
     {
       "id": "q_hatch_starter",
@@ -45,6 +45,92 @@
       "targetCount": 1,
       "rewardCoins": 250,
       "rewardXp": 300
+    }
+  ],
+  "career": [
+    {
+      "id": "ch1_first_hatchling",
+      "title": "Ch 1: First Hatchling",
+      "objective": "Care for or ride your starter Brachiosaurus (D-Pad Down / Y)",
+      "targetType": "care_or_ride",
+      "targetCount": 1,
+      "markerPos": [
+        0,
+        0,
+        10
+      ],
+      "rewardCoins": 100,
+      "rewardXp": 80
+    },
+    {
+      "id": "ch2_downtown_disturbance",
+      "title": "Ch 2: Downtown Disturbance",
+      "objective": "Calm or defeat a wild predator in Downtown (RT or Tame)",
+      "targetType": "predator_handle",
+      "targetCount": 1,
+      "markerPos": [
+        0,
+        0,
+        112
+      ],
+      "rewardCoins": 160,
+      "rewardXp": 120
+    },
+    {
+      "id": "ch3_first_home",
+      "title": "Ch 3: Resource Run & First Home",
+      "objective": "Gather resources and upgrade your House Plot (East Ave)",
+      "targetType": "house_level",
+      "targetCount": 1,
+      "markerPos": [
+        46,
+        0,
+        34
+      ],
+      "rewardCoins": 180,
+      "rewardXp": 140
+    },
+    {
+      "id": "ch4_wild_tamer",
+      "title": "Ch 4: Wild Tamer",
+      "objective": "Track down and tame a wild dinosaur in the expanded city",
+      "targetType": "tame_dino",
+      "targetCount": 1,
+      "markerPos": [
+        140,
+        0,
+        140
+      ],
+      "rewardCoins": 220,
+      "rewardXp": 170
+    },
+    {
+      "id": "ch5_colosseum_challenger",
+      "title": "Ch 5: Colosseum Challenger",
+      "objective": "Enter the 4x Colosseum Battle Arena and win a match",
+      "targetType": "arena_win",
+      "targetCount": 1,
+      "markerPos": [
+        -68,
+        0,
+        -68
+      ],
+      "rewardCoins": 280,
+      "rewardXp": 210
+    },
+    {
+      "id": "ch6_apex_champion",
+      "title": "Ch 6: Apex Champion",
+      "objective": "Equip species armor and win a Championship Arena bout",
+      "targetType": "arena_win",
+      "targetCount": 1,
+      "markerPos": [
+        -68,
+        0,
+        -68
+      ],
+      "rewardCoins": 500,
+      "rewardXp": 350
     }
   ]
 }

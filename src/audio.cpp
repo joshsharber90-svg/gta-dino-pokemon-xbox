@@ -1,4 +1,7 @@
 #include "audio.h"
+#include "asset_resolver.h"
+#include <cstring>
+#include <fstream>
 #include <algorithm>
 #include <cmath>
 
@@ -153,4 +156,77 @@ void AudioEngine::Play(SfxId id, float volume, float pitch)
     xb.Flags = XAUDIO2_END_OF_STREAM;
     if (SUCCEEDED(v->SubmitSourceBuffer(&xb)))
         v->Start(0);
+}
+
+void AudioEngine::SetMasterVolume(float vol)
+{
+    m_masterVolume = std::clamp(vol, 0.0f, 1.5f);
+    if (m_master) m_master->SetVolume(m_masterVolume);
+}
+
+static bool LoadWavPcm16Mono(const std::string& path, std::vector<int16_t>& outSamples)
+{
+    std::ifstream f(path, std::ios::binary);
+    if (!f) return false;
+    char hdr[12];
+    if (!f.read(hdr, 12)) return false;
+    if (std::memcmp(hdr, "RIFF", 4) != 0 || std::memcmp(hdr + 8, "WAVE", 4) != 0) return false;
+
+    uint16_t channels = 1, bits = 16, fmtTag = 1;
+    while (f)
+    {
+        char cid[4]; uint32_t csz = 0;
+        if (!f.read(cid, 4) || !f.read(reinterpret_cast<char*>(&csz), 4)) break;
+        if (std::memcmp(cid, "fmt ", 4) == 0 && csz >= 16)
+        {
+            uint32_t sr = 0, br = 0; uint16_t ba = 0;
+            f.read(reinterpret_cast<char*>(&fmtTag), 2);
+            f.read(reinterpret_cast<char*>(&channels), 2);
+            f.read(reinterpret_cast<char*>(&sr), 4);
+            f.read(reinterpret_cast<char*>(&br), 4);
+            f.read(reinterpret_cast<char*>(&ba), 2);
+            f.read(reinterpret_cast<char*>(&bits), 2);
+            if (csz > 16) f.seekg(csz - 16, std::ios::cur);
+        }
+        else if (std::memcmp(cid, "data", 4) == 0 && fmtTag == 1 && bits == 16 && (channels == 1 || channels == 2) && csz > 0 && csz <= 4 * 1024 * 1024)
+        {
+            size_t total = csz / 2;
+            std::vector<int16_t> raw(total);
+            if (!f.read(reinterpret_cast<char*>(raw.data()), csz)) return false;
+            if (channels == 1)
+            {
+                outSamples = std::move(raw);
+            }
+            else
+            {
+                outSamples.resize(total / 2);
+                for (size_t i = 0; i < outSamples.size(); ++i)
+                    outSamples[i] = static_cast<int16_t>((static_cast<int>(raw[i * 2]) + static_cast<int>(raw[i * 2 + 1])) / 2);
+            }
+            return !outSamples.empty();
+        }
+        else
+        {
+            f.seekg(csz + (csz & 1), std::ios::cur);
+        }
+    }
+    return false;
+}
+
+void AudioEngine::LoadOverrides(const AssetResolver& resolver)
+{
+    static const char* kNames[static_cast<int>(SfxId::Count)] = {
+        "sfx/footstep.wav", "sfx/dino_roar.wav", "sfx/egg_hatch.wav",
+        "sfx/tree_chop.wav", "sfx/mineral_strike.wav", "sfx/lasso_throw.wav",
+        "sfx/battle_hit.wav", "sfx/coin_reward.wav", "sfx/ui_click.wav"
+    };
+    for (int i = 0; i < static_cast<int>(SfxId::Count); ++i)
+    {
+        if (resolver.HasOverride(kNames[i]))
+        {
+            std::vector<int16_t> loaded;
+            if (LoadWavPcm16Mono(resolver.Resolve(kNames[i]), loaded))
+                m_buffers[i].samples = std::move(loaded);
+        }
+    }
 }

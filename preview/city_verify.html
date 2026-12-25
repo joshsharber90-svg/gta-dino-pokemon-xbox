@@ -1,0 +1,46 @@
+<!doctype html><html><body style="margin:0;overflow:hidden">
+<script type="module">
+import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(1280, 720);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x82b4e6);
+const cam = new THREE.PerspectiveCamera(58, 1280/720, 0.2, 500);
+cam.position.set(0, 14, 42);
+cam.lookAt(0, 8, -10);
+scene.add(new THREE.HemisphereLight(0x9bc4f0, 0x3b352c, 0.95));
+const sun = new THREE.DirectionalLight(0xfff3d8, 2.2);
+sun.position.set(45, 70, 35);
+scene.add(sun);
+
+const tl = new THREE.TextureLoader();
+const loadMat = (prefix, rx, ry, rough) => {
+  const d = tl.load('/assets/textures/' + prefix + '_diff.jpg');
+  d.wrapS = d.wrapT = THREE.RepeatWrapping; d.repeat.set(rx, ry); d.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: d, roughness: rough, metalness: 0.0 });
+};
+// Matte dark-gray asphalt road, green park grass, concrete sidewalks, crisp brick/concrete/glass buildings!
+const g = new THREE.Mesh(new THREE.BoxGeometry(240, 0.5, 240), loadMat('asphalt', 60, 60, 0.88));
+g.position.set(0, -0.25, 0); scene.add(g);
+const park = new THREE.Mesh(new THREE.BoxGeometry(36, 0.06, 36), loadMat('grass', 9, 9, 0.92));
+park.position.set(0, 0.02, 0); scene.add(park);
+const sw = new THREE.Mesh(new THREE.BoxGeometry(42, 0.14, 4), loadMat('concrete', 10, 1, 0.85));
+sw.position.set(0, 0.07, 20); scene.add(sw);
+
+const glassMat = new THREE.MeshStandardMaterial({ color: 0x8ec2ee, roughness: 0.12, metalness: 0.25, transparent: true, opacity: 0.55 });
+const bldgs = [
+  [-26, -30, 16, 30, 14, false], [4, -30, 18, 22, 16, true], [30, -26, 16, 28, 16, false],
+  [-48, -16, 16, 24, 16, true], [46, -12, 14, 20, 14, true]
+];
+for (const [x, z, w, h, d, isBrick] of bldgs) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), loadMat(isBrick ? 'brick' : 'concrete', w*0.25, h*0.25, 0.84));
+  m.position.set(x, h*0.5, z); scene.add(m);
+  for (let y = 5; y < h - 2; y += 5) {
+    const gm = new THREE.Mesh(new THREE.BoxGeometry(w + 0.15, 1.8, d + 0.15), glassMat);
+    gm.position.set(x, y, z); scene.add(gm);
+  }
+}
+setTimeout(() => { renderer.render(scene, cam); window.__CITY_DONE = true; }, 1200);
+</script></body></html>

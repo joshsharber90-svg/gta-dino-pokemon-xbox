@@ -80,15 +80,28 @@ void InputManager::Poll(void* coreWindowPtr, float /*dt*/)
 
             m_players[i].btnA = pressed(GamepadButtons::A);
             m_players[i].btnB = pressed(GamepadButtons::B);
+            m_players[i].holdA = (cur & static_cast<uint32_t>(GamepadButtons::A)) != 0;
+            m_players[i].holdB = (cur & static_cast<uint32_t>(GamepadButtons::B)) != 0;
             m_players[i].btnX = pressed(GamepadButtons::X);
             m_players[i].btnY = pressed(GamepadButtons::Y);
             m_players[i].btnLB = pressed(GamepadButtons::LeftShoulder);
             m_players[i].btnRB = pressed(GamepadButtons::RightShoulder);
             m_players[i].btnMenu = pressed(GamepadButtons::Menu);
+            m_players[i].btnView = pressed(GamepadButtons::View);
             m_players[i].dpadUp = pressed(GamepadButtons::DPadUp);
             m_players[i].dpadDown = pressed(GamepadButtons::DPadDown);
             m_players[i].dpadLeft = pressed(GamepadButtons::DPadLeft);
             m_players[i].dpadRight = pressed(GamepadButtons::DPadRight);
+
+            // Left Stick edge-triggered Up/Down for kid-friendly menu navigation alongside D-Pad!
+            int syDir = (m_players[i].moveZ > 0.55f) ? 1 : ((m_players[i].moveZ < -0.55f) ? -1 : 0);
+            m_players[i].stickMenuUp   = (syDir == 1 && m_prevStickY[i] != 1);
+            m_players[i].stickMenuDown = (syDir == -1 && m_prevStickY[i] != -1);
+            m_prevStickY[i] = syDir;
+            int sxDir = (m_players[i].moveX > 0.55f) ? 1 : ((m_players[i].moveX < -0.55f) ? -1 : 0);
+            m_players[i].stickMenuRight = (sxDir == 1 && m_prevStickX[i] != 1);
+            m_players[i].stickMenuLeft  = (sxDir == -1 && m_prevStickX[i] != -1);
+            m_prevStickX[i] = sxDir;
 
             float lt = std::isfinite(r.LeftTrigger) ? static_cast<float>(r.LeftTrigger) : 0.0f;
             float rt = std::isfinite(r.RightTrigger) ? static_cast<float>(r.RightTrigger) : 0.0f;
@@ -129,17 +142,20 @@ void InputManager::Poll(void* coreWindowPtr, float /*dt*/)
         if (keyDown(VirtualKey::Down))  p0.lookY -= 0.65f;
         if (keyDown(VirtualKey::Shift)) p0.sprinting = true;
 
-        if (kbEdge(0, VirtualKey::E) || kbEdge(1, VirtualKey::Enter)) p0.btnA = true;
+        if (kbEdge(0, VirtualKey::Space) || kbEdge(1, VirtualKey::Enter)) p0.btnA = true;
         if (kbEdge(2, VirtualKey::Q)) p0.btnB = true;
-        if (kbEdge(3, VirtualKey::I)) p0.btnX = true;
-        if (kbEdge(4, VirtualKey::C)) p0.btnY = true;
+        if (keyDown(VirtualKey::Space)) p0.holdA = true;
+        if (keyDown(VirtualKey::Q)) p0.holdB = true;
+        if (kbEdge(3, VirtualKey::E)) p0.btnX = true;
+        if (kbEdge(4, VirtualKey::F)) p0.btnY = true;
         if (kbEdge(5, VirtualKey::Number1)) p0.btnLB = true;
         if (kbEdge(6, VirtualKey::Number2)) p0.btnRB = true;
         if (kbEdge(7, VirtualKey::Escape)) p0.btnMenu = true;
-        if (kbEdge(8, VirtualKey::Space)) { p0.btnRTClick = true; p0.holdRT = true; }
-        if (kbEdge(9, VirtualKey::Up)) p0.dpadUp = true;
-        if (kbEdge(10, VirtualKey::Down)) p0.dpadDown = true;
-        if (keyDown(VirtualKey::F)) p0.holdLT = true;
+        if (kbEdge(11, VirtualKey::M)) p0.btnView = true;
+        if (kbEdge(8, VirtualKey::R)) { p0.btnRTClick = true; p0.holdRT = true; }
+        if (kbEdge(9, VirtualKey::I)) p0.dpadUp = true;
+        if (kbEdge(10, VirtualKey::C)) p0.dpadDown = true;
+        if (keyDown(VirtualKey::Control)) p0.holdLT = true;
 
         p0.moveX = std::clamp(p0.moveX, -1.0f, 1.0f);
         p0.moveZ = std::clamp(p0.moveZ, -1.0f, 1.0f);

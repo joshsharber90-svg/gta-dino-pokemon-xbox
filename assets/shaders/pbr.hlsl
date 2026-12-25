@@ -158,6 +158,12 @@ float3 FresnelSchlick(float cosTheta, float3 F0)
     return F0 + (1.0f - F0) * pow(saturate(1.0f - cosTheta), 5.0f);
 }
 
+float3 FresnelSchlickRoughness(float cosTheta, float3 F0, float roughness)
+{
+    float invR = 1.0f - roughness;
+    return F0 + (max(float3(invR, invR, invR), F0) - F0) * pow(saturate(1.0f - cosTheta), 5.0f);
+}
+
 float SampleShadowCascade(Texture2D smap, float4 shadowPos, float NdotL, float biasScale)
 {
     float3 proj = shadowPos.xyz / max(shadowPos.w, 0.0001f);
@@ -276,9 +282,10 @@ float4 MainPS(VSOutput input) : SV_TARGET
     float3 groundDown = lerp(float3(0.04f, 0.05f, 0.07f), float3(0.24f, 0.22f, 0.18f), dayF);
     float3 hemiIrradiance = lerp(groundDown, skyUp, N.y * 0.5f + 0.5f) * gSkyParams.z;
 
-    float3 F_ibl = FresnelSchlick(NdotV, F0);
+    float3 F_ibl = FresnelSchlickRoughness(NdotV, F0, roughness);
     float3 kD_ibl = (1.0f - F_ibl) * (1.0f - metallic);
-    float3 ambient = (kD_ibl * albedo * hemiIrradiance * 0.72f) + (F_ibl * skySpec * (1.0f - roughness * 0.7f) * 0.78f);
+    float specIblScale = (1.0f - roughness) * (1.0f - roughness);
+    float3 ambient = (kD_ibl * albedo * hemiIrradiance * 0.92f) + (F_ibl * skySpec * specIblScale * 0.55f);
 
     // Glass Fresnel specular boost for car windshields & storefronts
     if (gExtraFlags.y > 0.5f)

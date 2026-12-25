@@ -292,43 +292,115 @@ void HudRenderer::DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, c
     DrawRect(mx - 3, my - 3, mapSize + 6, mapSize + 6, { 0.08f, 0.12f, 0.16f, 0.90f });
     DrawRect(mx, my, mapSize, mapSize, { 0.16f, 0.22f, 0.20f, 0.92f });
 
+    // GTA-style player-centered satellite radar (+/- 150m window over the 720m city)
+    const float radarSpan = 300.0f;
     auto toMap = [&](float wx, float wz) -> XMFLOAT2 {
-        float u = (wx + 115.0f) / 230.0f;
-        float v = (wz + 115.0f) / 230.0f;
-        return { mx + std::clamp(u, 0.02f, 0.98f) * mapSize, my + std::clamp(v, 0.02f, 0.98f) * mapSize };
+        float u = 0.5f + (wx - p.pos.x) / radarSpan;
+        float v = 0.5f + (wz - p.pos.z) / radarSpan;
+        return { mx + std::clamp(u, 0.03f, 0.97f) * mapSize, my + std::clamp(v, 0.03f, 0.97f) * mapSize };
+    };
+    auto inRadar = [&](float wx, float wz) {
+        return std::fabs(wx - p.pos.x) < radarSpan * 0.48f && std::fabs(wz - p.pos.z) < radarSpan * 0.48f;
     };
 
-    // Roads cross
-    XMFLOAT2 c = toMap(0, 0);
-    DrawRect(mx, c.y - 4, mapSize, 8, { 0.28f, 0.30f, 0.33f, 0.9f });
-    DrawRect(c.x - 4, my, 8, mapSize, { 0.28f, 0.30f, 0.33f, 0.9f });
-
-    // Central Dinosaur Park Plaza (green)
-    float parkS = mapSize * (36.0f / 230.0f);
-    DrawRect(c.x - parkS * 0.5f, c.y - parkS * 0.5f, parkS, parkS, { 0.20f, 0.52f, 0.24f, 0.95f });
-
-    // 4x Colosseum Battle Arena (gold/stone)
-    XMFLOAT2 ar = toMap(gp.arenaCenter.x, gp.arenaCenter.z);
-    float arS = mapSize * (48.0f / 230.0f);
-    DrawRect(ar.x - arS * 0.5f, ar.y - arS * 0.5f, arS, arS, { 0.72f, 0.58f, 0.32f, 0.95f });
-
-    // Shops (cyan dots)
-    for (const auto& s : gp.shops)
+    // Major city avenues
+    const float avs[] = { -216.0f, -112.0f, -28.0f, 28.0f, 112.0f, 216.0f };
+    for (float av : avs)
     {
+        if (std::fabs(av - p.pos.z) < radarSpan * 0.49f)
+        {
+            XMFLOAT2 r = toMap(p.pos.x, av);
+            DrawRect(mx, r.y - 2.0f, mapSize, 4.0f, { 0.28f, 0.30f, 0.34f, 0.85f });
+        }
+        if (std::fabs(av - p.pos.x) < radarSpan * 0.49f)
+        {
+            XMFLOAT2 r = toMap(av, p.pos.z);
+            DrawRect(r.x - 2.0f, my, 4.0f, mapSize, { 0.28f, 0.30f, 0.34f, 0.85f });
+        }
+    }
+
+    // City block building footprints on satellite radar!
+    const float blkC[] = { -268.0f, -164.0f, -70.0f, 70.0f, 164.0f, 268.0f };
+    float blkS = mapSize * (38.0f / radarSpan);
+    for (float bx : blkC)
+    {
+        for (float bz : blkC)
+        {
+            if (!inRadar(bx, bz)) continue;
+            XMFLOAT2 bp = toMap(bx, bz);
+            DrawRect(bp.x - blkS * 0.5f, bp.y - blkS * 0.5f, blkS, blkS, { 0.24f, 0.26f, 0.30f, 0.85f });
+        }
+    }
+
+    // Central Dinosaur Park + all 5 outer neighborhood parks (rich green!)
+    XMFLOAT2 allParks[6] = { {0,0}, {140,140}, {-140,140}, {140,-140}, {-180,20}, {220,10} };
+    for (int pi = 0; pi < 6; ++pi)
+    {
+        if (!inRadar(allParks[pi].x, allParks[pi].y)) continue;
+        XMFLOAT2 pk = toMap(allParks[pi].x, allParks[pi].y);
+        float parkS = mapSize * ((pi == 0 ? 36.0f : 48.0f) / radarSpan);
+        DrawRect(pk.x - parkS * 0.5f, pk.y - parkS * 0.5f, parkS, parkS, { 0.19f, 0.54f, 0.24f, 0.95f });
+    }
+
+    // 4x Colosseum Battle Arena (bright magenta/red icon, ALWAYS pinned/clamped to radar edge!)
+    {
+        XMFLOAT2 ar = toMap(gp.arenaCenter.x, gp.arenaCenter.z);
+        if (inRadar(gp.arenaCenter.x, gp.arenaCenter.z))
+        {
+            float arS = mapSize * (48.0f / radarSpan);
+            DrawRect(ar.x - arS * 0.5f, ar.y - arS * 0.5f, arS, arS, { 0.72f, 0.58f, 0.32f, 0.92f });
+        }
+        DrawRect(ar.x - 5.5f, ar.y - 5.5f, 11, 11, { 0.14f, 0.02f, 0.08f, 0.95f });
+        DrawRect(ar.x - 4.0f, ar.y - 4.0f, 8, 8, { 0.98f, 0.16f, 0.58f, 1.0f });
+    }
+
+    // All 4 Stores: distinct color-coded icons, clamped to radar border so players can steer to them across the 3x city!
+    // 0: Dino Mart (cyan), 1: Armor Forge (purple), 2: Tool Shop (mint), 3: City Armory Weapons (crimson-orange)
+    static const XMFLOAT4 kShopColors[4] = {
+        { 0.18f, 0.92f, 0.98f, 1.0f },
+        { 0.74f, 0.46f, 1.00f, 1.0f },
+        { 0.32f, 0.96f, 0.68f, 1.0f },
+        { 1.00f, 0.34f, 0.14f, 1.0f }
+    };
+    for (size_t si = 0; si < gp.shops.size(); ++si)
+    {
+        const auto& s = gp.shops[si];
         XMFLOAT2 sp = toMap(s.worldPos.x, s.worldPos.z);
-        DrawRect(sp.x - 3, sp.y - 3, 6, 6, { 0.2f, 0.85f, 0.95f, 1.0f });
+        DrawRect(sp.x - 4.5f, sp.y - 4.5f, 9, 9, { 0.04f, 0.06f, 0.10f, 0.95f });
+        DrawRect(sp.x - 3.2f, sp.y - 3.2f, 6.4f, 6.4f, kShopColors[si % 4]);
     }
 
     // House plot (yellow)
     XMFLOAT2 hp = toMap(gp.housePlotPos.x, gp.housePlotPos.z);
     DrawRect(hp.x - 3, hp.y - 3, 6, 6, { 0.95f, 0.85f, 0.25f, 1.0f });
 
-    // Wild dinos (orange)
+    // Wild dinos (red if chasing predator, orange if calm)
     for (const auto& wd : gp.wildDinos)
     {
-        if (wd.tamed) continue;
+        if (wd.tamed || wd.respawnTimer > 0.0f) continue;
+        if (!inRadar(wd.pos.x, wd.pos.z)) continue;
         XMFLOAT2 wp = toMap(wd.pos.x, wd.pos.z);
-        DrawRect(wp.x - 2, wp.y - 2, 4, 4, { 0.95f, 0.52f, 0.15f, 1.0f });
+        XMFLOAT4 dc = wd.aggro ? XMFLOAT4{ 1.0f, 0.18f, 0.15f, 1.0f } : XMFLOAT4{ 0.95f, 0.58f, 0.18f, 1.0f };
+        DrawRect(wp.x - 2.5f, wp.y - 2.5f, 5, 5, dc);
+    }
+
+    // Police units on radar (flashing blue/red dots!)
+    for (const auto& pu : gp.policeUnits)
+    {
+        if (!inRadar(pu.pos.x, pu.pos.z)) continue;
+        XMFLOAT2 ppu = toMap(pu.pos.x, pu.pos.z);
+        bool fl = (std::sin(pu.sirenPhase) >= 0.0f);
+        XMFLOAT4 pc = fl ? XMFLOAT4{ 0.15f, 0.45f, 1.0f, 1.0f } : XMFLOAT4{ 1.0f, 0.15f, 0.15f, 1.0f };
+        DrawRect(ppu.x - 3, ppu.y - 3, 6, 6, pc);
+    }
+
+    // Optional GTA-style Career Mission Marker (bright gold square, clamped to radar edge!)
+    if (gp.careerChapter >= 0 && gp.careerChapter < static_cast<int>(gp.careerChapters.size()))
+    {
+        const auto& ch = gp.careerChapters[gp.careerChapter];
+        XMFLOAT2 mp = toMap(ch.markerPos.x, ch.markerPos.z);
+        DrawRect(mp.x - 5.5f, mp.y - 5.5f, 11, 11, { 0.12f, 0.08f, 0.02f, 0.95f });
+        DrawRect(mp.x - 4.0f, mp.y - 4.0f, 8, 8, { 1.0f, 0.84f, 0.15f, 1.0f });
     }
 
     // Owned dinos (lime green)
@@ -346,9 +418,12 @@ void HudRenderer::DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, c
         DrawText(mx, my + mapSize + 5, 1.4f, "INCIDENT: " + gp.incident.label, { 1.0f, 0.45f, 0.40f, 1.0f });
     }
 
-    // Player marker (white)
+    // Player directional arrow marker (white core + cyan heading tip!)
     XMFLOAT2 pp = toMap(p.pos.x, p.pos.z);
-    DrawRect(pp.x - 3.5f, pp.y - 3.5f, 7, 7, { 1.0f, 1.0f, 1.0f, 1.0f });
+    DrawRect(pp.x - 4.0f, pp.y - 4.0f, 8, 8, { 0.05f, 0.08f, 0.12f, 0.95f });
+    DrawRect(pp.x - 3.0f, pp.y - 3.0f, 6, 6, { 1.0f, 1.0f, 1.0f, 1.0f });
+    DrawRect(pp.x + std::sin(p.yaw) * 6.5f - 2.0f, pp.y + std::cos(p.yaw) * 6.5f - 2.0f, 4, 4, { 0.30f, 0.95f, 1.0f, 1.0f });
+    DrawText(mx + 2, my + mapSize + 3, 1.15f, "VIEW/DPAD-L: FULL MAP", { 0.72f, 0.86f, 0.96f, 0.9f });
 }
 
 void HudRenderer::DrawMenuOverlay(
@@ -378,14 +453,14 @@ void HudRenderer::DrawMenuOverlay(
 
     if (p.menu == MenuMode::Inventory)
     {
-        DrawText(px + 18, y, sc * 1.15f, "INVENTORY & SADDLEBAGS [X/B CLOSE]", { 0.98f, 0.82f, 0.35f, 1 });
+        DrawText(px + 18, y, sc * 1.15f, "INVENTORY & SADDLEBAGS [B CLOSE]", { 0.98f, 0.82f, 0.35f, 1 });
         y += step * 1.4f;
         DrawText(px + 20, y, sc, "COINS: " + std::to_string(p.coins) + "   WOOD: " + std::to_string(p.wood) + "   MINERALS: " + std::to_string(p.minerals), { 1, 1, 1, 1 }); y += step;
         DrawText(px + 20, y, sc, "DINO TREATS: " + std::to_string(p.treats) + "   MEDKITS: " + std::to_string(p.medkits), { 0.85f, 1, 0.85f, 1 }); y += step;
         DrawText(px + 20, y, sc, "TAMING ROPES: " + std::to_string(p.ropes) + "   TRANQ ARROWS: " + std::to_string(p.tranqAmmo), { 0.85f, 0.95f, 1, 1 }); y += step;
         DrawText(px + 20, y, sc, "SADDLES: " + std::to_string(p.saddles) + "   HOUSE STAGE: " + std::to_string(p.houseLevel) + "/3", { 1, 0.9f, 0.7f, 1 }); y += step;
         DrawText(px + 20, y, sc, "ARMOR TOKENS T1:" + std::to_string(p.armorTokens[0]) + " T2:" + std::to_string(p.armorTokens[1]) + " T3:" + std::to_string(p.armorTokens[2]), { 0.95f, 0.8f, 1, 1 }); y += step;
-        DrawText(px + 20, y, sc, "OWNED DINOSAURS: " + std::to_string(p.dinos.size()) + " (PRESS Y FOR DINO CARE)", { 0.6f, 0.95f, 0.65f, 1 });
+        DrawText(px + 20, y, sc, "OWNED DINOSAURS: " + std::to_string(p.dinos.size()) + " (D-PAD DOWN: CARE)", { 0.6f, 0.95f, 0.65f, 1 });
     }
     else if (p.menu == MenuMode::DinoCare && !p.dinos.empty())
     {
@@ -415,14 +490,29 @@ void HudRenderer::DrawMenuOverlay(
         y += step * 1.4f;
         for (size_t i = 0; i < shop.items.size(); ++i)
         {
-            drawRow((int)i, y, shop.items[i].name + " - " + std::to_string(shop.items[i].price) + "C");
-            y += step;
+            std::string priceStr = (shop.items[i].price > 0) ? (" - " + std::to_string(shop.items[i].price) + "C") : "";
+            drawRow((int)i, y, shop.items[i].name + priceStr);
+            y += step * 0.86f;
         }
+        drawRow(static_cast<int>(shop.items.size()), y + 2.0f, "[EXIT SHOP] (OR PRESS B)");
     }
     else if (p.menu == MenuMode::QuestBoard)
     {
-        DrawText(px + 18, y, sc * 1.15f, "CITY QUEST BOARD [B CLOSE]", { 0.98f, 0.82f, 0.35f, 1 });
-        y += step * 1.35f;
+        DrawText(px + 18, y, sc * 1.15f, "CAREER & CITY QUESTS [B CLOSE]", { 0.98f, 0.82f, 0.35f, 1 });
+        y += step * 1.25f;
+        if (gp.careerChapter >= 0 && gp.careerChapter < static_cast<int>(gp.careerChapters.size()))
+        {
+            const auto& ch = gp.careerChapters[gp.careerChapter];
+            DrawText(px + 18, y, sc * 0.92f, "CAREER (GOLD MARKER): " + ch.title, { 1.0f, 0.86f, 0.25f, 1 });
+            y += step * 0.92f;
+            DrawText(px + 18, y, sc * 0.82f, "  " + ch.objective, { 0.92f, 0.94f, 0.82f, 1 });
+            y += step * 1.05f;
+        }
+        else
+        {
+            DrawText(px + 18, y, sc * 0.92f, "CAREER COMPLETE! FREE ROAM CHAMPION", { 0.5f, 1.0f, 0.6f, 1 });
+            y += step * 1.05f;
+        }
         for (size_t i = 0; i < gp.quests.size() && i < gp.questProgress.size(); ++i)
         {
             std::string status = gp.questProgress[i].completed ? "[DONE] " : ("[" + std::to_string(gp.questProgress[i].count) + "/" + std::to_string(gp.quests[i].targetCount) + "] ");
@@ -433,22 +523,102 @@ void HudRenderer::DrawMenuOverlay(
     else if (p.menu == MenuMode::ArenaSetup)
     {
         const char* modeNames[3] = { "VS NPC DINOSAUR", "LOCAL PVP", "MIXED PLAYERS + NPCS" };
-        DrawText(px + 18, y, sc * 1.15f, "4X COLOSSEUM BATTLE ARENA SETUP", { 1.0f, 0.65f, 0.25f, 1 });
-        y += step * 1.4f;
-        drawRow(0, y, std::string("BATTLE MODE: ") + modeNames[p.arenaBattleType % 3]); y += step;
-        drawRow(1, y, "OPPONENT: " + SafeSpecies(gp, p.arenaNpcSpeciesIdx).name); y += step;
-        drawRow(2, y, "START ARENA BATTLE!"); y += step;
-        drawRow(3, y, "EXIT SETUP");
+        DrawText(px + 18, y, sc * 1.15f, "BATTLE ARENA - PICK MODE & FIGHT!", { 1.0f, 0.35f, 0.68f, 1 });
+        y += step * 1.35f;
+        drawRow(0, y, std::string("MODE: < ") + modeNames[p.arenaBattleType % 3] + " >"); y += step * 0.92f;
+        drawRow(1, y, "OPPONENT: < " + SafeSpecies(gp, p.arenaNpcSpeciesIdx).name + " >"); y += step * 0.92f;
+        drawRow(2, y, "NPC FIGHTERS: < " + std::to_string(p.arenaNpcCount) + " >"); y += step * 0.92f;
+        drawRow(3, y, ">>> START FIGHT! <<<"); y += step * 0.92f;
+        drawRow(4, y, "CLOSE"); y += step * 1.05f;
+        DrawText(px + 18, y, sc * 0.72f, "UP/DN: PICK | LT/RT: CHANGE | A: FIGHT! | B: CLOSE", { 0.95f, 0.92f, 0.65f, 1 });
     }
     else if (p.menu == MenuMode::Pause)
     {
-        DrawText(px + 18, y, sc * 1.15f, "PAUSE MENU (V2.1.0.0 XBOX SERIES S)", { 0.95f, 0.85f, 0.45f, 1 });
-        y += step * 1.35f;
-        drawRow(0, y, "RESUME GAME"); y += step;
-        drawRow(1, y, "SAVE GAME NOW"); y += step;
-        drawRow(2, y, "CHECK WI-FI CONTENT UPDATES"); y += step;
-        drawRow(3, y, "DAY/NIGHT SPEED: " + std::to_string((int)daySpeed) + "X"); y += step * 1.3f;
-        DrawText(px + 18, y, sc * 0.85f, "UPDATER: " + updaterStatus, { 0.65f, 0.90f, 1.0f, 1 });
+        DrawText(px + 18, y, sc * 1.1f, "PAUSE MENU (V2.2.0.0 XBOX SERIES S)", { 0.95f, 0.85f, 0.45f, 1 });
+        y += step * 1.2f;
+        drawRow(0, y, "RESUME GAME"); y += step * 0.92f;
+        drawRow(1, y, "SAVE GAME NOW"); y += step * 0.92f;
+        drawRow(2, y, "CHECK WI-FI CONTENT UPDATES"); y += step * 0.92f;
+        drawRow(3, y, "DAY/NIGHT SPEED: " + std::to_string((int)daySpeed) + "X"); y += step * 0.86f;
+        drawRow(4, y, "SETTINGS (CAMERA & SOUND)"); y += step * 0.86f;
+        drawRow(5, y, "EXIT GAME (SAVE & QUIT)"); y += step * 1.0f;
+        DrawText(px + 18, y, sc * 0.70f, "A:JUMP B:DODGE X:USE Y:RIDE LS:SPRINT LT:AIM RT:ATK", { 0.82f, 0.88f, 0.95f, 1 });
+        y += step * 0.72f;
+        DrawText(px + 18, y, sc * 0.70f, "DPAD-UP:INV  DPAD-DN:CARE | " + updaterStatus, { 0.65f, 0.90f, 1.0f, 1 });
+    }
+    else if (p.menu == MenuMode::Settings)
+    {
+        DrawText(px + 18, y, sc * 1.15f, "SETTINGS [A TOGGLE, B BACK]", { 0.55f, 0.92f, 1.0f, 1 });
+        y += step * 1.4f;
+        int sensPct = static_cast<int>(std::lround(gp.userCameraSensMul * 100.0f));
+        int volPct  = static_cast<int>(std::lround(gp.userSoundVolume * 100.0f));
+        drawRow(0, y, "CAMERA SENSITIVITY: " + std::to_string(sensPct) + "%"); y += step * 1.1f;
+        drawRow(1, y, "SOUND VOLUME: " + std::to_string(volPct) + "%"); y += step * 1.0f;
+        drawRow(2, y, std::string("COMBAT EFFECTS: ") + (gp.userGoreEffects ? "ON" : "OFF")); y += step * 1.0f;
+        drawRow(3, y, "BACK TO PAUSE MENU");
+    }
+    else if (p.menu == MenuMode::WorldMap)
+    {
+        // Expandable Full-City Map Overlay (per-player split-screen safe!)
+        DrawText(px + 16, py + 10, sc * 1.05f, "FULL CITY MAP (720M X 720M) [VIEW / B CLOSE]", { 0.98f, 0.86f, 0.32f, 1 });
+        float ms = std::min(pw - 180.0f, ph - 52.0f);
+        float m0x = px + 16.0f;
+        float m0y = py + 38.0f;
+        DrawRect(m0x, m0y, ms, ms, { 0.14f, 0.20f, 0.18f, 0.96f });
+        auto toFull = [&](float wx, float wz) -> XMFLOAT2 {
+            float u = (wx + 360.0f) / 720.0f;
+            float v = (wz + 360.0f) / 720.0f;
+            return { m0x + std::clamp(u, 0.02f, 0.98f) * ms, m0y + std::clamp(v, 0.02f, 0.98f) * ms };
+        };
+        const float avs[] = { -216.0f, -112.0f, -28.0f, 28.0f, 112.0f, 216.0f };
+        for (float av : avs)
+        {
+            XMFLOAT2 r = toFull(av, av);
+            DrawRect(m0x, r.y - 1.5f, ms, 3.0f, { 0.32f, 0.35f, 0.39f, 0.9f });
+            DrawRect(r.x - 1.5f, m0y, 3.0f, ms, { 0.32f, 0.35f, 0.39f, 0.9f });
+        }
+        XMFLOAT2 allP[6] = { {0,0}, {140,140}, {-140,140}, {140,-140}, {-180,20}, {220,10} };
+        for (int i = 0; i < 6; ++i)
+        {
+            XMFLOAT2 pk = toFull(allP[i].x, allP[i].y);
+            float ps = ms * (46.0f / 720.0f);
+            DrawRect(pk.x - ps * 0.5f, pk.y - ps * 0.5f, ps, ps, { 0.18f, 0.56f, 0.24f, 0.95f });
+        }
+        // Arena (magenta)
+        XMFLOAT2 ar = toFull(gp.arenaCenter.x, gp.arenaCenter.z);
+        DrawRect(ar.x - 6, ar.y - 6, 12, 12, { 0.98f, 0.16f, 0.58f, 1 });
+        // 4 Stores
+        static const XMFLOAT4 kSC[4] = { {0.18f,0.92f,0.98f,1}, {0.74f,0.46f,1,1}, {0.32f,0.96f,0.68f,1}, {1,0.34f,0.14f,1} };
+        for (size_t si = 0; si < gp.shops.size(); ++si)
+        {
+            XMFLOAT2 sp = toFull(gp.shops[si].worldPos.x, gp.shops[si].worldPos.z);
+            DrawRect(sp.x - 4, sp.y - 4, 8, 8, kSC[si % 4]);
+        }
+        // House (yellow), Career (gold), Player (white)
+        XMFLOAT2 hp = toFull(gp.housePlotPos.x, gp.housePlotPos.z);
+        DrawRect(hp.x - 4, hp.y - 4, 8, 8, { 0.95f, 0.88f, 0.25f, 1 });
+        if (gp.careerChapter >= 0 && gp.careerChapter < static_cast<int>(gp.careerChapters.size()))
+        {
+            XMFLOAT2 cp = toFull(gp.careerChapters[gp.careerChapter].markerPos.x, gp.careerChapters[gp.careerChapter].markerPos.z);
+            DrawRect(cp.x - 5, cp.y - 5, 10, 10, { 1.0f, 0.84f, 0.12f, 1 });
+        }
+        XMFLOAT2 pp = toFull(p.pos.x, p.pos.z);
+        DrawRect(pp.x - 4.5f, pp.y - 4.5f, 9, 9, { 1, 1, 1, 1 });
+
+        // Clean right-side legend
+        float lx = m0x + ms + 12.0f;
+        float ly = m0y + 4.0f;
+        float ls = sc * 0.72f;
+        float lstep = 13.0f * sc * 0.75f;
+        DrawText(lx, ly, ls, "LEGEND:", { 1, 1, 1, 1 }); ly += lstep;
+        DrawText(lx, ly, ls, "WHITE: YOU", { 1, 1, 1, 1 }); ly += lstep;
+        DrawText(lx, ly, ls, "PINK: ARENA", { 0.98f, 0.25f, 0.65f, 1 }); ly += lstep;
+        DrawText(lx, ly, ls, "GOLD: CAREER", { 1.0f, 0.86f, 0.20f, 1 }); ly += lstep;
+        DrawText(lx, ly, ls, "CYAN: DINO MART", { 0.18f, 0.92f, 0.98f, 1 }); ly += lstep;
+        DrawText(lx, ly, ls, "PURP: ARMOR", { 0.74f, 0.46f, 1, 1 }); ly += lstep;
+        DrawText(lx, ly, ls, "MINT: TOOLS", { 0.32f, 0.96f, 0.68f, 1 }); ly += lstep;
+        DrawText(lx, ly, ls, "RED: ARMORY", { 1, 0.38f, 0.18f, 1 }); ly += lstep;
+        DrawText(lx, ly, ls, "YEL: HOUSE", { 0.95f, 0.88f, 0.25f, 1 });
     }
 }
 
@@ -466,7 +636,7 @@ void HudRenderer::DrawPlayerViewportHud(
     float pad = 16.0f;
 
     // Top-left compact player panel
-    DrawRect(vp.x + pad, vp.y + pad, 290.0f, 92.0f, { 0.05f, 0.08f, 0.13f, 0.78f });
+    DrawRect(vp.x + pad, vp.y + pad, 305.0f, 108.0f, { 0.05f, 0.08f, 0.13f, 0.78f });
     DrawText(vp.x + pad + 10, vp.y + pad + 8, sc,
         "P" + std::to_string(p.playerIndex + 1) + " LV" + std::to_string(p.level) + "  COINS:" + std::to_string(p.coins),
         { 0.98f, 0.88f, 0.45f, 1 });
@@ -489,13 +659,34 @@ void HudRenderer::DrawPlayerViewportHud(
     if (!p.dinos.empty())
     {
         const auto& d = p.dinos[std::clamp(p.activeDinoIdx, 0, (int)p.dinos.size() - 1)];
-        DrawText(vp.x + pad + 10, vp.y + pad + 76, sc * 0.78f,
-            "DINO[Y]: " + SafeSpecies(gp, d.speciesIdx).name + (d.isEgg ? " (EGG)" : ""),
+        DrawText(vp.x + pad + 10, vp.y + pad + 75, sc * 0.76f,
+            "DINO[Y RIDE]: " + SafeSpecies(gp, d.speciesIdx).name + (d.isEgg ? " (EGG)" : ""),
             { 0.58f, 0.96f, 0.65f, 1 });
     }
+    DrawText(vp.x + pad + 10, vp.y + pad + 91, sc * 0.68f,
+        "DPAD-UP:INV  DPAD-DN:CARE  A:JUMP  X:USE",
+        { 0.76f, 0.84f, 0.94f, 0.92f });
 
     // Top-right Satellite Mini-Map
     DrawMiniMap(vp, gp, p);
+
+    // GTA Wanted Stars (1-5 stars displayed clearly next to the mini-map when wanted!)
+    if (p.wantedStars > 0)
+    {
+        bool escaping = (p.wantedDecayTimer > 3.0f);
+        bool blinkOn = !escaping || (static_cast<int>(p.wantedDecayTimer * 4.0f) % 2 == 0);
+        if (blinkOn)
+        {
+            float mapSize = std::clamp(std::min(vp.w, vp.h) * 0.22f, 110.0f, 190.0f);
+            float sx = vp.x + vp.w - mapSize - 175.0f;
+            float sy = vp.y + 18.0f;
+            DrawRect(sx - 8, sy - 6, 152.0f, 30.0f, { 0.06f, 0.08f, 0.16f, 0.86f });
+            std::string stars;
+            for (int s = 0; s < 5; ++s) stars += (s < p.wantedStars ? "* " : ". ");
+            XMFLOAT4 col = escaping ? XMFLOAT4{ 0.65f, 0.85f, 1.0f, 1.0f } : XMFLOAT4{ 1.0f, 0.86f, 0.18f, 1.0f };
+            DrawText(sx, sy + 2, sc * 1.05f, stars, col);
+        }
+    }
 
     // LT Aim Reticle
     if (in.holdLT && p.menu == MenuMode::None)
@@ -545,9 +736,37 @@ void HudRenderer::DrawPlayerViewportHud(
         float by = vp.y + 20.0f;
         float frac = std::clamp(p.arenaNpcHp / std::max(p.arenaNpcMaxHp, 1.0f), 0.0f, 1.0f);
         DrawRect(bx - 6, by - 6, bw + 12, 42, { 0.12f, 0.05f, 0.05f, 0.88f });
-        DrawText(bx, by, sc * 0.9f, "ARENA OPPONENT: " + SafeSpecies(gp, p.arenaNpcSpeciesIdx).name, { 1.0f, 0.65f, 0.55f, 1 });
+        int aliveNpcs = 0;
+        for (const auto& nf : p.arenaNpcs) if (nf.hp > 0.0f) ++aliveNpcs;
+        std::string arenaTitle = (p.arenaNpcs.size() > 1)
+            ? ("ARENA WAVE: " + std::to_string(aliveNpcs) + "/" + std::to_string(p.arenaNpcs.size()) + " DINOS LEFT")
+            : ("ARENA OPPONENT: " + SafeSpecies(gp, p.arenaNpcSpeciesIdx).name);
+        DrawText(bx, by, sc * 0.9f, arenaTitle, { 1.0f, 0.65f, 0.55f, 1 });
         DrawRect(bx, by + 20, bw, 12, { 0.3f, 0.08f, 0.08f, 1 });
         DrawRect(bx, by + 20, bw * frac, 12, { 0.96f, 0.24f, 0.18f, 1 });
+    }
+
+    // Pulsing Crimson Blood Vignette / Edge Flash when taking damage or HP < 35%!
+    if (gp.userGoreEffects && (p.damageFlashTimer > 0.0f || (p.hp > 0.0f && p.hp < p.maxHp * 0.35f)))
+    {
+        float lowFrac = (p.hp < p.maxHp * 0.35f) ? (0.35f - p.hp / std::max(p.maxHp, 1.0f)) : 0.0f;
+        float alpha = std::clamp(p.damageFlashTimer * 0.85f + lowFrac * 1.1f, 0.0f, 0.58f);
+        float edge = std::min(vp.w, vp.h) * 0.045f;
+        XMFLOAT4 redEdge = { 0.82f, 0.04f, 0.04f, alpha };
+        DrawRect(vp.x, vp.y, vp.w, edge, redEdge);
+        DrawRect(vp.x, vp.y + vp.h - edge, vp.w, edge, redEdge);
+        DrawRect(vp.x, vp.y + edge, edge, vp.h - edge * 2.0f, redEdge);
+        DrawRect(vp.x + vp.w - edge, vp.y + edge, edge, vp.h - edge * 2.0f, redEdge);
+    }
+
+    // Per-player 2.5s Knocked Out / Busted Respawn Banner
+    if (p.respawnTimer > 0.0f)
+    {
+        float bw = std::min(vp.w * 0.72f, 440.0f);
+        float bx = vp.x + (vp.w - bw) * 0.5f;
+        float by = vp.y + vp.h * 0.42f;
+        DrawRect(bx, by, bw, 58.0f, { 0.18f, 0.03f, 0.04f, 0.92f });
+        DrawText(bx + 18, by + 18, sc * 1.05f, p.respawnBanner.empty() ? "KNOCKED OUT! RESPAWNING..." : p.respawnBanner, { 1.0f, 0.88f, 0.82f, 1.0f });
     }
 
     // Bottom toast notification

@@ -27,6 +27,12 @@ std::string AssetResolver::Resolve(const std::string& relPath) const
     return m_packageAssetsDir + "/" + relPath;
 }
 
+bool AssetResolver::HasOverride(const std::string& relPath) const
+{
+    if (m_localContentDir.empty()) return false;
+    return FileExists(m_localContentDir + "/" + relPath);
+}
+
 bool AssetResolver::FileExists(const std::string& path)
 {
     std::error_code ec;

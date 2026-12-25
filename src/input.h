@@ -16,6 +16,8 @@ struct PlayerInputState
     float triggerRT = 0.0f;
     bool  holdLT = false;
     bool  holdRT = false;
+    bool  holdA = false;
+    bool  holdB = false;
 
     // Edge-triggered presses
     bool btnA = false;
@@ -25,11 +27,16 @@ struct PlayerInputState
     bool btnLB = false;
     bool btnRB = false;
     bool btnMenu = false;
+    bool btnView = false;
     bool btnRTClick = false;
     bool dpadUp = false;
     bool dpadDown = false;
     bool dpadLeft = false;
     bool dpadRight = false;
+    bool stickMenuUp = false;
+    bool stickMenuDown = false;
+    bool stickMenuLeft = false;
+    bool stickMenuRight = false;
 };
 
 class InputManager
@@ -43,6 +50,8 @@ private:
     PlayerInputState m_players[MAX_LOCAL_PLAYERS] = {};
     uint32_t m_prevButtons[MAX_LOCAL_PLAYERS] = {};
     bool m_prevRT[MAX_LOCAL_PLAYERS] = {};
+    int  m_prevStickY[MAX_LOCAL_PLAYERS] = {};
+    int  m_prevStickX[MAX_LOCAL_PLAYERS] = {};
     bool m_prevKb[16] = {};
     int m_activePlayers = 1;
 };

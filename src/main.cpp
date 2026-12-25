@@ -67,6 +67,13 @@ public:
         auto bounds = m_window.Bounds();
         UpdatePixelSize(bounds.Width, bounds.Height);
 
+        // v2.2: Never let Xbox controller B (System Back) exit the game.
+        // Leaving the game is ONLY allowed from Pause Menu -> Exit Game.
+        SystemNavigationManager::GetForCurrentView().BackRequested(
+            [](auto&&, BackRequestedEventArgs const& args) {
+                args.Handled(true);
+            });
+
         m_window.Closed([this](auto&&, auto&&) { m_running = false; });
         m_window.SizeChanged([this](auto&&, WindowSizeChangedEventArgs const& args) {
             UpdatePixelSize(args.Size().Width, args.Size().Height);
@@ -101,6 +108,7 @@ public:
         if (!m_hudReady)
             OutputDebugStringA("GtaDinoPokemonXbox: HUD initialization failed; continuing without HUD.\n");
         m_audio.Init();
+        m_audio.LoadOverrides(m_resolver);
 
         m_gameplay.LoadData(m_resolver);
         m_gameplay.InitNewGame(1);
@@ -129,8 +137,8 @@ public:
             dt = std::clamp(dt, 0.001f, 0.05f);
             totalTime += dt;
 
-            // Advance Day/Night cycle smoothly (1 full cycle ~ 10 minutes at 1x)
-            timeOfDay = std::fmod(timeOfDay + (dt / 600.0f) * daySpeed, 1.0f);
+            // Advance Day/Night cycle smoothly (driven by game_config.json!)
+            timeOfDay = std::fmod(timeOfDay + (dt / std::max(m_gameplay.cfg.dayLengthSeconds, 60.0f)) * daySpeed, 1.0f);
 
             // Poll up to 4 Xbox controllers + keyboard fallback
             m_input.Poll(&m_window, dt);
@@ -139,6 +147,7 @@ public:
 
             bool requestSave = false;
             bool requestUpdateCheck = false;
+            bool requestExit = false;
             for (int pi = 0; pi < activePlayers; ++pi)
             {
                 m_gameplay.UpdatePlayer(
@@ -150,11 +159,18 @@ public:
                     m_audio,
                     requestSave,
                     requestUpdateCheck,
+                    requestExit,
                     daySpeed
                 );
             }
+            if (requestExit)
+            {
+                SaveSystem::Save(savePath, m_gameplay, timeOfDay);
+                m_running = false;
+                break;
+            }
 
-            m_gameplay.UpdateWorldGameplay(dt, totalTime);
+            m_gameplay.UpdateWorldGameplay(dt, totalTime, activePlayers, m_world.GetColliders(), m_audio);
             m_world.UpdateAI(dt, totalTime, m_gameplay, activePlayers);
 
             // Auto-save every 60s or on Pause -> Save Now
@@ -170,8 +186,9 @@ public:
             }
             if (m_updater.ConsumeContentUpdatedFlag())
             {
-                // Hot-reload data JSONs after Wi-Fi content update!
+                // Hot-reload game_config.json, data JSONs, and WAV SFX after Wi-Fi content update!
                 m_gameplay.LoadData(m_resolver);
+                m_audio.LoadOverrides(m_resolver);
                 m_gameplay.players[0].toastText = "Wi-Fi Content Updated! New Data Loaded";
                 m_gameplay.players[0].toastTimer = 4.5f;
             }
@@ -234,6 +251,7 @@ public:
         // Save cleanly on exit
         SaveSystem::Save(savePath, m_gameplay, timeOfDay);
         m_audio.Shutdown();
+        CoreApplication::Exit();
     }
 
     void Uninitialize() {}

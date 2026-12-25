@@ -6,7 +6,10 @@
 bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, float timeOfDay)
 {
     mjson::Value root = mjson::Value::Obj();
-    root["version"] = mjson::Value::Str("2.1.0.0");
+    root["version"] = mjson::Value::Str("2.2.0.0");
+    root["careerChapter"] = mjson::Value::Num(gp.careerChapter);
+    root["careerActive"] = mjson::Value::Bool(gp.careerActive);
+    root["careerProgress"] = mjson::Value::Num(gp.careerProgress);
     root["timeOfDay"] = mjson::Value::Num(timeOfDay);
 
     mjson::Value playersArr = mjson::Value::Arr();
@@ -36,6 +39,7 @@ bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, floa
         po["axeTier"] = mjson::Value::Num(p.axeTier);
         po["pickTier"] = mjson::Value::Num(p.pickTier);
         po["houseLevel"] = mjson::Value::Num(p.houseLevel);
+        po["ownedWeaponsMask"] = mjson::Value::Num(static_cast<double>(p.ownedWeaponsMask));
 
         mjson::Value dinosArr = mjson::Value::Arr();
         for (const auto& d : p.dinos)
@@ -111,6 +115,7 @@ bool SaveSystem::Load(const std::string& savePath, GameplayState& gp, float& out
             p.axeTier = std::max(1, po.Get("axeTier").AsInt(1));
             p.pickTier = std::max(1, po.Get("pickTier").AsInt(1));
             p.houseLevel = std::clamp(po.Get("houseLevel").AsInt(0), 0, 3);
+            p.ownedWeaponsMask = static_cast<uint32_t>(po.Get("ownedWeaponsMask").AsInt(0x1F)) | 0x1Fu;
 
             const auto& dArr = po.Get("dinos");
             if (dArr.IsArray() && !dArr.aVal.empty())
@@ -136,6 +141,10 @@ bool SaveSystem::Load(const std::string& savePath, GameplayState& gp, float& out
             }
         }
     }
+
+    gp.careerChapter = std::clamp(root.Get("careerChapter").AsInt(0), 0, std::max(0, static_cast<int>(gp.careerChapters.size())));
+    gp.careerActive = root.Get("careerActive").AsBool(false);
+    gp.careerProgress = std::max(0, root.Get("careerProgress").AsInt(0));
 
     const auto& qArr = root.Get("quests");
     if (qArr.IsArray())

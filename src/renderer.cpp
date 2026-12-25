@@ -114,6 +114,22 @@ bool Renderer::LoadShaderFile(
     const char* target,
     std::vector<uint8_t>& out)
 {
+    // If a Wi-Fi content update supplied an overridden .hlsl shader, compile it first!
+    if (resolver.HasOverride(hlslRel))
+    {
+        std::string hlslPath = resolver.Resolve(hlslRel);
+        std::string src;
+        if (AssetResolver::ReadTextFile(hlslPath, src))
+        {
+            ComPtr<ID3DBlob> blob, err;
+            if (SUCCEEDED(D3DCompile(src.data(), src.size(), hlslPath.c_str(), nullptr, nullptr, entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &blob, &err)))
+            {
+                out.resize(blob->GetBufferSize());
+                std::memcpy(out.data(), blob->GetBufferPointer(), out.size());
+                return true;
+            }
+        }
+    }
     // Prefer precompiled .cso directly (zero runtime D3DCompile overhead on Xbox!)
     std::string csoPath = resolver.Resolve(csoRel);
     std::ifstream cf(csoPath, std::ios::binary | std::ios::ate);
@@ -389,7 +405,7 @@ HRESULT Renderer::RenderFrame(
         sunColNight.y * (1.0f - dayFactor) + (sunColDay.y * (1.0f - sunsetW) + sunColSunset.y * sunsetW) * dayFactor,
         sunColNight.z * (1.0f - dayFactor) + (sunColDay.z * (1.0f - sunsetW) + sunColSunset.z * sunsetW) * dayFactor
     };
-    float sunIntensity = 0.65f + dayFactor * 2.55f;
+    float sunIntensity = (0.65f + dayFactor * 2.55f) * gp.cfg.sunIntensity;
 
     XMFLOAT3 fogDay = { 0.62f, 0.76f, 0.90f };
     XMFLOAT3 fogSunset = { 0.82f, 0.52f, 0.38f };
@@ -515,19 +531,36 @@ HRESULT Renderer::RenderFrame(
         D3D11_VIEWPORT vp = { vr.x, vr.y, vr.w, vr.h, 0.0f, 1.0f };
         m_ctx->RSSetViewports(1, &vp);
 
-        float camDist = pin.holdLT ? 3.2f : ((p.ridingDinoIdx >= 0) ? 9.5f : 6.2f);
-        float fov = pin.holdLT ? XMConvertToRadians(46.0f) : XMConvertToRadians(58.0f);
-        XMFLOAT3 target = { p.pos.x, p.pos.y + ((p.ridingDinoIdx >= 0) ? 3.0f : 1.75f), p.pos.z };
+        bool mounted = (p.ridingDinoIdx >= 0 && p.ridingDinoIdx < static_cast<int>(p.dinos.size()));
+        float riderHeight = 1.75f;
+        float camDist = pin.holdLT ? 3.2f : 6.2f;
+        if (mounted)
+        {
+            XMFLOAT3 seat = gp.GetDinoSaddleWorldPos(p.dinos[p.ridingDinoIdx]);
+            riderHeight = (seat.y - p.pos.y) + 1.65f;
+            camDist = pin.holdLT ? 5.0f : std::clamp(7.5f + (seat.y - p.pos.y) * 1.15f, 8.5f, 15.0f);
+        }
+        float aimFovDeg = (p.equippedTool == ToolSlot::SniperRifle && !mounted) ? 24.0f : gp.cfg.aimFov;
+        float fov = pin.holdLT ? XMConvertToRadians(aimFovDeg) : XMConvertToRadians(58.0f);
+        XMFLOAT3 target = { p.pos.x, p.pos.y + riderHeight, p.pos.z };
         XMFLOAT3 desiredCam = {
             target.x - std::sin(p.camYaw) * std::cos(p.camPitch) * camDist,
             target.y + std::sin(p.camPitch) * camDist + 1.0f,
             target.z - std::cos(p.camYaw) * std::cos(p.camPitch) * camDist
         };
         XMFLOAT3 camPos = physics::ClampCameraAgainstAABBs(target, desiredCam, world.GetColliders());
+        if (p.cameraShakeTimer > 0.0f)
+        {
+            float amp = p.cameraShakeTimer * 0.85f;
+            float sx = std::sin(totalTime * 52.0f + pi * 1.7f) * amp;
+            float sy = std::cos(totalTime * 61.0f + pi * 2.3f) * amp * 0.7f;
+            camPos.x += sx; camPos.y += sy;
+            target.x += sx * 0.4f; target.y += sy * 0.4f;
+        }
 
         XMMATRIX view = XMMatrixLookAtLH(XMLoadFloat3(&camPos), XMLoadFloat3(&target), XMVectorSet(0, 1, 0, 0));
         float aspect = vr.w / std::max(vr.h, 1.0f);
-        XMMATRIX proj = XMMatrixPerspectiveFovLH(fov, aspect, 0.15f, 420.0f);
+        XMMATRIX proj = XMMatrixPerspectiveFovLH(fov, aspect, 0.15f, 650.0f);
         XMMATRIX viewProj = view * proj;
         playerViewProjs[pi] = viewProj;
 
@@ -539,9 +572,9 @@ HRESULT Renderer::RenderFrame(
         XMStoreFloat4x4(&fcb.lightViewProjFar, lightVPFar);
         fcb.cameraPos = { camPos.x, camPos.y, camPos.z, totalTime };
         fcb.sunDir = { sunDirF.x, sunDirF.y, sunDirF.z, sunIntensity };
-        fcb.sunColor = { sunRgb.x, sunRgb.y, sunRgb.z, 0.0042f };
-        fcb.fogColor = { fogRgb.x, fogRgb.y, fogRgb.z, 55.0f };
-        fcb.skyParams = { dayFactor, nearRadius, 0.65f + dayFactor * 0.45f, nightLampBoost };
+        fcb.sunColor = { sunRgb.x, sunRgb.y, sunRgb.z, 0.0026f };
+        fcb.fogColor = { fogRgb.x, fogRgb.y, fogRgb.z, 95.0f };
+        fcb.skyParams = { dayFactor, nearRadius, (0.65f + dayFactor * 0.45f) * gp.cfg.ambientIntensity, nightLampBoost };
         m_ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, &fcb, 0, 0);
 
         // 3a. Skybox

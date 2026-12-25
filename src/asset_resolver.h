@@ -8,6 +8,7 @@ public:
 
     // Checks LocalFolder/content/<relPath> first, then falls back to InstalledLocation/assets/<relPath>
     std::string Resolve(const std::string& relPath) const;
+    bool HasOverride(const std::string& relPath) const;
 
     const std::string& PackageAssetsDir() const { return m_packageAssetsDir; }
     const std::string& LocalContentDir() const { return m_localContentDir; }

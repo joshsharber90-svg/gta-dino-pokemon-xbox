@@ -1,5 +1,5 @@
 {
-  "version": "2.0.0",
+  "version": "2.2.0",
   "shops": [
     {
       "id": "dino_mart",
@@ -32,6 +32,20 @@
           "price": 45,
           "qty": 5,
           "kind": "ammo"
+        },
+        {
+          "id": "sell_wood",
+          "name": "Sell 2 Wood (+24C)",
+          "price": 0,
+          "qty": 2,
+          "kind": "sell_wood"
+        },
+        {
+          "id": "sell_mineral",
+          "name": "Sell 2 Minerals (+40C)",
+          "price": 0,
+          "qty": 2,
+          "kind": "sell_mineral"
         }
       ]
     },
@@ -100,6 +114,54 @@
           "price": 65,
           "qty": 10,
           "kind": "mineral"
+        }
+      ]
+    },
+    {
+      "id": "city_armory",
+      "name": "City Armory (Weapons)",
+      "items": [
+        {
+          "id": "wpn_sword",
+          "name": "Steel Sword (Fast Melee)",
+          "price": 90,
+          "qty": 1,
+          "kind": "wpn_sword"
+        },
+        {
+          "id": "wpn_pistol",
+          "name": "Combat Pistol (Mid-Range)",
+          "price": 130,
+          "qty": 1,
+          "kind": "wpn_pistol"
+        },
+        {
+          "id": "wpn_shotgun",
+          "name": "Pump Shotgun (Heavy Close)",
+          "price": 210,
+          "qty": 1,
+          "kind": "wpn_shotgun"
+        },
+        {
+          "id": "wpn_rifle",
+          "name": "Assault Rifle (Rapid Fire)",
+          "price": 280,
+          "qty": 1,
+          "kind": "wpn_rifle"
+        },
+        {
+          "id": "wpn_sniper",
+          "name": "Sniper Rifle (Zoom + High)",
+          "price": 360,
+          "qty": 1,
+          "kind": "wpn_sniper"
+        },
+        {
+          "id": "wpn_rocket",
+          "name": "Rocket Launcher (Explosive)",
+          "price": 480,
+          "qty": 1,
+          "kind": "wpn_rocket"
         }
       ]
     }
