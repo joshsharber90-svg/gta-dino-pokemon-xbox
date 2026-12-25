@@ -37,7 +37,7 @@ jobs:
           $sdkVer = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\Include" -Directory | Sort-Object Name -Descending | Select-Object -First 1).Name
           $cppwinrt = "C:\Program Files (x86)\Windows Kits\10\Include\$sdkVer\cppwinrt"
           Write-Host "Using Windows SDK: $sdkVer (cppwinrt: $cppwinrt)"
-          cl.exe /nologo /std:c++17 /permissive- /EHsc /O2 /MT /bigobj `
+          cl.exe /nologo /std:c++20 /permissive- /EHsc /O2 /MT /bigobj `
             /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /DWINAPI_FAMILY=WINAPI_FAMILY_APP `
             /I"$cppwinrt" /I"src" /I"third_party" `
             /Fo"obj\" `

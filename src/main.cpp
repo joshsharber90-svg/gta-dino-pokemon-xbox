@@ -121,7 +121,7 @@ private:
         scd.Scaling = DXGI_SCALING_STRETCH;
 
         if (FAILED(factory->CreateSwapChainForCoreWindow(
-            m_device.Get(), get_unknown(m_window), &scd, nullptr, &m_swapChain)))
+            m_device.Get(), winrt::get_unknown(m_window), &scd, nullptr, &m_swapChain)))
         {
             return false;
         }
