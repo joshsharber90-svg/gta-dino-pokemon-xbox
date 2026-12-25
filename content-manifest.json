@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "contentVersion": "2.0.0",
+  "minEngineVersion": "2.0.0.0",
+  "baseUrl": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/",
+  "notes": "Initial v2.0.0.0 content manifest. Push updated models, textures, or JSON data here and Xbox clients pull them automatically on launch over Wi-Fi.",
+  "files": [
+    {
+      "path": "data/dinosaurs.json",
+      "version": "2.0.0",
+      "sha256": ""
+    },
+    {
+      "path": "data/shops.json",
+      "version": "2.0.0",
+      "sha256": ""
+    },
+    {
+      "path": "data/quests.json",
+      "version": "2.0.0",
+      "sha256": ""
+    }
+  ]
+}

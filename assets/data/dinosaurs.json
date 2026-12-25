@@ -1,0 +1,228 @@
+{
+  "version": "2.0.0",
+  "stages": [
+    {
+      "name": "Infant",
+      "scaleMul": 0.38,
+      "hpMul": 0.55,
+      "dmgMul": 0.5,
+      "xpRequired": 0,
+      "rideable": false
+    },
+    {
+      "name": "Juvenile",
+      "scaleMul": 0.65,
+      "hpMul": 0.85,
+      "dmgMul": 0.8,
+      "xpRequired": 100,
+      "rideable": false
+    },
+    {
+      "name": "Adult",
+      "scaleMul": 1,
+      "hpMul": 1.25,
+      "dmgMul": 1.2,
+      "xpRequired": 300,
+      "rideable": true
+    },
+    {
+      "name": "Apex",
+      "scaleMul": 1.18,
+      "hpMul": 1.75,
+      "dmgMul": 1.65,
+      "xpRequired": 700,
+      "rideable": true
+    }
+  ],
+  "species": [
+    {
+      "id": "brachiosaurus",
+      "name": "Brachiosaurus",
+      "model": "models/brachiosaurus.glb",
+      "targetHeight": 12.4,
+      "baseHp": 260,
+      "baseDamage": 28,
+      "baseSpeed": 6.2,
+      "roarPitch": 0.62,
+      "tint": [
+        1,
+        1,
+        1
+      ],
+      "armorTiers": [
+        "None",
+        "Sauropod Saddle Harness",
+        "Colossus Iron Barding",
+        "Titan Aegis Plate"
+      ]
+    },
+    {
+      "id": "trex",
+      "name": "Tyrannosaurus Rex",
+      "model": "models/trex.glb",
+      "targetHeight": 4.3,
+      "baseHp": 220,
+      "baseDamage": 48,
+      "baseSpeed": 9.2,
+      "roarPitch": 0.72,
+      "tint": [
+        1,
+        1,
+        1
+      ],
+      "armorTiers": [
+        "None",
+        "Jaw-Guard Leather",
+        "Plated T-Rex War Armor",
+        "Apex Tyrant Exo-Plate"
+      ]
+    },
+    {
+      "id": "triceratops",
+      "name": "Triceratops",
+      "model": "models/triceratops.glb",
+      "targetHeight": 2.9,
+      "baseHp": 240,
+      "baseDamage": 36,
+      "baseSpeed": 7.8,
+      "roarPitch": 0.85,
+      "tint": [
+        1,
+        1,
+        1
+      ],
+      "armorTiers": [
+        "None",
+        "Crest Leather Guard",
+        "Spiked Triceratops Armor",
+        "Fortress Horn Barding"
+      ]
+    },
+    {
+      "id": "velociraptor",
+      "name": "Velociraptor",
+      "model": "models/velociraptor.glb",
+      "targetHeight": 1.65,
+      "baseHp": 130,
+      "baseDamage": 34,
+      "baseSpeed": 12.5,
+      "roarPitch": 1.48,
+      "tint": [
+        1,
+        1,
+        1
+      ],
+      "armorTiers": [
+        "None",
+        "Swift Runner Harness",
+        "Raptor Blade-Weave",
+        "Shadow Hunter Carbon"
+      ]
+    },
+    {
+      "id": "stegosaurus",
+      "name": "Stegosaurus",
+      "model": "models/stegosaurus.glb",
+      "targetHeight": 3.6,
+      "baseHp": 230,
+      "baseDamage": 38,
+      "baseSpeed": 6.8,
+      "roarPitch": 0.8,
+      "tint": [
+        1,
+        1,
+        1
+      ],
+      "armorTiers": [
+        "None",
+        "Plate Rim Straps",
+        "Ridge Stego Plate",
+        "Thagomizer Steel Guard"
+      ]
+    },
+    {
+      "id": "pteranodon",
+      "name": "Pteranodon",
+      "model": "models/velociraptor.glb",
+      "targetHeight": 1.9,
+      "baseHp": 120,
+      "baseDamage": 26,
+      "baseSpeed": 13.8,
+      "roarPitch": 1.72,
+      "tint": [
+        0.85,
+        0.92,
+        1.08
+      ],
+      "armorTiers": [
+        "None",
+        "Aero Wing Straps",
+        "Sky-Crest Light Mail",
+        "Stormwing Titanium"
+      ]
+    },
+    {
+      "id": "spinosaurus",
+      "name": "Spinosaurus",
+      "model": "models/trex.glb",
+      "targetHeight": 5.1,
+      "baseHp": 235,
+      "baseDamage": 52,
+      "baseSpeed": 9.6,
+      "roarPitch": 0.68,
+      "tint": [
+        0.92,
+        1.04,
+        0.96
+      ],
+      "armorTiers": [
+        "None",
+        "Riverhide Sail Wrap",
+        "Spine-Fin War Plate",
+        "Leviathan Scale Armor"
+      ]
+    },
+    {
+      "id": "ankylosaurus",
+      "name": "Ankylosaurus",
+      "model": "models/stegosaurus.glb",
+      "targetHeight": 2.3,
+      "baseHp": 290,
+      "baseDamage": 40,
+      "baseSpeed": 6,
+      "roarPitch": 0.76,
+      "tint": [
+        1.06,
+        0.96,
+        0.84
+      ],
+      "armorTiers": [
+        "None",
+        "Reinforced Shell Rivets",
+        "Club-Tail Iron Plating",
+        "Juggernaut Bastion Shell"
+      ]
+    },
+    {
+      "id": "parasaurolophus",
+      "name": "Parasaurolophus",
+      "model": "models/triceratops.glb",
+      "targetHeight": 3.3,
+      "baseHp": 175,
+      "baseDamage": 24,
+      "baseSpeed": 10.4,
+      "roarPitch": 1.18,
+      "tint": [
+        0.96,
+        1.06,
+        0.86
+      ],
+      "armorTiers": [
+        "None",
+        "Scout Trail Saddle",
+        "Crest Echo Barding",
+        "Herdleader Vanguard Plate"
+      ]
+    }
+  ]
+}

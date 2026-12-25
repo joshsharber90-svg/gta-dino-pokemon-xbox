@@ -1,0 +1,62 @@
+#pragma once
+#include "asset_resolver.h"
+#include "d3d_types.h"
+#include "gameplay.h"
+#include <string>
+#include <vector>
+
+struct HudVertex
+{
+    XMFLOAT2 pos;
+    XMFLOAT2 uv;
+    XMFLOAT4 color;
+};
+
+struct ViewportRect
+{
+    float x = 0, y = 0, w = 1920, h = 1080;
+};
+
+class HudRenderer
+{
+public:
+    bool Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const AssetResolver& resolver);
+    void BeginFrame(float screenW, float screenH);
+
+    void DrawRect(float x, float y, float w, float h, const XMFLOAT4& color);
+    void DrawText(float x, float y, float scale, const std::string& text, const XMFLOAT4& color);
+
+    void DrawPlayerViewportHud(
+        const ViewportRect& vp,
+        const GameplayState& gp,
+        const PlayerState& p,
+        const PlayerInputState& in,
+        const XMMATRIX& viewProj,
+        const std::string& updaterStatus,
+        float daySpeed
+    );
+
+    void DrawSplitDividers(float screenW, float screenH, int activePlayers);
+    void EndFrame(ID3D11DeviceContext* ctx);
+
+private:
+    void BuildFontTexture(ID3D11Device* device);
+    void PushQuad(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, const XMFLOAT4& col);
+    void DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, const PlayerState& p);
+    void DrawMenuOverlay(const ViewportRect& vp, const GameplayState& gp, const PlayerState& p, const std::string& updaterStatus, float daySpeed);
+
+    ComPtr<ID3D11VertexShader> m_vs;
+    ComPtr<ID3D11PixelShader>  m_ps;
+    ComPtr<ID3D11InputLayout>  m_layout;
+    ComPtr<ID3D11Buffer>       m_cb;
+    ComPtr<ID3D11Buffer>       m_vb;
+    ComPtr<ID3D11ShaderResourceView> m_fontSRV;
+    ComPtr<ID3D11SamplerState> m_pointSampler;
+    ComPtr<ID3D11BlendState>   m_alphaBlend;
+    ComPtr<ID3D11DepthStencilState> m_noDepth;
+
+    static constexpr size_t MAX_HUD_VERTS = 32768;
+    std::vector<HudVertex> m_verts;
+    float m_screenW = 1920.0f;
+    float m_screenH = 1080.0f;
+};

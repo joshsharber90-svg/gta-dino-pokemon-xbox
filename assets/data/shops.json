@@ -1,0 +1,107 @@
+{
+  "version": "2.0.0",
+  "shops": [
+    {
+      "id": "dino_mart",
+      "name": "Dino Mart",
+      "items": [
+        {
+          "id": "dino_treat",
+          "name": "Dino Treat Pack (+3)",
+          "price": 25,
+          "qty": 3,
+          "kind": "treat"
+        },
+        {
+          "id": "mega_heal",
+          "name": "Dino Medkit (+2)",
+          "price": 40,
+          "qty": 2,
+          "kind": "heal"
+        },
+        {
+          "id": "taming_rope",
+          "name": "Taming Rope (+2)",
+          "price": 35,
+          "qty": 2,
+          "kind": "rope"
+        },
+        {
+          "id": "tranq_dart",
+          "name": "Tranq Arrows (+5)",
+          "price": 45,
+          "qty": 5,
+          "kind": "ammo"
+        }
+      ]
+    },
+    {
+      "id": "armor_forge",
+      "name": "Armor Forge",
+      "items": [
+        {
+          "id": "armor_tier_1",
+          "name": "Species Armor Tier 1",
+          "price": 80,
+          "qty": 1,
+          "kind": "armor_1"
+        },
+        {
+          "id": "armor_tier_2",
+          "name": "Species Armor Tier 2",
+          "price": 180,
+          "qty": 1,
+          "kind": "armor_2"
+        },
+        {
+          "id": "armor_tier_3",
+          "name": "Apex Species Armor Tier 3",
+          "price": 350,
+          "qty": 1,
+          "kind": "armor_3"
+        }
+      ]
+    },
+    {
+      "id": "tool_saddle_shop",
+      "name": "Tool & Saddle Shop",
+      "items": [
+        {
+          "id": "saddle",
+          "name": "Dino Riding Saddle",
+          "price": 60,
+          "qty": 1,
+          "kind": "saddle"
+        },
+        {
+          "id": "axe_upgrade",
+          "name": "Steel Woodcutter Axe",
+          "price": 90,
+          "qty": 1,
+          "kind": "axe_up"
+        },
+        {
+          "id": "pick_upgrade",
+          "name": "Titanium Mining Pick",
+          "price": 110,
+          "qty": 1,
+          "kind": "pick_up"
+        },
+        {
+          "id": "wood_bundle",
+          "name": "Lumber Bundle (+10 Wood)",
+          "price": 50,
+          "qty": 10,
+          "kind": "wood"
+        },
+        {
+          "id": "mineral_bundle",
+          "name": "Ore Bundle (+10 Minerals)",
+          "price": 65,
+          "qty": 10,
+          "kind": "mineral"
+        }
+      ]
+    }
+  ]
+}

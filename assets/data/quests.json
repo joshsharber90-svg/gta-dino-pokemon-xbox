@@ -1,0 +1,50 @@
+{
+  "version": "2.0.0",
+  "quests": [
+    {
+      "id": "q_hatch_starter",
+      "title": "First Companion",
+      "description": "Care for your starter Brachiosaurus (Feed or Pet in Y Menu)",
+      "targetType": "care_dino",
+      "targetCount": 1,
+      "rewardCoins": 75,
+      "rewardXp": 80
+    },
+    {
+      "id": "q_gather_resources",
+      "title": "City Builder",
+      "description": "Harvest 6 Wood or Minerals with Axe/Pickaxe (RT)",
+      "targetType": "harvest",
+      "targetCount": 6,
+      "rewardCoins": 100,
+      "rewardXp": 110
+    },
+    {
+      "id": "q_build_house",
+      "title": "Home Sweet Home",
+      "description": "Upgrade your Player House Plot to Stage 1",
+      "targetType": "house_level",
+      "targetCount": 1,
+      "rewardCoins": 140,
+      "rewardXp": 150
+    },
+    {
+      "id": "q_tame_wild",
+      "title": "Dino Whisperer",
+      "description": "Tame a wild dinosaur in the park with Taming Rope (RT)",
+      "targetType": "tame_dino",
+      "targetCount": 1,
+      "rewardCoins": 160,
+      "rewardXp": 180
+    },
+    {
+      "id": "q_arena_victory",
+      "title": "Colosseum Champion",
+      "description": "Win a battle inside the 4x Colosseum Battle Arena",
+      "targetType": "arena_win",
+      "targetCount": 1,
+      "rewardCoins": 250,
+      "rewardXp": 300
+    }
+  ]
+}

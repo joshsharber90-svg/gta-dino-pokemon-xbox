@@ -1,0 +1,550 @@
+#include "renderer.h"
+#include "physics.h"
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <fstream>
+
+ViewportRect Renderer::GetSplitViewport(int playerIdx, int activePlayers, uint32_t width, uint32_t height)
+{
+    float w = static_cast<float>(width);
+    float h = static_cast<float>(height);
+    if (activePlayers <= 1) return { 0, 0, w, h };
+    if (activePlayers == 2)
+    {
+        return (playerIdx == 0) ? ViewportRect{ 0, 0, w, h * 0.5f } : ViewportRect{ 0, h * 0.5f, w, h * 0.5f };
+    }
+    float hw = w * 0.5f;
+    float hh = h * 0.5f;
+    int col = playerIdx & 1;
+    int row = (playerIdx >> 1) & 1;
+    return { col * hw, row * hh, hw, hh };
+}
+
+bool Renderer::CreateShadowCascade(ComPtr<ID3D11DepthStencilView>& dsv, ComPtr<ID3D11ShaderResourceView>& srv)
+{
+    D3D11_TEXTURE2D_DESC td = {};
+    td.Width = SHADOW_SIZE;
+    td.Height = SHADOW_SIZE;
+    td.MipLevels = 1;
+    td.ArraySize = 1;
+    td.Format = DXGI_FORMAT_R32_TYPELESS;
+    td.SampleDesc.Count = 1;
+    td.Usage = D3D11_USAGE_DEFAULT;
+    td.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
+
+    ComPtr<ID3D11Texture2D> tex;
+    if (FAILED(m_device->CreateTexture2D(&td, nullptr, &tex))) return false;
+
+    D3D11_DEPTH_STENCIL_VIEW_DESC dsvd = {};
+    dsvd.Format = DXGI_FORMAT_D32_FLOAT;
+    dsvd.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+    if (FAILED(m_device->CreateDepthStencilView(tex.Get(), &dsvd, &dsv))) return false;
+
+    D3D11_SHADER_RESOURCE_VIEW_DESC srvd = {};
+    srvd.Format = DXGI_FORMAT_R32_FLOAT;
+    srvd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+    srvd.Texture2D.MipLevels = 1;
+    if (FAILED(m_device->CreateShaderResourceView(tex.Get(), &srvd, &srv))) return false;
+
+    return true;
+}
+
+bool Renderer::CreateSizeDependentResources()
+{
+    m_backbufferRTV.Reset();
+    m_hdrTex.Reset(); m_hdrRTV.Reset(); m_hdrSRV.Reset();
+    m_dsv.Reset();
+    for (int i = 0; i < 2; ++i) { m_bloomRTV[i].Reset(); m_bloomSRV[i].Reset(); }
+
+    ComPtr<ID3D11Texture2D> backBuffer;
+    if (FAILED(m_swapChain->GetBuffer(0, IID_PPV_ARGS(&backBuffer)))) return false;
+    if (FAILED(m_device->CreateRenderTargetView(backBuffer.Get(), nullptr, &m_backbufferRTV))) return false;
+
+    // HDR offscreen scene target (R16G16B16A16_FLOAT)
+    D3D11_TEXTURE2D_DESC hd = {};
+    hd.Width = m_width;
+    hd.Height = m_height;
+    hd.MipLevels = 1;
+    hd.ArraySize = 1;
+    hd.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    hd.SampleDesc.Count = 1;
+    hd.Usage = D3D11_USAGE_DEFAULT;
+    hd.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    if (FAILED(m_device->CreateTexture2D(&hd, nullptr, &m_hdrTex))) return false;
+    if (FAILED(m_device->CreateRenderTargetView(m_hdrTex.Get(), nullptr, &m_hdrRTV))) return false;
+    if (FAILED(m_device->CreateShaderResourceView(m_hdrTex.Get(), nullptr, &m_hdrSRV))) return false;
+
+    // Main Depth-Stencil
+    D3D11_TEXTURE2D_DESC dd = {};
+    dd.Width = m_width;
+    dd.Height = m_height;
+    dd.MipLevels = 1;
+    dd.ArraySize = 1;
+    dd.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+    dd.SampleDesc.Count = 1;
+    dd.Usage = D3D11_USAGE_DEFAULT;
+    dd.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+    ComPtr<ID3D11Texture2D> depthTex;
+    if (FAILED(m_device->CreateTexture2D(&dd, nullptr, &depthTex))) return false;
+    if (FAILED(m_device->CreateDepthStencilView(depthTex.Get(), nullptr, &m_dsv))) return false;
+
+    // Half-res Bloom targets
+    m_bloomW = std::max(1u, m_width / 2);
+    m_bloomH = std::max(1u, m_height / 2);
+    D3D11_TEXTURE2D_DESC bd = hd;
+    bd.Width = m_bloomW;
+    bd.Height = m_bloomH;
+    for (int i = 0; i < 2; ++i)
+    {
+        ComPtr<ID3D11Texture2D> btex;
+        if (FAILED(m_device->CreateTexture2D(&bd, nullptr, &btex))) return false;
+        if (FAILED(m_device->CreateRenderTargetView(btex.Get(), nullptr, &m_bloomRTV[i]))) return false;
+        if (FAILED(m_device->CreateShaderResourceView(btex.Get(), nullptr, &m_bloomSRV[i]))) return false;
+    }
+
+    return true;
+}
+
+bool Renderer::LoadShaderFile(
+    const AssetResolver& resolver,
+    const std::string& csoRel,
+    const std::string& hlslRel,
+    const char* entry,
+    const char* target,
+    std::vector<uint8_t>& out)
+{
+    // Prefer precompiled .cso directly (zero runtime D3DCompile overhead on Xbox!)
+    std::string csoPath = resolver.Resolve(csoRel);
+    std::ifstream cf(csoPath, std::ios::binary | std::ios::ate);
+    if (cf)
+    {
+        auto sz = cf.tellg();
+        if (sz > 0)
+        {
+            out.resize(static_cast<size_t>(sz));
+            cf.seekg(0);
+            cf.read(reinterpret_cast<char*>(out.data()), sz);
+            return true;
+        }
+    }
+    // Fallback to runtime HLSL compile
+    std::string hlslPath = resolver.Resolve(hlslRel);
+    std::string src;
+    if (!AssetResolver::ReadTextFile(hlslPath, src)) return false;
+    ComPtr<ID3DBlob> blob, err;
+    if (FAILED(D3DCompile(src.data(), src.size(), hlslPath.c_str(), nullptr, nullptr, entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &blob, &err)))
+        return false;
+    out.resize(blob->GetBufferSize());
+    std::memcpy(out.data(), blob->GetBufferPointer(), out.size());
+    return true;
+}
+
+bool Renderer::InitShaders(const AssetResolver& resolver)
+{
+    std::vector<uint8_t> b;
+    if (!LoadShaderFile(resolver, "shaders/MainVS.cso", "shaders/pbr.hlsl", "MainVS", "vs_5_0", b)) return false;
+    if (FAILED(m_device->CreateVertexShader(b.data(), b.size(), nullptr, &m_mainVS))) return false;
+
+    D3D11_INPUT_ELEMENT_DESC ied[] = {
+        { "POSITION",     0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 0,  D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "NORMAL",       0, DXGI_FORMAT_R32G32B32_FLOAT,    0, 12, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "TEXCOORD",     0, DXGI_FORMAT_R32G32_FLOAT,       0, 24, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "TANGENT",      0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 32, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "BLENDINDICES", 0, DXGI_FORMAT_R32G32B32A32_UINT,  0, 48, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+        { "BLENDWEIGHT",  0, DXGI_FORMAT_R32G32B32A32_FLOAT, 0, 64, D3D11_INPUT_PER_VERTEX_DATA, 0 },
+    };
+    if (FAILED(m_device->CreateInputLayout(ied, 6, b.data(), b.size(), &m_pbrLayout))) return false;
+
+    if (!LoadShaderFile(resolver, "shaders/MainPS.cso", "shaders/pbr.hlsl", "MainPS", "ps_5_0", b)) return false;
+    if (FAILED(m_device->CreatePixelShader(b.data(), b.size(), nullptr, &m_mainPS))) return false;
+
+    if (!LoadShaderFile(resolver, "shaders/ShadowVS.cso", "shaders/pbr.hlsl", "ShadowVS", "vs_5_0", b)) return false;
+    if (FAILED(m_device->CreateVertexShader(b.data(), b.size(), nullptr, &m_shadowVS))) return false;
+
+    if (!LoadShaderFile(resolver, "shaders/SkyVS.cso", "shaders/pbr.hlsl", "SkyVS", "vs_5_0", b)) return false;
+    if (FAILED(m_device->CreateVertexShader(b.data(), b.size(), nullptr, &m_skyVS))) return false;
+
+    if (!LoadShaderFile(resolver, "shaders/SkyPS.cso", "shaders/pbr.hlsl", "SkyPS", "ps_5_0", b)) return false;
+    if (FAILED(m_device->CreatePixelShader(b.data(), b.size(), nullptr, &m_skyPS))) return false;
+
+    if (!LoadShaderFile(resolver, "shaders/PostVS.cso", "shaders/post.hlsl", "PostVS", "vs_5_0", b)) return false;
+    if (FAILED(m_device->CreateVertexShader(b.data(), b.size(), nullptr, &m_postVS))) return false;
+
+    if (!LoadShaderFile(resolver, "shaders/BloomBrightPS.cso", "shaders/post.hlsl", "BloomBrightPS", "ps_5_0", b)) return false;
+    if (FAILED(m_device->CreatePixelShader(b.data(), b.size(), nullptr, &m_bloomBrightPS))) return false;
+
+    if (!LoadShaderFile(resolver, "shaders/BloomBlurPS.cso", "shaders/post.hlsl", "BloomBlurPS", "ps_5_0", b)) return false;
+    if (FAILED(m_device->CreatePixelShader(b.data(), b.size(), nullptr, &m_bloomBlurPS))) return false;
+
+    if (!LoadShaderFile(resolver, "shaders/CompositePS.cso", "shaders/post.hlsl", "CompositePS", "ps_5_0", b)) return false;
+    if (FAILED(m_device->CreatePixelShader(b.data(), b.size(), nullptr, &m_compositePS))) return false;
+
+    return true;
+}
+
+bool Renderer::Init(void* coreWindowUnknown, uint32_t width, uint32_t height, const AssetResolver& resolver)
+{
+    m_width = std::max(1u, width);
+    m_height = std::max(1u, height);
+
+    D3D_FEATURE_LEVEL levels[] = { D3D_FEATURE_LEVEL_11_1, D3D_FEATURE_LEVEL_11_0 };
+    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, D3D11_CREATE_DEVICE_BGRA_SUPPORT, levels, 2, D3D11_SDK_VERSION, &m_device, nullptr, &m_ctx)))
+        return false;
+
+    ComPtr<IDXGIDevice3> dxgiDevice;
+    if (FAILED(m_device.As(&dxgiDevice))) return false;
+    ComPtr<IDXGIAdapter> adapter;
+    if (FAILED(dxgiDevice->GetAdapter(&adapter))) return false;
+    ComPtr<IDXGIFactory2> factory;
+    if (FAILED(adapter->GetParent(IID_PPV_ARGS(&factory)))) return false;
+
+    DXGI_SWAP_CHAIN_DESC1 scd = {};
+    scd.Width = m_width;
+    scd.Height = m_height;
+    scd.Format = DXGI_FORMAT_B8G8R8A8_UNORM;
+    scd.SampleDesc.Count = 1;
+    scd.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
+    scd.BufferCount = 2;
+    scd.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
+    scd.Scaling = DXGI_SCALING_STRETCH;
+
+    if (FAILED(factory->CreateSwapChainForCoreWindow(m_device.Get(), static_cast<IUnknown*>(coreWindowUnknown), &scd, nullptr, &m_swapChain)))
+        return false;
+
+    if (!CreateSizeDependentResources()) return false;
+    if (!CreateShadowCascade(m_shadowNearDSV, m_shadowNearSRV)) return false;
+    if (!CreateShadowCascade(m_shadowFarDSV, m_shadowFarSRV)) return false;
+    if (!InitShaders(resolver)) return false;
+
+    auto makeCB = [&](UINT sz, ComPtr<ID3D11Buffer>& out) {
+        D3D11_BUFFER_DESC d = { sz, D3D11_USAGE_DEFAULT, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0 };
+        return SUCCEEDED(m_device->CreateBuffer(&d, nullptr, &out));
+    };
+    if (!makeCB(sizeof(FrameCB), m_frameCB)) return false;
+    if (!makeCB(sizeof(ObjectCB), m_objectCB)) return false;
+    if (!makeCB(sizeof(BoneCB), m_boneCB)) return false;
+    if (!makeCB(sizeof(PostCB), m_postCB)) return false;
+
+    D3D11_SAMPLER_DESC sd = {};
+    sd.Filter = D3D11_FILTER_ANISOTROPIC;
+    sd.MaxAnisotropy = 8;
+    sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
+    sd.MaxLOD = D3D11_FLOAT32_MAX;
+    m_device->CreateSamplerState(&sd, &m_linearWrap);
+
+    sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    m_device->CreateSamplerState(&sd, &m_linearClamp);
+
+    D3D11_SAMPLER_DESC csd = {};
+    csd.Filter = D3D11_FILTER_COMPARISON_MIN_MAG_LINEAR_MIP_POINT;
+    csd.AddressU = csd.AddressV = csd.AddressW = D3D11_TEXTURE_ADDRESS_BORDER;
+    csd.BorderColor[0] = csd.BorderColor[1] = csd.BorderColor[2] = csd.BorderColor[3] = 1.0f;
+    csd.ComparisonFunc = D3D11_COMPARISON_LESS_EQUAL;
+    m_device->CreateSamplerState(&csd, &m_shadowCmp);
+
+    D3D11_RASTERIZER_DESC rsd = {};
+    rsd.FillMode = D3D11_FILL_SOLID;
+    rsd.CullMode = D3D11_CULL_BACK;
+    rsd.DepthClipEnable = TRUE;
+    m_device->CreateRasterizerState(&rsd, &m_rsSolid);
+
+    rsd.DepthBias = 60;
+    rsd.SlopeScaledDepthBias = 1.8f;
+    m_device->CreateRasterizerState(&rsd, &m_rsShadow);
+
+    D3D11_DEPTH_STENCIL_DESC dsd = {};
+    dsd.DepthEnable = TRUE;
+    dsd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
+    dsd.DepthFunc = D3D11_COMPARISON_LESS;
+    m_device->CreateDepthStencilState(&dsd, &m_dsDefault);
+
+    dsd.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ZERO;
+    dsd.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
+    m_device->CreateDepthStencilState(&dsd, &m_dsDepthReadOnly);
+    m_device->CreateDepthStencilState(&dsd, &m_dsSky);
+
+    D3D11_BLEND_DESC bsd = {};
+    bsd.RenderTarget[0].BlendEnable = TRUE;
+    bsd.RenderTarget[0].SrcBlend = D3D11_BLEND_SRC_ALPHA;
+    bsd.RenderTarget[0].DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+    bsd.RenderTarget[0].BlendOp = D3D11_BLEND_OP_ADD;
+    bsd.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+    bsd.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+    bsd.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
+    bsd.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+    m_device->CreateBlendState(&bsd, &m_bsAlpha);
+
+    m_fallbackWhite = CreateSolidTexture(m_device.Get(), 255, 255, 255, 255);
+    return true;
+}
+
+bool Renderer::Resize(uint32_t width, uint32_t height)
+{
+    m_width = std::max(1u, width);
+    m_height = std::max(1u, height);
+    m_ctx->OMSetRenderTargets(0, nullptr, nullptr);
+    m_backbufferRTV.Reset();
+    if (FAILED(m_swapChain->ResizeBuffers(2, m_width, m_height, DXGI_FORMAT_B8G8R8A8_UNORM, 0)))
+        return false;
+    return CreateSizeDependentResources();
+}
+
+void Renderer::RenderFrame(
+    CityWorld& world,
+    const GameplayState& gp,
+    const InputManager& input,
+    HudRenderer& hud,
+    float totalTime,
+    float timeOfDay,
+    float daySpeed,
+    const std::string& updaterStatus)
+{
+    int activePlayers = input.GetActivePlayerCount();
+
+    // =========================================================================
+    // 1. DYNAMIC DAY/NIGHT ATMOSPHERIC CYCLE
+    // =========================================================================
+    float sunAngle = timeOfDay * 6.2831853f;
+    float sunElev = std::sin(sunAngle);
+    float dayFactor = std::clamp((sunElev + 0.15f) / 0.75f, 0.0f, 1.0f);
+    float sunsetW = std::clamp(1.0f - std::fabs(dayFactor - 0.35f) * 3.0f, 0.0f, 1.0f);
+    float nightLampBoost = std::clamp(1.0f - dayFactor * 1.4f, 0.08f, 1.0f);
+
+    XMVECTOR sunDirV = XMVector3Normalize(XMVectorSet(std::cos(sunAngle) * 0.85f, std::max(sunElev, 0.18f), 0.45f, 0.0f));
+    XMFLOAT3 sunDirF;
+    XMStoreFloat3(&sunDirF, sunDirV);
+
+    XMFLOAT3 sunColDay = { 1.0f, 0.96f, 0.88f };
+    XMFLOAT3 sunColSunset = { 1.0f, 0.58f, 0.30f };
+    XMFLOAT3 sunColNight = { 0.30f, 0.42f, 0.72f };
+    XMFLOAT3 sunRgb = {
+        sunColNight.x * (1.0f - dayFactor) + (sunColDay.x * (1.0f - sunsetW) + sunColSunset.x * sunsetW) * dayFactor,
+        sunColNight.y * (1.0f - dayFactor) + (sunColDay.y * (1.0f - sunsetW) + sunColSunset.y * sunsetW) * dayFactor,
+        sunColNight.z * (1.0f - dayFactor) + (sunColDay.z * (1.0f - sunsetW) + sunColSunset.z * sunsetW) * dayFactor
+    };
+    float sunIntensity = 0.65f + dayFactor * 2.55f;
+
+    XMFLOAT3 fogDay = { 0.62f, 0.76f, 0.90f };
+    XMFLOAT3 fogSunset = { 0.82f, 0.52f, 0.38f };
+    XMFLOAT3 fogNight = { 0.05f, 0.08f, 0.15f };
+    XMFLOAT3 fogRgb = {
+        fogNight.x * (1.0f - dayFactor) + (fogDay.x * (1.0f - sunsetW) + fogSunset.x * sunsetW) * dayFactor,
+        fogNight.y * (1.0f - dayFactor) + (fogDay.y * (1.0f - sunsetW) + fogSunset.y * sunsetW) * dayFactor,
+        fogNight.z * (1.0f - dayFactor) + (fogDay.z * (1.0f - sunsetW) + fogSunset.z * sunsetW) * dayFactor
+    };
+
+    // =========================================================================
+    // 2. 2-CASCADE REAL-TIME DIRECTIONAL SHADOW MAPS (Near 35m + Far 180m)
+    // =========================================================================
+    XMFLOAT3 focusPos = gp.players[0].pos;
+    auto buildLightVP = [&](float radius, float depthSpan) {
+        XMVECTOR center = XMVectorSet(focusPos.x, 0.0f, focusPos.z, 1.0f);
+        XMVECTOR eye = XMVectorAdd(center, XMVectorScale(sunDirV, depthSpan * 0.5f));
+        XMMATRIX lv = XMMatrixLookAtLH(eye, center, XMVectorSet(0, 1, 0, 0));
+        XMMATRIX lp = XMMatrixOrthographicLH(radius * 2.0f, radius * 2.0f, 1.0f, depthSpan);
+        return lv * lp;
+    };
+    XMMATRIX lightVPNear = buildLightVP(35.0f, 160.0f);
+    XMMATRIX lightVPFar  = buildLightVP(180.0f, 360.0f);
+
+    ID3D11ShaderResourceView* nullSRVs[6] = {};
+    m_ctx->PSSetShaderResources(0, 6, nullSRVs);
+    m_ctx->IASetInputLayout(m_pbrLayout.Get());
+    m_ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+    m_ctx->RSSetState(m_rsShadow.Get());
+    m_ctx->OMSetDepthStencilState(m_dsDefault.Get(), 0);
+    m_ctx->VSSetShader(m_shadowVS.Get(), nullptr, 0);
+    m_ctx->PSSetShader(nullptr, nullptr, 0);
+    ID3D11Buffer* cbs[3] = { m_frameCB.Get(), m_objectCB.Get(), m_boneCB.Get() };
+    m_ctx->VSSetConstantBuffers(0, 3, cbs);
+
+    D3D11_VIEWPORT svp = { 0, 0, static_cast<float>(SHADOW_SIZE), static_cast<float>(SHADOW_SIZE), 0.0f, 1.0f };
+    m_ctx->RSSetViewports(1, &svp);
+
+    // Near cascade
+    {
+        FrameCB fcb = {};
+        XMStoreFloat4x4(&fcb.lightViewProjNear, lightVPNear);
+        m_ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, &fcb, 0, 0);
+        m_ctx->OMSetRenderTargets(0, nullptr, m_shadowNearDSV.Get());
+        m_ctx->ClearDepthStencilView(m_shadowNearDSV.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
+        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, true, false);
+    }
+    // Far cascade (ShadowVS reads gLightViewProjNear, so bind lightVPFar into that slot for the far render)
+    {
+        FrameCB fcb = {};
+        XMStoreFloat4x4(&fcb.lightViewProjNear, lightVPFar);
+        m_ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, &fcb, 0, 0);
+        m_ctx->OMSetRenderTargets(0, nullptr, m_shadowFarDSV.Get());
+        m_ctx->ClearDepthStencilView(m_shadowFarDSV.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
+        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, true, false);
+    }
+
+    // =========================================================================
+    // 3. HDR MAIN SCENE PASS (1P / 2P / 3P / 4P SPLIT-SCREEN)
+    // =========================================================================
+    ID3D11RenderTargetView* hdrRTV = m_hdrRTV.Get();
+    m_ctx->OMSetRenderTargets(1, &hdrRTV, m_dsv.Get());
+    float clearCol[4] = { fogRgb.x, fogRgb.y, fogRgb.z, 1.0f };
+    m_ctx->ClearRenderTargetView(m_hdrRTV.Get(), clearCol);
+    m_ctx->ClearDepthStencilView(m_dsv.Get(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
+
+    ID3D11SamplerState* samps[3] = { m_linearWrap.Get(), m_linearClamp.Get(), m_shadowCmp.Get() };
+    m_ctx->PSSetSamplers(0, 3, samps);
+    m_ctx->PSSetConstantBuffers(0, 2, cbs);
+
+    ID3D11ShaderResourceView* globalSRVs[3] = {
+        world.GetSkySRV() ? world.GetSkySRV() : m_fallbackWhite.Get(),
+        m_shadowNearSRV.Get(),
+        m_shadowFarSRV.Get()
+    };
+    m_ctx->PSSetShaderResources(3, 3, globalSRVs);
+
+    XMMATRIX playerViewProjs[MAX_LOCAL_PLAYERS];
+    ViewportRect playerVps[MAX_LOCAL_PLAYERS];
+    float blendFactor[4] = { 0, 0, 0, 0 };
+
+    for (int pi = 0; pi < activePlayers; ++pi)
+    {
+        const auto& p = gp.players[pi];
+        const auto& pin = input.GetPlayer(pi);
+        ViewportRect vr = GetSplitViewport(pi, activePlayers, m_width, m_height);
+        playerVps[pi] = vr;
+
+        D3D11_VIEWPORT vp = { vr.x, vr.y, vr.w, vr.h, 0.0f, 1.0f };
+        m_ctx->RSSetViewports(1, &vp);
+
+        float camDist = pin.holdLT ? 3.2f : ((p.ridingDinoIdx >= 0) ? 9.5f : 6.2f);
+        float fov = pin.holdLT ? XMConvertToRadians(46.0f) : XMConvertToRadians(58.0f);
+        XMFLOAT3 target = { p.pos.x, p.pos.y + ((p.ridingDinoIdx >= 0) ? 3.0f : 1.75f), p.pos.z };
+        XMFLOAT3 desiredCam = {
+            target.x - std::sin(p.camYaw) * std::cos(p.camPitch) * camDist,
+            target.y + std::sin(p.camPitch) * camDist + 1.0f,
+            target.z - std::cos(p.camYaw) * std::cos(p.camPitch) * camDist
+        };
+        XMFLOAT3 camPos = physics::ClampCameraAgainstAABBs(target, desiredCam, world.GetColliders());
+
+        XMMATRIX view = XMMatrixLookAtLH(XMLoadFloat3(&camPos), XMLoadFloat3(&target), XMVectorSet(0, 1, 0, 0));
+        float aspect = vr.w / std::max(vr.h, 1.0f);
+        XMMATRIX proj = XMMatrixPerspectiveFovLH(fov, aspect, 0.15f, 420.0f);
+        XMMATRIX viewProj = view * proj;
+        playerViewProjs[pi] = viewProj;
+
+        FrameCB fcb = {};
+        XMStoreFloat4x4(&fcb.view, view);
+        XMStoreFloat4x4(&fcb.proj, proj);
+        XMStoreFloat4x4(&fcb.viewProj, viewProj);
+        XMStoreFloat4x4(&fcb.lightViewProjNear, lightVPNear);
+        XMStoreFloat4x4(&fcb.lightViewProjFar, lightVPFar);
+        fcb.cameraPos = { camPos.x, camPos.y, camPos.z, totalTime };
+        fcb.sunDir = { sunDirF.x, sunDirF.y, sunDirF.z, sunIntensity };
+        fcb.sunColor = { sunRgb.x, sunRgb.y, sunRgb.z, 0.0042f };
+        fcb.fogColor = { fogRgb.x, fogRgb.y, fogRgb.z, 55.0f };
+        fcb.skyParams = { dayFactor, 35.0f, 0.65f + dayFactor * 0.45f, nightLampBoost };
+        m_ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, &fcb, 0, 0);
+
+        // 3a. Skybox
+        m_ctx->RSSetState(m_rsSolid.Get());
+        m_ctx->OMSetBlendState(nullptr, blendFactor, 0xFFFFFFFF);
+        m_ctx->OMSetDepthStencilState(m_dsSky.Get(), 0);
+        m_ctx->IASetInputLayout(nullptr);
+        m_ctx->VSSetShader(m_skyVS.Get(), nullptr, 0);
+        m_ctx->PSSetShader(m_skyPS.Get(), nullptr, 0);
+        m_ctx->Draw(3, 0);
+
+        // 3b. Opaque PBR Pass
+        m_ctx->OMSetDepthStencilState(m_dsDefault.Get(), 0);
+        m_ctx->IASetInputLayout(m_pbrLayout.Get());
+        m_ctx->VSSetShader(m_mainVS.Get(), nullptr, 0);
+        m_ctx->PSSetShader(m_mainPS.Get(), nullptr, 0);
+        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, false, false);
+
+        // 3c. Alpha-Blended Reflective Glass Pass
+        m_ctx->OMSetDepthStencilState(m_dsDepthReadOnly.Get(), 0);
+        m_ctx->OMSetBlendState(m_bsAlpha.Get(), blendFactor, 0xFFFFFFFF);
+        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, false, true);
+        m_ctx->OMSetBlendState(nullptr, blendFactor, 0xFFFFFFFF);
+    }
+
+    // =========================================================================
+    // 4. HDR BLOOM + ACES FILMIC TONE MAPPING + VIGNETTE POST-PROCESS
+    // =========================================================================
+    m_ctx->PSSetShaderResources(0, 6, nullSRVs);
+    m_ctx->OMSetDepthStencilState(nullptr, 0);
+    m_ctx->IASetInputLayout(nullptr);
+    m_ctx->VSSetShader(m_postVS.Get(), nullptr, 0);
+    ID3D11Buffer* pcb[1] = { m_postCB.Get() };
+    m_ctx->PSSetConstantBuffers(0, 1, pcb);
+    ID3D11SamplerState* postSamp[1] = { m_linearClamp.Get() };
+    m_ctx->PSSetSamplers(0, 1, postSamp);
+
+    D3D11_VIEWPORT bvp = { 0, 0, static_cast<float>(m_bloomW), static_cast<float>(m_bloomH), 0.0f, 1.0f };
+    D3D11_VIEWPORT fvp = { 0, 0, static_cast<float>(m_width), static_cast<float>(m_height), 0.0f, 1.0f };
+
+    // 4a. Bloom Bright Extract (HDR -> Bloom[0])
+    {
+        PostCB pc = { { 1.0f / m_bloomW, 1.0f / m_bloomH }, 1.15f, 0.35f, { 1, 0 }, 1.08f, 0.16f };
+        m_ctx->UpdateSubresource(m_postCB.Get(), 0, nullptr, &pc, 0, 0);
+        ID3D11RenderTargetView* rt = m_bloomRTV[0].Get();
+        m_ctx->OMSetRenderTargets(1, &rt, nullptr);
+        m_ctx->RSSetViewports(1, &bvp);
+        ID3D11ShaderResourceView* sr = m_hdrSRV.Get();
+        m_ctx->PSSetShaderResources(0, 1, &sr);
+        m_ctx->PSSetShader(m_bloomBrightPS.Get(), nullptr, 0);
+        m_ctx->Draw(3, 0);
+    }
+    // 4b. Bloom Blur H (Bloom[0] -> Bloom[1])
+    {
+        m_ctx->PSSetShaderResources(0, 2, nullSRVs);
+        PostCB pc = { { 1.0f / m_bloomW, 1.0f / m_bloomH }, 1.15f, 0.35f, { 1.0f, 0.0f }, 1.08f, 0.16f };
+        m_ctx->UpdateSubresource(m_postCB.Get(), 0, nullptr, &pc, 0, 0);
+        ID3D11RenderTargetView* rt = m_bloomRTV[1].Get();
+        m_ctx->OMSetRenderTargets(1, &rt, nullptr);
+        ID3D11ShaderResourceView* sr = m_bloomSRV[0].Get();
+        m_ctx->PSSetShaderResources(0, 1, &sr);
+        m_ctx->PSSetShader(m_bloomBlurPS.Get(), nullptr, 0);
+        m_ctx->Draw(3, 0);
+    }
+    // 4c. Bloom Blur V (Bloom[1] -> Bloom[0])
+    {
+        m_ctx->PSSetShaderResources(0, 2, nullSRVs);
+        PostCB pc = { { 1.0f / m_bloomW, 1.0f / m_bloomH }, 1.15f, 0.35f, { 0.0f, 1.0f }, 1.08f, 0.16f };
+        m_ctx->UpdateSubresource(m_postCB.Get(), 0, nullptr, &pc, 0, 0);
+        ID3D11RenderTargetView* rt = m_bloomRTV[0].Get();
+        m_ctx->OMSetRenderTargets(1, &rt, nullptr);
+        ID3D11ShaderResourceView* sr = m_bloomSRV[1].Get();
+        m_ctx->PSSetShaderResources(0, 1, &sr);
+        m_ctx->PSSetShader(m_bloomBlurPS.Get(), nullptr, 0);
+        m_ctx->Draw(3, 0);
+    }
+    // 4d. Composite (HDR + Bloom[0] -> Backbuffer with ACES + Vignette + single sRGB gamma)
+    {
+        m_ctx->PSSetShaderResources(0, 2, nullSRVs);
+        PostCB pc = { { 1.0f / m_width, 1.0f / m_height }, 1.15f, 0.32f, { 0, 0 }, 1.08f, 0.15f };
+        m_ctx->UpdateSubresource(m_postCB.Get(), 0, nullptr, &pc, 0, 0);
+        ID3D11RenderTargetView* rt = m_backbufferRTV.Get();
+        m_ctx->OMSetRenderTargets(1, &rt, nullptr);
+        m_ctx->RSSetViewports(1, &fvp);
+        ID3D11ShaderResourceView* srvs[2] = { m_hdrSRV.Get(), m_bloomSRV[0].Get() };
+        m_ctx->PSSetShaderResources(0, 2, srvs);
+        m_ctx->PSSetShader(m_compositePS.Get(), nullptr, 0);
+        m_ctx->Draw(3, 0);
+        m_ctx->PSSetShaderResources(0, 2, nullSRVs);
+    }
+
+    // =========================================================================
+    // 5. NATIVE D3D11 2D HUD & SATELLITE MINI-MAP
+    // =========================================================================
+    hud.BeginFrame(static_cast<float>(m_width), static_cast<float>(m_height));
+    for (int pi = 0; pi < activePlayers; ++pi)
+    {
+        hud.DrawPlayerViewportHud(playerVps[pi], gp, gp.players[pi], input.GetPlayer(pi), playerViewProjs[pi], updaterStatus, daySpeed);
+    }
+    if (activePlayers > 1)
+        hud.DrawSplitDividers(static_cast<float>(m_width), static_cast<float>(m_height), activePlayers);
+    hud.EndFrame(m_ctx.Get());
+
+    m_swapChain->Present(1, 0);
+}

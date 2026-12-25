@@ -1,0 +1,90 @@
+// Post-Process Pipeline: Bloom Bright-Pass, Separable Gaussian Blur, ACES Filmic Tone Mapping + Vignette + sRGB Gamma
+
+cbuffer PostCB : register(b0)
+{
+    float2 gTexelSize;
+    float  gBloomThreshold;
+    float  gBloomStrength;
+    float2 gBlurDir;
+    float  gExposure;
+    float  gVignetteStrength;
+};
+
+Texture2D gSceneTex : register(t0);
+Texture2D gBloomTex : register(t1);
+SamplerState gLinearClamp : register(s0);
+
+struct PostVSOut
+{
+    float4 posH : SV_POSITION;
+    float2 uv   : TEXCOORD0;
+};
+
+PostVSOut PostVS(uint vid : SV_VertexID)
+{
+    float2 pos[3] = { float2(-1, -1), float2(-1, 3), float2(3, -1) };
+    float2 uv[3]  = { float2(0, 1),   float2(0, -1), float2(2, 1) };
+    PostVSOut o;
+    o.posH = float4(pos[vid], 0.0f, 1.0f);
+    o.uv   = uv[vid];
+    return o;
+}
+
+float4 BloomBrightPS(PostVSOut input) : SV_TARGET
+{
+    float3 c = gSceneTex.Sample(gLinearClamp, input.uv).rgb;
+    float lum = dot(c, float3(0.2126f, 0.7152f, 0.0722f));
+    float soft = saturate((lum - gBloomThreshold) / max(lum, 0.001f));
+    return float4(c * soft, 1.0f);
+}
+
+float4 BloomBlurPS(PostVSOut input) : SV_TARGET
+{
+    static const float weights[5] = { 0.227027f, 0.1945946f, 0.1216216f, 0.054054f, 0.016216f };
+    float3 result = gSceneTex.Sample(gLinearClamp, input.uv).rgb * weights[0];
+    float2 stepUV = gBlurDir * gTexelSize;
+    [unroll]
+    for (int i = 1; i < 5; ++i)
+    {
+        result += gSceneTex.Sample(gLinearClamp, input.uv + stepUV * i).rgb * weights[i];
+        result += gSceneTex.Sample(gLinearClamp, input.uv - stepUV * i).rgb * weights[i];
+    }
+    return float4(result, 1.0f);
+}
+
+float3 ACESFilm(float3 x)
+{
+    float a = 2.51f;
+    float b = 0.03f;
+    float c = 2.43f;
+    float d = 0.59f;
+    float e = 0.14f;
+    return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
+}
+
+float4 CompositePS(PostVSOut input) : SV_TARGET
+{
+    float3 hdr = gSceneTex.Sample(gLinearClamp, input.uv).rgb;
+    float3 bloom = gBloomTex.Sample(gLinearClamp, input.uv).rgb;
+    float3 color = (hdr + bloom * gBloomStrength) * gExposure;
+
+    // Subtle local contact contrast via neighborhood luminance
+    float3 cL = gSceneTex.Sample(gLinearClamp, input.uv + float2(-gTexelSize.x, 0)).rgb;
+    float3 cR = gSceneTex.Sample(gLinearClamp, input.uv + float2( gTexelSize.x, 0)).rgb;
+    float3 cU = gSceneTex.Sample(gLinearClamp, input.uv + float2(0, -gTexelSize.y)).rgb;
+    float3 cD = gSceneTex.Sample(gLinearClamp, input.uv + float2(0,  gTexelSize.y)).rgb;
+    float3 avgN = 0.25f * (cL + cR + cU + cD);
+    color = max(color + (hdr - avgN) * 0.08f, 0.0f);
+
+    // ACES Filmic Tone Mapping
+    color = ACESFilm(color);
+
+    // Gentle cinematic vignette
+    float2 centered = input.uv * 2.0f - 1.0f;
+    float vig = 1.0f - dot(centered, centered) * gVignetteStrength;
+    color *= saturate(vig);
+
+    // Single sRGB gamma encode for B8G8R8A8_UNORM backbuffer
+    color = pow(max(color, 0.0001f), 1.0f / 2.2f);
+    return float4(color, 1.0f);
+}

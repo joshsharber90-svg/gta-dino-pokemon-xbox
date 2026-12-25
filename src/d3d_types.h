@@ -26,11 +26,13 @@ struct alignas(16) FrameCB
     XMFLOAT4X4 view;
     XMFLOAT4X4 proj;
     XMFLOAT4X4 viewProj;
-    XMFLOAT4X4 lightViewProj;
+    XMFLOAT4X4 lightViewProjNear;
+    XMFLOAT4X4 lightViewProjFar;
     XMFLOAT4   cameraPos;   // xyz = pos, w = time
-    XMFLOAT4   sunDir;      // xyz = dir TO sun, w = intensity
+    XMFLOAT4   sunDir;      // xyz = dir TO sun, w = sunIntensity
     XMFLOAT4   sunColor;    // rgb = color, w = fog density
     XMFLOAT4   fogColor;    // rgb = color, w = fog start
+    XMFLOAT4   skyParams;   // x = dayFactor(0..1), y = cascadeSplitDist, z = ambientIntensity, w = nightLampBoost
 };
 
 struct alignas(16) ObjectCB
@@ -40,7 +42,7 @@ struct alignas(16) ObjectCB
     XMFLOAT4   baseColorFactor;
     XMFLOAT4   pbrFactors;  // x = metallic, y = roughness, z = hasNormalMap, w = isSkinned
     XMFLOAT4   texFlags;    // x = hasBaseColorTex, y = hasRoughTex, z = uvScale, w = emissiveBoost
-    XMFLOAT4   extraFlags;  // x = normalFlipY (1 = DirectX normal map convention), yzw = reserved
+    XMFLOAT4   extraFlags;  // x = normalFlipY (1 = DirectX normal map), y = isGlass, z = alphaCutoff, w = nightEmissive
 };
 
 static constexpr int MAX_BONES = 96;
@@ -50,6 +52,22 @@ struct alignas(16) BoneCB
     XMFLOAT4X4 bones[MAX_BONES];
 };
 
+struct alignas(16) PostCB
+{
+    XMFLOAT2 texelSize;
+    float    bloomThreshold;
+    float    bloomStrength;
+    XMFLOAT2 blurDir;
+    float    exposure;
+    float    vignetteStrength;
+};
+
+struct alignas(16) HudCB
+{
+    XMFLOAT2 screenSize;
+    XMFLOAT2 pad;
+};
+
 struct PbrMaterial
 {
     XMFLOAT4 baseColorFactor = { 1.0f, 1.0f, 1.0f, 1.0f };
@@ -57,6 +75,11 @@ struct PbrMaterial
     float roughnessFactor = 0.7f;
     float uvScale = 1.0f;
     float emissiveBoost = 0.0f;
+    float alphaCutoff = 0.0f;
+    bool  isTransparent = false;
+    bool  isGlass = false;
+    bool  normalFlipY = false;
+    bool  nightEmissive = false;
     ComPtr<ID3D11ShaderResourceView> baseColorSRV;
     ComPtr<ID3D11ShaderResourceView> normalSRV;
     ComPtr<ID3D11ShaderResourceView> roughSRV;

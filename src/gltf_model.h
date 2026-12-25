@@ -30,7 +30,6 @@ struct GltfNode
     bool hasMatrix = false;
     XMFLOAT4X4 baseMatrix;
 
-    // Animated state
     XMFLOAT3 animT = { 0, 0, 0 };
     XMFLOAT4 animR = { 0, 0, 0, 1 };
     XMFLOAT3 animS = { 1, 1, 1 };
@@ -50,7 +49,7 @@ struct GltfAnimChannel
     int targetNode = -1;
     AnimPath path = AnimPath::Translation;
     std::vector<float> times;
-    std::vector<float> values; // 3 floats per key for T/S, 4 floats per key for R
+    std::vector<float> values;
 };
 
 struct GltfAnimation
@@ -72,7 +71,9 @@ public:
         ID3D11Buffer* boneCB,
         const XMMATRIX& rootWorld,
         ID3D11ShaderResourceView* fallbackWhite,
-        bool shadowPass
+        bool shadowPass,
+        bool transparentPass = false,
+        const XMFLOAT4& tintMul = { 1.0f, 1.0f, 1.0f, 1.0f }
     ) const;
 
     float GetMinY() const { return m_minY; }

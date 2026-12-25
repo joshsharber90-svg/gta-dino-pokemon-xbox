@@ -1,431 +1,478 @@
 #include "city_world.h"
+#include "physics.h"
 #include <algorithm>
 #include <cmath>
 
-static void CreateBoxGeometry(
-    ID3D11Device* device,
-    float sx, float sy, float sz,
-    float uvScaleX, float uvScaleY,
-    ComPtr<ID3D11Buffer>& outVB,
-    ComPtr<ID3D11Buffer>& outIB,
-    uint32_t& outIndexCount)
+static void AppendBoxGeometry(
+    std::vector<PbrVertex>& verts,
+    std::vector<uint32_t>& indices,
+    const XMFLOAT3& center,
+    const XMFLOAT3& size)
 {
-    float hx = sx * 0.5f, hy = sy * 0.5f, hz = sz * 0.5f;
-    auto makeV = [](XMFLOAT3 p, XMFLOAT3 n, XMFLOAT2 uv, XMFLOAT4 t) {
-        PbrVertex v = {};
-        v.pos = p; v.normal = n; v.uv = uv; v.tangent = t;
-        return v;
+    float hx = size.x * 0.5f;
+    float hy = size.y * 0.5f;
+    float hz = size.z * 0.5f;
+
+    struct Face { XMFLOAT3 n; XMFLOAT4 t; XMFLOAT3 p[4]; XMFLOAT2 uv[4]; };
+    Face faces[6] = {
+        { { 0, 1, 0 }, { 1, 0, 0, 1 },
+          { { -hx, hy, -hz }, { hx, hy, -hz }, { hx, hy, hz }, { -hx, hy, hz } },
+          { { 0, 0 }, { size.x * 0.25f, 0 }, { size.x * 0.25f, size.z * 0.25f }, { 0, size.z * 0.25f } } },
+        { { 0, -1, 0 }, { 1, 0, 0, 1 },
+          { { -hx, -hy, hz }, { hx, -hy, hz }, { hx, -hy, -hz }, { -hx, -hy, -hz } },
+          { { 0, 0 }, { 1, 0 }, { 1, 1 }, { 0, 1 } } },
+        { { 0, 0, 1 }, { 1, 0, 0, 1 },
+          { { -hx, -hy, hz }, { -hx, hy, hz }, { hx, hy, hz }, { hx, -hy, hz } },
+          { { 0, 0 }, { 0, size.y * 0.25f }, { size.x * 0.25f, size.y * 0.25f }, { size.x * 0.25f, 0 } } },
+        { { 0, 0, -1 }, { -1, 0, 0, 1 },
+          { { hx, -hy, -hz }, { hx, hy, -hz }, { -hx, hy, -hz }, { -hx, -hy, -hz } },
+          { { 0, 0 }, { 0, size.y * 0.25f }, { size.x * 0.25f, size.y * 0.25f }, { size.x * 0.25f, 0 } } },
+        { { 1, 0, 0 }, { 0, 0, -1, 1 },
+          { { hx, -hy, hz }, { hx, hy, hz }, { hx, hy, -hz }, { hx, -hy, -hz } },
+          { { 0, 0 }, { 0, size.y * 0.25f }, { size.z * 0.25f, size.y * 0.25f }, { size.z * 0.25f, 0 } } },
+        { { -1, 0, 0 }, { 0, 0, 1, 1 },
+          { { -hx, -hy, -hz }, { -hx, hy, -hz }, { -hx, hy, hz }, { -hx, -hy, hz } },
+          { { 0, 0 }, { 0, size.y * 0.25f }, { size.z * 0.25f, size.y * 0.25f }, { size.z * 0.25f, 0 } } }
     };
 
-    float uTop = sx / 4.0f * uvScaleX;
-    float vTop = sz / 4.0f * uvScaleY;
-    float uSideX = sx / 4.0f * uvScaleX;
-    float uSideZ = sz / 4.0f * uvScaleX;
-    float vSideY = sy / 4.0f * uvScaleY;
-
-    std::vector<PbrVertex> verts = {
-        // +Y (top)
-        makeV({-hx,  hy, -hz}, {0, 1, 0}, {0, 0},       {1, 0, 0, 1}),
-        makeV({ hx,  hy, -hz}, {0, 1, 0}, {uTop, 0},    {1, 0, 0, 1}),
-        makeV({ hx,  hy,  hz}, {0, 1, 0}, {uTop, vTop}, {1, 0, 0, 1}),
-        makeV({-hx,  hy,  hz}, {0, 1, 0}, {0, vTop},    {1, 0, 0, 1}),
-        // -Y (bottom)
-        makeV({-hx, -hy,  hz}, {0,-1, 0}, {0, 0},       {1, 0, 0, 1}),
-        makeV({ hx, -hy,  hz}, {0,-1, 0}, {uTop, 0},    {1, 0, 0, 1}),
-        makeV({ hx, -hy, -hz}, {0,-1, 0}, {uTop, vTop}, {1, 0, 0, 1}),
-        makeV({-hx, -hy, -hz}, {0,-1, 0}, {0, vTop},    {1, 0, 0, 1}),
-        // +Z (front)
-        makeV({-hx, -hy,  hz}, {0, 0, 1}, {0, vSideY},      {1, 0, 0, 1}),
-        makeV({ hx, -hy,  hz}, {0, 0, 1}, {uSideX, vSideY}, {1, 0, 0, 1}),
-        makeV({ hx,  hy,  hz}, {0, 0, 1}, {uSideX, 0},      {1, 0, 0, 1}),
-        makeV({-hx,  hy,  hz}, {0, 0, 1}, {0, 0},           {1, 0, 0, 1}),
-        // -Z (back)
-        makeV({ hx, -hy, -hz}, {0, 0,-1}, {0, vSideY},      {-1, 0, 0, 1}),
-        makeV({-hx, -hy, -hz}, {0, 0,-1}, {uSideX, vSideY}, {-1, 0, 0, 1}),
-        makeV({-hx,  hy, -hz}, {0, 0,-1}, {uSideX, 0},      {-1, 0, 0, 1}),
-        makeV({ hx,  hy, -hz}, {0, 0,-1}, {0, 0},           {-1, 0, 0, 1}),
-        // +X (right)
-        makeV({ hx, -hy,  hz}, {1, 0, 0}, {0, vSideY},      {0, 0,-1, 1}),
-        makeV({ hx, -hy, -hz}, {1, 0, 0}, {uSideZ, vSideY}, {0, 0,-1, 1}),
-        makeV({ hx,  hy, -hz}, {1, 0, 0}, {uSideZ, 0},      {0, 0,-1, 1}),
-        makeV({ hx,  hy,  hz}, {1, 0, 0}, {0, 0},           {0, 0,-1, 1}),
-        // -X (left)
-        makeV({-hx, -hy, -hz}, {-1,0, 0}, {0, vSideY},      {0, 0, 1, 1}),
-        makeV({-hx, -hy,  hz}, {-1,0, 0}, {uSideZ, vSideY}, {0, 0, 1, 1}),
-        makeV({-hx,  hy,  hz}, {-1,0, 0}, {uSideZ, 0},      {0, 0, 1, 1}),
-        makeV({-hx,  hy, -hz}, {-1,0, 0}, {0, 0},           {0, 0, 1, 1}),
-    };
-
-    std::vector<uint32_t> indices;
-    for (uint32_t f = 0; f < 6; ++f)
+    for (const auto& f : faces)
     {
-        uint32_t b = f * 4;
-        indices.insert(indices.end(), { b, b + 1, b + 2, b, b + 2, b + 3 });
+        uint32_t base = static_cast<uint32_t>(verts.size());
+        for (int i = 0; i < 4; ++i)
+        {
+            PbrVertex v = {};
+            v.pos = { center.x + f.p[i].x, center.y + f.p[i].y, center.z + f.p[i].z };
+            v.normal = f.n;
+            v.uv = f.uv[i];
+            v.tangent = f.t;
+            verts.push_back(v);
+        }
+        indices.push_back(base + 0); indices.push_back(base + 1); indices.push_back(base + 2);
+        indices.push_back(base + 0); indices.push_back(base + 2); indices.push_back(base + 3);
     }
-    outIndexCount = static_cast<uint32_t>(indices.size());
-
-    D3D11_BUFFER_DESC vbd = {};
-    vbd.ByteWidth = static_cast<UINT>(verts.size() * sizeof(PbrVertex));
-    vbd.Usage = D3D11_USAGE_IMMUTABLE;
-    vbd.BindFlags = D3D11_BIND_VERTEX_BUFFER;
-    D3D11_SUBRESOURCE_DATA vinit = { verts.data(), 0, 0 };
-    device->CreateBuffer(&vbd, &vinit, &outVB);
-
-    D3D11_BUFFER_DESC ibd = {};
-    ibd.ByteWidth = static_cast<UINT>(indices.size() * sizeof(uint32_t));
-    ibd.Usage = D3D11_USAGE_IMMUTABLE;
-    ibd.BindFlags = D3D11_BIND_INDEX_BUFFER;
-    D3D11_SUBRESOURCE_DATA iinit = { indices.data(), 0, 0 };
-    device->CreateBuffer(&ibd, &iinit, &outIB);
 }
 
-void CityWorld::AddBox(
-    ID3D11Device* device,
+void CityWorld::AddBatchedBox(
+    BucketBuild buckets[],
+    StaticMatBucket bucket,
     const XMFLOAT3& center,
     const XMFLOAT3& size,
-    const PbrMaterial& mat,
     bool addCollider)
 {
-    StaticMeshDraw d;
-    CreateBoxGeometry(device, size.x, size.y, size.z, 1.0f, 1.0f, d.vb, d.ib, d.indexCount);
-    d.world = XMMatrixTranslation(center.x, center.y, center.z);
-    d.material = mat;
-    m_staticDraws.push_back(std::move(d));
-
+    auto& b = buckets[static_cast<int>(bucket)];
+    AppendBoxGeometry(b.verts, b.indices, center, size);
     if (addCollider)
     {
-        m_colliders.push_back({
-            { center.x - size.x * 0.5f, center.y - size.y * 0.5f, center.z - size.z * 0.5f },
-            { center.x + size.x * 0.5f, center.y + size.y * 0.5f, center.z + size.z * 0.5f }
-        });
+        AABB box;
+        box.minPt = { center.x - size.x * 0.5f, center.y - size.y * 0.5f, center.z - size.z * 0.5f };
+        box.maxPt = { center.x + size.x * 0.5f, center.y + size.y * 0.5f, center.z + size.z * 0.5f };
+        m_colliders.push_back(box);
     }
 }
 
-bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::string& assetRoot)
+bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const AssetResolver& resolver, const GameplayState& gp)
 {
-    std::string tex = assetRoot + "/textures/";
-    std::string mod = assetRoot + "/models/";
+    // Load Poly Haven 2K PBR textures (DirectX normal maps -> normalFlipY = true)
+    auto loadPbrMat = [&](StaticMatBucket id, const std::string& prefix, float rough, float metal, float uvScale) {
+        auto& m = m_materials[static_cast<int>(id)];
+        m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/" + prefix + "_diff.jpg"));
+        m.normalSRV    = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/" + prefix + "_nor.jpg"));
+        m.roughSRV     = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/" + prefix + "_rough.jpg"));
+        m.roughnessFactor = rough;
+        m.metallicFactor = metal;
+        m.uvScale = uvScale;
+        m.normalFlipY = true;
+    };
 
-    // Load Poly Haven 2K PBR texture sets
-    m_asphaltMat.baseColorSRV = LoadTextureFromFile(device, ctx, tex + "asphalt_diff.jpg");
-    m_asphaltMat.normalSRV    = LoadTextureFromFile(device, ctx, tex + "asphalt_nor.jpg");
-    m_asphaltMat.roughSRV     = LoadTextureFromFile(device, ctx, tex + "asphalt_rough.jpg");
-    m_asphaltMat.roughnessFactor = 0.85f;
+    loadPbrMat(StaticMatBucket::Asphalt,  "asphalt",  0.88f, 0.0f, 1.0f);
+    loadPbrMat(StaticMatBucket::Concrete, "concrete", 0.85f, 0.0f, 1.0f);
+    loadPbrMat(StaticMatBucket::Brick,    "brick",    0.82f, 0.0f, 1.0f);
+    loadPbrMat(StaticMatBucket::Grass,    "grass",    0.92f, 0.0f, 1.0f);
+    loadPbrMat(StaticMatBucket::Bark,     "bark",     0.94f, 0.0f, 1.0f);
 
-    m_concreteMat.baseColorSRV = LoadTextureFromFile(device, ctx, tex + "concrete_diff.jpg");
-    m_concreteMat.normalSRV    = LoadTextureFromFile(device, ctx, tex + "concrete_nor.jpg");
-    m_concreteMat.roughSRV     = LoadTextureFromFile(device, ctx, tex + "concrete_rough.jpg");
-    m_concreteMat.roughnessFactor = 0.78f;
-
-    m_brickMat.baseColorSRV = LoadTextureFromFile(device, ctx, tex + "brick_diff.jpg");
-    m_brickMat.normalSRV    = LoadTextureFromFile(device, ctx, tex + "brick_nor.jpg");
-    m_brickMat.roughSRV     = LoadTextureFromFile(device, ctx, tex + "brick_rough.jpg");
-    m_brickMat.roughnessFactor = 0.82f;
-
-    m_grassMat.baseColorSRV = LoadTextureFromFile(device, ctx, tex + "grass_diff.jpg");
-    m_grassMat.normalSRV    = LoadTextureFromFile(device, ctx, tex + "grass_nor.jpg");
-    m_grassMat.roughSRV     = LoadTextureFromFile(device, ctx, tex + "grass_rough.jpg");
-    m_grassMat.roughnessFactor = 0.90f;
-
-    m_barkMat.baseColorSRV = LoadTextureFromFile(device, ctx, tex + "bark_diff.jpg");
-    m_barkMat.normalSRV    = LoadTextureFromFile(device, ctx, tex + "bark_nor.jpg");
-    m_barkMat.roughSRV     = LoadTextureFromFile(device, ctx, tex + "bark_rough.jpg");
-    m_barkMat.roughnessFactor = 0.92f;
-
-    m_skySRV = LoadTextureFromFile(device, ctx, tex + "sky_equirect.jpg");
-
-    m_glassMat.baseColorFactor = { 0.08f, 0.14f, 0.22f, 1.0f };
-    m_glassMat.metallicFactor = 0.35f;
-    m_glassMat.roughnessFactor = 0.08f;
-
-    m_foliageMat.baseColorFactor = { 0.16f, 0.34f, 0.14f, 1.0f };
-    m_foliageMat.roughnessFactor = 0.85f;
-
-    m_roadPaintWhite.baseColorFactor = { 0.88f, 0.88f, 0.86f, 1.0f };
-    m_roadPaintWhite.roughnessFactor = 0.65f;
-
-    m_roadPaintYellow.baseColorFactor = { 0.92f, 0.72f, 0.12f, 1.0f };
-    m_roadPaintYellow.roughnessFactor = 0.65f;
-
-    m_lampPoleMat.baseColorFactor = { 0.15f, 0.17f, 0.20f, 1.0f };
-    m_lampPoleMat.metallicFactor = 0.85f;
-    m_lampPoleMat.roughnessFactor = 0.35f;
-
-    m_lampGlowMat.baseColorFactor = { 1.0f, 0.92f, 0.75f, 1.0f };
-    m_lampGlowMat.emissiveBoost = 1.6f;
-
-    // 1. Base Asphalt City Road Grid (160m x 160m)
-    AddBox(device, { 0, -0.25f, 0 }, { 160.0f, 0.5f, 160.0f }, m_asphaltMat, false);
-
-    // 2. Central Dinosaur Park Plaza (Grass + Concrete Curb)
-    AddBox(device, { 0, 0.08f, -8.0f }, { 34.0f, 0.16f, 34.0f }, m_concreteMat, false);
-    AddBox(device, { 0, 0.12f, -8.0f }, { 30.0f, 0.16f, 30.0f }, m_grassMat, false);
-
-    // 3. Road Markings: double-yellow centerlines & white crosswalks
-    for (float z = -70.0f; z <= 70.0f; z += 1.0f)
+    // Transparent reflective storefront/skyscraper glass
     {
-        if (std::fabs(z + 8.0f) < 22.0f) continue;
-        if (static_cast<int>(z) % 8 == 0)
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::Glass)];
+        m.baseColorFactor = { 0.58f, 0.78f, 0.94f, 0.44f };
+        m.metallicFactor = 0.25f;
+        m.roughnessFactor = 0.08f;
+        m.isTransparent = true;
+        m.isGlass = true;
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::Foliage)];
+        m.baseColorFactor = { 0.22f, 0.46f, 0.19f, 1.0f };
+        m.roughnessFactor = 0.88f;
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::PaintWhite)];
+        m.baseColorFactor = { 0.92f, 0.92f, 0.90f, 1.0f };
+        m.roughnessFactor = 0.7f;
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::PaintYellow)];
+        m.baseColorFactor = { 0.95f, 0.76f, 0.14f, 1.0f };
+        m.roughnessFactor = 0.65f;
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::LampGlow)];
+        m.baseColorFactor = { 1.0f, 0.92f, 0.68f, 1.0f };
+        m.emissiveBoost = 3.2f;
+        m.nightEmissive = true; // turns on brightly at dusk/night!
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::LampPole)];
+        m.baseColorFactor = { 0.18f, 0.20f, 0.23f, 1.0f };
+        m.metallicFactor = 0.85f;
+        m.roughnessFactor = 0.35f;
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::ArenaStone)];
+        m.baseColorSRV = m_materials[static_cast<int>(StaticMatBucket::Concrete)].baseColorSRV;
+        m.normalSRV    = m_materials[static_cast<int>(StaticMatBucket::Concrete)].normalSRV;
+        m.baseColorFactor = { 0.88f, 0.80f, 0.66f, 1.0f };
+        m.roughnessFactor = 0.82f;
+        m.normalFlipY = true;
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::GoldAccent)];
+        m.baseColorFactor = { 0.94f, 0.74f, 0.24f, 1.0f };
+        m.metallicFactor = 0.75f;
+        m.roughnessFactor = 0.28f;
+    }
+
+    m_skySRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/sky_equirect.jpg"));
+
+    // Build unit box for dynamic props
+    {
+        std::vector<PbrVertex> v;
+        std::vector<uint32_t> idx;
+        AppendBoxGeometry(v, idx, { 0, 0, 0 }, { 1, 1, 1 });
+        m_unitBoxIdxCount = static_cast<uint32_t>(idx.size());
+        D3D11_BUFFER_DESC vbd = { static_cast<UINT>(v.size() * sizeof(PbrVertex)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER, 0, 0, 0 };
+        D3D11_SUBRESOURCE_DATA vi = { v.data(), 0, 0 };
+        device->CreateBuffer(&vbd, &vi, &m_unitBoxVB);
+        D3D11_BUFFER_DESC ibd = { static_cast<UINT>(idx.size() * sizeof(uint32_t)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER, 0, 0, 0 };
+        D3D11_SUBRESOURCE_DATA ii = { idx.data(), 0, 0 };
+        device->CreateBuffer(&ibd, &ii, &m_unitBoxIB);
+    }
+
+    // ================================================================
+    // BUILD BATCHED MULTI-BLOCK CITY GEOMETRY
+    // ================================================================
+    BucketBuild buckets[static_cast<int>(StaticMatBucket::Count)];
+    m_colliders.clear();
+
+    // Base ground & Dinosaur Park Plaza
+    AddBatchedBox(buckets, StaticMatBucket::Asphalt, { 0, -0.25f, 0 }, { 240.0f, 0.5f, 240.0f }, false);
+    AddBatchedBox(buckets, StaticMatBucket::Grass,   { 0, 0.02f, 0 },  { 36.0f, 0.06f, 36.0f }, false);
+    AddBatchedBox(buckets, StaticMatBucket::Concrete,{ 0, 0.04f, 0 },  { 8.0f, 0.12f, 8.0f }, false); // central fountain plaza
+
+    // Sidewalks framing the central park & outer blocks
+    AddBatchedBox(buckets, StaticMatBucket::Concrete, { 0, 0.07f,  20.0f }, { 42.0f, 0.14f, 4.0f }, false);
+    AddBatchedBox(buckets, StaticMatBucket::Concrete, { 0, 0.07f, -20.0f }, { 42.0f, 0.14f, 4.0f }, false);
+    AddBatchedBox(buckets, StaticMatBucket::Concrete, {  20.0f, 0.07f, 0 }, { 4.0f, 0.14f, 42.0f }, false);
+    AddBatchedBox(buckets, StaticMatBucket::Concrete, { -20.0f, 0.07f, 0 }, { 4.0f, 0.14f, 42.0f }, false);
+
+    // Road lane markings
+    for (float p = -100.0f; p <= 100.0f; p += 10.0f)
+    {
+        if (std::fabs(p) > 25.0f)
         {
-            AddBox(device, { -0.18f, 0.015f, z }, { 0.14f, 0.02f, 4.0f }, m_roadPaintYellow, false);
-            AddBox(device, {  0.18f, 0.015f, z }, { 0.14f, 0.02f, 4.0f }, m_roadPaintYellow, false);
+            AddBatchedBox(buckets, StaticMatBucket::PaintYellow, { p, 0.015f,  28.0f }, { 4.5f, 0.02f, 0.25f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::PaintYellow, { p, 0.015f, -28.0f }, { 4.5f, 0.02f, 0.25f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::PaintYellow, {  28.0f, 0.015f, p }, { 0.25f, 0.02f, 4.5f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::PaintYellow, { -28.0f, 0.015f, p }, { 0.25f, 0.02f, 4.5f }, false);
         }
     }
-    // Crosswalk stripes in front of the park
-    for (float x = -6.0f; x <= 6.0f; x += 1.4f)
+    // Crosswalks
+    for (float s = -2.4f; s <= 2.4f; s += 1.2f)
     {
-        AddBox(device, { x, 0.015f, 11.5f }, { 0.65f, 0.02f, 3.2f }, m_roadPaintWhite, false);
+        AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { s, 0.015f,  28.0f }, { 0.55f, 0.02f, 5.2f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { s, 0.015f, -28.0f }, { 0.55f, 0.02f, 5.2f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::PaintWhite, {  28.0f, 0.015f, s }, { 5.2f, 0.02f, 0.55f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { -28.0f, 0.015f, s }, { 5.2f, 0.02f, 0.55f }, false);
     }
 
-    // 4. Multi-story PBR City Blocks (Sidewalks + Brick/Concrete Towers + Reflective Glass Windows)
-    struct BuildingSpec { float x, z, w, d, h; bool brick; };
-    std::vector<BuildingSpec> buildings = {
-        { -34.0f, -34.0f, 18.0f, 18.0f, 22.0f, true  },
-        { -34.0f,  -8.0f, 18.0f, 20.0f, 16.0f, false },
-        { -34.0f,  22.0f, 18.0f, 18.0f, 26.0f, true  },
-        {  34.0f, -34.0f, 18.0f, 18.0f, 28.0f, false },
-        {  34.0f,  -8.0f, 18.0f, 20.0f, 18.0f, true  },
-        {  34.0f,  22.0f, 18.0f, 18.0f, 20.0f, false },
-        {  -8.0f, -44.0f, 22.0f, 16.0f, 30.0f, false },
-        {  16.0f, -44.0f, 18.0f, 16.0f, 24.0f, true  },
-        { -12.0f,  42.0f, 20.0f, 16.0f, 19.0f, true  },
-        {  14.0f,  42.0f, 20.0f, 16.0f, 25.0f, false },
+    // 3 Shops with glass storefronts & gold signs
+    struct ShopBuilding { float x, z; };
+    ShopBuilding shopBldgs[3] = {
+        { -20.0f,  26.0f }, // Dino Mart
+        {  22.0f,  26.0f }, // Armor Forge
+        { -20.0f, -26.0f }  // Tool & Saddle Shop
     };
-
-    for (const auto& b : buildings)
+    for (const auto& sb : shopBldgs)
     {
-        // Raised concrete sidewalk pad around each building
-        AddBox(device, { b.x, 0.10f, b.z }, { b.w + 5.0f, 0.20f, b.d + 5.0f }, m_concreteMat, false);
-        // Main building tower
-        AddBox(device, { b.x, b.h * 0.5f + 0.20f, b.z }, { b.w, b.h, b.d }, b.brick ? m_brickMat : m_concreteMat, true);
-        // Roof parapet trim
-        AddBox(device, { b.x, b.h + 0.55f, b.z }, { b.w + 0.6f, 0.7f, b.d + 0.6f }, m_concreteMat, false);
-        // Reflective glass window bands every floor
-        for (float y = 3.5f; y < b.h - 1.5f; y += 3.6f)
+        AddBatchedBox(buckets, StaticMatBucket::Brick,      { sb.x, 3.5f, sb.z }, { 11.0f, 7.0f, 8.0f }, true);
+        AddBatchedBox(buckets, StaticMatBucket::Glass,      { sb.x, 2.2f, sb.z + (sb.z > 0 ? -4.08f : 4.08f) }, { 7.5f, 3.2f, 0.16f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { sb.x, 4.6f, sb.z + (sb.z > 0 ? -4.2f : 4.2f) }, { 8.4f, 0.8f, 0.35f }, false);
+    }
+
+    // 2 Quest Boards
+    for (int i = 0; i < 2; ++i)
+    {
+        XMFLOAT3 qp = gp.questBoardPos[i];
+        AddBatchedBox(buckets, StaticMatBucket::Bark,       { qp.x, 1.5f, qp.z }, { 2.4f, 2.2f, 0.35f }, true);
+        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { qp.x, 2.7f, qp.z }, { 2.6f, 0.35f, 0.45f }, false);
+    }
+
+    // City skyline buildings across outer blocks (leaving room for Arena at (-68,-68) and House Plot at (46,34))
+    struct Bldg { float x, z, w, h, d; bool brick; };
+    Bldg bldgs[] = {
+        { -52,  46, 18, 22, 16, true  }, { -26,  52, 16, 30, 14, false }, {   4,  52, 18, 20, 16, true  },
+        {  72,  48, 20, 28, 18, false }, {  74,  12, 16, 24, 18, true  }, {  74, -22, 18, 34, 16, false },
+        {  54, -56, 20, 26, 18, true  }, {  16, -54, 18, 32, 16, false }, { -18, -54, 16, 22, 16, true  },
+        { -74,  18, 18, 28, 18, false }, { -74, -18, 18, 24, 16, true  }, {  52,  -4, 14, 18, 14, true  }
+    };
+    for (const auto& b : bldgs)
+    {
+        AddBatchedBox(buckets, b.brick ? StaticMatBucket::Brick : StaticMatBucket::Concrete,
+            { b.x, b.h * 0.5f, b.z }, { b.w, b.h, b.d }, true);
+        // Reflective glass curtain bands on upper floors
+        for (float y = 5.0f; y < b.h - 2.0f; y += 5.0f)
         {
-            AddBox(device, { b.x, y, b.z }, { b.w + 0.14f, 1.7f, b.d - 2.4f }, m_glassMat, false);
-            AddBox(device, { b.x, y, b.z }, { b.w - 2.4f, 1.7f, b.d + 0.14f }, m_glassMat, false);
+            AddBatchedBox(buckets, StaticMatBucket::Glass, { b.x, y, b.z }, { b.w + 0.14f, 1.8f, b.d + 0.14f }, false);
         }
     }
 
-    // 5. Park Trees (Bark trunks + multi-tier foliage) & Streetlamps
-    XMFLOAT2 treeCoords[] = {
-        {-12, -20}, {12, -20}, {-12, 4}, {12, 4}, {-13, -8}, {13, -8}
-    };
-    for (auto tc : treeCoords)
+    // 4x Colosseum Dinosaur Battle Arena at (-68, 0, -68)
     {
-        AddBox(device, { tc.x, 2.2f, tc.y }, { 0.7f, 4.4f, 0.7f }, m_barkMat, true);
-        AddBox(device, { tc.x, 5.2f, tc.y }, { 3.6f, 2.4f, 3.6f }, m_foliageMat, false);
-        AddBox(device, { tc.x, 6.8f, tc.y }, { 2.4f, 1.8f, 2.4f }, m_foliageMat, false);
+        XMFLOAT3 ac = gp.arenaCenter;
+        float ar = gp.arenaRadius;
+        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { ac.x, 0.05f, ac.z }, { ar * 2.0f, 0.1f, ar * 2.0f }, false);
+        const int segs = 16;
+        for (int i = 0; i < segs; ++i)
+        {
+            float ang = (static_cast<float>(i) / segs) * 6.2831853f;
+            // Leave wide entrance archway facing NE (angle ~ 0.78 rad)
+            if (i == 2) continue;
+            float wx = ac.x + std::cos(ang) * ar;
+            float wz = ac.z + std::sin(ang) * ar;
+            // Tiered stadium wall + upper stands
+            AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { wx, 4.5f, wz }, { 9.5f, 9.0f, 4.5f }, true);
+            AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { wx, 9.3f, wz }, { 9.8f, 0.7f, 4.8f }, false);
+        }
     }
 
-    XMFLOAT2 lampCoords[] = {
-        {-18, 10}, {18, 10}, {-18, -26}, {18, -26}, {-18, 28}, {18, 28}
-    };
-    for (auto lc : lampCoords)
+    // Streetlights along main avenues (emissive turns on at dusk/night)
+    for (float p = -64.0f; p <= 64.0f; p += 32.0f)
     {
-        AddBox(device, { lc.x, 3.0f, lc.y }, { 0.22f, 6.0f, 0.22f }, m_lampPoleMat, false);
-        AddBox(device, { lc.x, 6.1f, lc.y }, { 0.65f, 0.35f, 0.65f }, m_lampGlowMat, false);
+        XMFLOAT2 lampPts[2] = { { p, 22.5f }, { p, -22.5f } };
+        for (const auto& lp : lampPts)
+        {
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { lp.x, 3.2f, lp.y }, { 0.25f, 6.4f, 0.25f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampGlow, { lp.x, 6.5f, lp.y }, { 0.85f, 0.4f, 0.85f }, false);
+        }
     }
 
-    // 6. Load Sculpted GLB Models
-    m_playerModel.Load(device, ctx, mod + "soldier.glb");
+    // Bake all static buckets into GPU buffers (~13 draw calls total!)
+    for (int i = 0; i < static_cast<int>(StaticMatBucket::Count); ++i)
+    {
+        m_batches[i].material = m_materials[i];
+        auto& b = buckets[i];
+        if (b.verts.empty() || b.indices.empty()) continue;
+
+        m_batches[i].indexCount = static_cast<uint32_t>(b.indices.size());
+        D3D11_BUFFER_DESC vbd = { static_cast<UINT>(b.verts.size() * sizeof(PbrVertex)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER, 0, 0, 0 };
+        D3D11_SUBRESOURCE_DATA vi = { b.verts.data(), 0, 0 };
+        device->CreateBuffer(&vbd, &vi, &m_batches[i].vb);
+
+        D3D11_BUFFER_DESC ibd = { static_cast<UINT>(b.indices.size() * sizeof(uint32_t)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER, 0, 0, 0 };
+        D3D11_SUBRESOURCE_DATA ii = { b.indices.data(), 0, 0 };
+        device->CreateBuffer(&ibd, &ii, &m_batches[i].ib);
+    }
+
+    // ================================================================
+    // LOAD GLB MODELS VIA AssetResolver (Wi-Fi content override ready!)
+    // ================================================================
+    m_playerModel.Load(device, ctx, resolver.Resolve("models/soldier.glb"));
     m_playerIdle = m_playerModel.FindAnimation("idle");
     m_playerWalk = m_playerModel.FindAnimation("walk");
     m_playerRun  = m_playerModel.FindAnimation("run");
-    m_playerAnim = m_playerIdle;
 
-    m_brachModel.Load(device, ctx, mod + "brachiosaurus.glb");
-    m_trexModel.Load(device, ctx, mod + "trex.glb");
-    m_trikeModel.Load(device, ctx, mod + "triceratops.glb");
-    m_raptorModel.Load(device, ctx, mod + "velociraptor.glb");
-    m_stegoModel.Load(device, ctx, mod + "stegosaurus.glb");
-    m_carModel.Load(device, ctx, mod + "car_concept.glb");
+    m_carModel.Load(device, ctx, resolver.Resolve("models/car_concept.glb"));
 
-    // 7. Spawn Roaming Dinosaurs, Cars & Rangers
-    // Brachiosaurus in central Dinosaur Park Plaza
-    if (m_brachModel.IsLoaded())
+    for (const auto& sp : gp.species)
     {
-        RoamingEntity e;
-        e.model = &m_brachModel;
-        e.orbitCenter = { -2.0f, -9.0f };
-        e.orbitRadius = 6.5f;
-        e.speed = 0.22f;
-        e.scale = 1.0f;
-        e.idleAnim = m_brachModel.FindAnimation("idle");
-        e.walkAnim = m_brachModel.FindAnimation("walk");
-        e.roarAnim = m_brachModel.FindAnimation("roar");
-        m_entities.push_back(e);
-    }
-    // T-Rex patrolling main avenue north of the player
-    if (m_trexModel.IsLoaded())
-    {
-        RoamingEntity e;
-        e.model = &m_trexModel;
-        e.orbitCenter = { 8.0f, 4.0f };
-        e.orbitRadius = 11.0f;
-        e.speed = 0.34f;
-        e.scale = 1.0f;
-        e.phase = 1.2f;
-        e.idleAnim = m_trexModel.FindAnimation("idle");
-        e.walkAnim = m_trexModel.FindAnimation("walk");
-        e.roarAnim = m_trexModel.FindAnimation("roar");
-        m_entities.push_back(e);
-    }
-    // Triceratops, Velociraptor, Stegosaurus
-    if (m_trikeModel.IsLoaded())
-    {
-        RoamingEntity e;
-        e.model = &m_trikeModel;
-        e.orbitCenter = { -10.0f, -15.0f };
-        e.orbitRadius = 5.5f;
-        e.speed = 0.28f;
-        e.phase = 2.4f;
-        e.walkAnim = m_trikeModel.FindAnimation("walk");
-        m_entities.push_back(e);
-    }
-    if (m_raptorModel.IsLoaded())
-    {
-        RoamingEntity e;
-        e.model = &m_raptorModel;
-        e.orbitCenter = { 10.0f, -14.0f };
-        e.orbitRadius = 7.0f;
-        e.speed = 0.65f;
-        e.phase = 0.7f;
-        e.walkAnim = m_raptorModel.FindAnimation("run");
-        m_entities.push_back(e);
-    }
-    if (m_stegoModel.IsLoaded())
-    {
-        RoamingEntity e;
-        e.model = &m_stegoModel;
-        e.orbitCenter = { 0.0f, -26.0f };
-        e.orbitRadius = 6.0f;
-        e.speed = 0.25f;
-        e.phase = 3.8f;
-        e.walkAnim = m_stegoModel.FindAnimation("walk");
-        m_entities.push_back(e);
-    }
-    // Driving & Parked Realistic Cars (car_concept.glb)
-    if (m_carModel.IsLoaded())
-    {
-        // Driving car looping around the central park boulevard
-        RoamingEntity c1;
-        c1.model = &m_carModel;
-        c1.orbitCenter = { 0.0f, -8.0f };
-        c1.orbitRadius = 21.5f;
-        c1.speed = 0.42f;
-        c1.scale = 1.0f;
-        c1.isCar = true;
-        m_entities.push_back(c1);
-
-        // Parked realistic cars curbside
-        XMFLOAT3 parked[] = { { -14.5f, 0.0f, 20.0f }, { 14.5f, 0.0f, 24.0f }, { 19.5f, 0.0f, -12.0f } };
-        float parkedYaw[] = { 0.0f, 3.14159f, 1.5708f };
-        for (int i = 0; i < 3; ++i)
+        if (m_dinoModels.find(sp.modelRelPath) == m_dinoModels.end())
         {
-            RoamingEntity cp;
-            cp.model = &m_carModel;
-            cp.pos = parked[i];
-            cp.yaw = parkedYaw[i];
-            cp.isCar = true;
-            cp.isParked = true;
-            m_entities.push_back(cp);
+            auto mdl = std::make_unique<GltfModel>();
+            mdl->Load(device, ctx, resolver.Resolve(sp.modelRelPath));
+            m_dinoModels[sp.modelRelPath] = std::move(mdl);
         }
+    }
+
+    // ================================================================
+    // TRAFFIC CARS (looping around central avenues; brake cleanly for players & dinos)
+    // ================================================================
+    m_cars.clear();
+    std::vector<XMFLOAT2> outerLoop = { { -28, 28 }, { 28, 28 }, { 28, -28 }, { -28, -28 } };
+    std::vector<XMFLOAT2> outerLoopRev = { { -31, -31 }, { 31, -31 }, { 31, 31 }, { -31, 31 } };
+    XMFLOAT4 carTints[4] = {
+        { 1.0f, 1.0f, 1.0f, 1.0f },
+        { 0.72f, 0.85f, 1.05f, 1.0f },
+        { 0.85f, 0.96f, 0.82f, 1.0f },
+        { 1.05f, 0.92f, 0.72f, 1.0f }
+    };
+    for (int i = 0; i < 4; ++i)
+    {
+        TrafficCar c;
+        c.waypoints = (i % 2 == 0) ? outerLoop : outerLoopRev;
+        c.nextWp = static_cast<size_t>(i % 4);
+        c.pos = { c.waypoints[c.nextWp].x, 0.16f, c.waypoints[c.nextWp].y }; // +0.16m tire flush!
+        c.maxSpeed = 7.5f + i * 0.7f;
+        c.currentSpeed = c.maxSpeed * 0.5f;
+        c.tint = carTints[i];
+        m_cars.push_back(std::move(c));
+    }
+
+    // ================================================================
+    // SIDEWALK PEDESTRIANS (strictly on sidewalks & crosswalks)
+    // ================================================================
+    m_peds.clear();
+    std::vector<XMFLOAT2> sidewalkLoop = { { -20, 20 }, { 20, 20 }, { 20, -20 }, { -20, -20 } };
+    for (int i = 0; i < 6; ++i)
+    {
+        SidewalkPedestrian ped;
+        ped.waypoints = sidewalkLoop;
+        ped.nextWp = static_cast<size_t>(i % 4);
+        float frac = static_cast<float>(i) / 6.0f;
+        ped.pos = { sidewalkLoop[ped.nextWp].x * (1.0f - frac * 0.25f), 0.14f, sidewalkLoop[ped.nextWp].y };
+        ped.speed = 1.6f + (i % 3) * 0.25f;
+        ped.tint = { 0.75f + (i % 3) * 0.12f, 0.75f + ((i + 1) % 3) * 0.12f, 0.85f, 1.0f };
+        m_peds.push_back(std::move(ped));
     }
 
     return true;
 }
 
-void CityWorld::Update(float dt, float totalTime, float moveX, float moveZ, bool sprinting, float camYaw)
+GltfModel* CityWorld::GetSpeciesModel(const GameplayState& gp, int speciesIdx)
 {
-    // Un-inverted Left Stick movement relative to camera yaw
-    float mag = std::sqrt(moveX * moveX + moveZ * moveZ);
-    if (mag > 0.05f)
+    if (gp.species.empty()) return nullptr;
+    int idx = std::clamp(speciesIdx, 0, static_cast<int>(gp.species.size()) - 1);
+    auto it = m_dinoModels.find(gp.species[idx].modelRelPath);
+    return (it != m_dinoModels.end()) ? it->second.get() : nullptr;
+}
+
+void CityWorld::UpdateAI(float dt, float /*totalTime*/, const GameplayState& gp, int activePlayers)
+{
+    // 1. Traffic Cars with forward collision avoidance (STOP cleanly for players, dinos, and other cars!)
+    for (size_t ci = 0; ci < m_cars.size(); ++ci)
     {
-        float speed = sprinting ? 9.5f : 4.8f;
-        float sinY = std::sin(camYaw);
-        float cosY = std::cos(camYaw);
-        // Forward along camera view direction (sinY, cosY), right is (cosY, -sinY)
-        float dx = (sinY * moveZ + cosY * moveX) * speed * dt;
-        float dz = (cosY * moveZ - sinY * moveX) * speed * dt;
+        auto& car = m_cars[ci];
+        if (car.waypoints.empty()) continue;
 
-        XMFLOAT3 nextPos = { m_playerPos.x + dx, 0.0f, m_playerPos.z + dz };
-        nextPos.x = std::clamp(nextPos.x, -68.0f, 68.0f);
-        nextPos.z = std::clamp(nextPos.z, -68.0f, 68.0f);
-
-        // Resolve AABB collisions against buildings
-        const float r = 0.65f;
-        for (const auto& box : m_colliders)
+        XMFLOAT2 wp = car.waypoints[car.nextWp];
+        float dx = wp.x - car.pos.x;
+        float dz = wp.y - car.pos.z;
+        float dist = std::sqrt(dx * dx + dz * dz);
+        if (dist < 2.2f)
         {
-            if (nextPos.x + r > box.minPt.x && nextPos.x - r < box.maxPt.x &&
-                nextPos.z + r > box.minPt.z && nextPos.z - r < box.maxPt.z)
+            car.nextWp = (car.nextWp + 1) % car.waypoints.size();
+            wp = car.waypoints[car.nextWp];
+            dx = wp.x - car.pos.x;
+            dz = wp.y - car.pos.z;
+            dist = std::sqrt(dx * dx + dz * dz);
+        }
+
+        float desiredYaw = std::atan2(dx, dz);
+        float diff = desiredYaw - car.yaw;
+        while (diff > 3.14159f) diff -= 6.28318f;
+        while (diff < -3.14159f) diff += 6.28318f;
+        car.yaw += diff * std::min(1.0f, 5.0f * dt);
+
+        bool obstacleAhead = false;
+        for (int pi = 0; pi < activePlayers; ++pi)
+        {
+            if (physics::IsInForwardBox(car.pos, car.yaw, 9.0f, 2.2f, gp.players[pi].pos, 1.0f))
+                obstacleAhead = true;
+            for (const auto& d : gp.players[pi].dinos)
             {
-                // Try sliding along X or Z separately
-                bool hitX = (m_playerPos.x + dx + r > box.minPt.x && m_playerPos.x + dx - r < box.maxPt.x &&
-                             m_playerPos.z + r > box.minPt.z && m_playerPos.z - r < box.maxPt.z);
-                if (hitX) nextPos.x = m_playerPos.x;
-                bool hitZ = (nextPos.x + r > box.minPt.x && nextPos.x - r < box.maxPt.x &&
-                             m_playerPos.z + dz + r > box.minPt.z && m_playerPos.z + dz - r < box.maxPt.z);
-                if (hitZ) nextPos.z = m_playerPos.z;
+                if (!d.isEgg && physics::IsInForwardBox(car.pos, car.yaw, 10.0f, 2.6f, d.pos, 1.8f))
+                    obstacleAhead = true;
             }
         }
-        m_playerPos = nextPos;
-        m_playerYaw = std::atan2(dx, dz);
-        m_playerAnim = sprinting ? m_playerRun : m_playerWalk;
-        m_playerAnimTime += dt * (sprinting ? 1.25f : 1.0f);
-    }
-    else
-    {
-        m_playerAnim = m_playerIdle;
-        m_playerAnimTime += dt;
+        for (const auto& wd : gp.wildDinos)
+        {
+            if (!wd.tamed && physics::IsInForwardBox(car.pos, car.yaw, 10.0f, 2.6f, wd.pos, 1.8f))
+                obstacleAhead = true;
+        }
+        for (size_t cj = 0; cj < m_cars.size(); ++cj)
+        {
+            if (ci != cj && physics::IsInForwardBox(car.pos, car.yaw, 8.5f, 2.2f, m_cars[cj].pos, 2.0f))
+                obstacleAhead = true;
+        }
+
+        float targetSpeed = obstacleAhead ? 0.0f : car.maxSpeed;
+        float accel = obstacleAhead ? 20.0f : 5.5f;
+        if (car.currentSpeed < targetSpeed)
+            car.currentSpeed = std::min(targetSpeed, car.currentSpeed + accel * dt);
+        else
+            car.currentSpeed = std::max(targetSpeed, car.currentSpeed - accel * dt);
+
+        car.pos.x += std::sin(car.yaw) * car.currentSpeed * dt;
+        car.pos.z += std::cos(car.yaw) * car.currentSpeed * dt;
+        car.pos.y = 0.16f;
     }
 
-    if (m_playerModel.IsLoaded())
-        m_playerModel.UpdateAnimation(m_playerAnim, m_playerAnimTime);
-
-    for (auto& e : m_entities)
+    // 2. Sidewalk Pedestrians (strictly on sidewalks)
+    for (auto& ped : m_peds)
     {
-        if (e.isParked) continue;
-        float ang = totalTime * e.speed + e.phase;
-        float nx = e.orbitCenter.x + std::cos(ang) * e.orbitRadius;
-        float nz = e.orbitCenter.y + std::sin(ang) * e.orbitRadius;
-        float vx = -std::sin(ang) * e.orbitRadius * e.speed;
-        float vz =  std::cos(ang) * e.orbitRadius * e.speed;
-        e.pos = { nx, 0.0f, nz };
-        e.yaw = std::atan2(vx, vz);
-        e.animTime += dt;
+        if (ped.waypoints.empty()) continue;
+        XMFLOAT2 wp = ped.waypoints[ped.nextWp];
+        float dx = wp.x - ped.pos.x;
+        float dz = wp.y - ped.pos.z;
+        float dist = std::sqrt(dx * dx + dz * dz);
+        if (dist < 1.0f)
+        {
+            ped.nextWp = (ped.nextWp + 1) % ped.waypoints.size();
+            wp = ped.waypoints[ped.nextWp];
+            dx = wp.x - ped.pos.x;
+            dz = wp.y - ped.pos.z;
+            dist = std::sqrt(dx * dx + dz * dz);
+        }
+        if (dist > 0.01f)
+        {
+            ped.yaw = std::atan2(dx, dz);
+            ped.pos.x += (dx / dist) * ped.speed * dt;
+            ped.pos.z += (dz / dist) * ped.speed * dt;
+        }
+        ped.animTime += dt;
     }
 }
 
-XMFLOAT3 CityWorld::ClampCameraPos(const XMFLOAT3& target, const XMFLOAT3& desiredCam) const
+void CityWorld::DrawUnitBox(
+    ID3D11DeviceContext* ctx,
+    ID3D11Buffer* objectCB,
+    ID3D11ShaderResourceView* fallbackWhite,
+    const XMMATRIX& world,
+    const PbrMaterial& mat,
+    bool shadowPass) const
 {
-    XMFLOAT3 cam = desiredCam;
-    cam.y = std::max(cam.y, 0.65f);
+    ObjectCB ocb = {};
+    XMStoreFloat4x4(&ocb.world, world);
+    XMStoreFloat4x4(&ocb.normalMatrix, XMMatrixTranspose(XMMatrixInverse(nullptr, world)));
+    ocb.baseColorFactor = mat.baseColorFactor;
+    ocb.pbrFactors = { mat.metallicFactor, mat.roughnessFactor, mat.normalSRV ? 1.0f : 0.0f, 0.0f };
+    ocb.texFlags = { mat.baseColorSRV ? 1.0f : 0.0f, mat.roughSRV ? 1.0f : 0.0f, mat.uvScale, mat.emissiveBoost };
+    ocb.extraFlags = { mat.normalFlipY ? 1.0f : 0.0f, mat.isGlass ? 1.0f : 0.0f, mat.alphaCutoff, mat.nightEmissive ? 1.0f : 0.0f };
+    ctx->UpdateSubresource(objectCB, 0, nullptr, &ocb, 0, 0);
 
-    // Raymarch 12 steps from target -> desiredCam to pull camera in front of buildings
-    for (int i = 1; i <= 12; ++i)
+    if (!shadowPass)
     {
-        float t = static_cast<float>(i) / 12.0f;
-        float px = target.x + (cam.x - target.x) * t;
-        float py = target.y + (cam.y - target.y) * t;
-        float pz = target.z + (cam.z - target.z) * t;
-        for (const auto& b : m_colliders)
-        {
-            if (px > b.minPt.x - 0.35f && px < b.maxPt.x + 0.35f &&
-                py > b.minPt.y && py < b.maxPt.y + 0.35f &&
-                pz > b.minPt.z - 0.35f && pz < b.maxPt.z + 0.35f)
-            {
-                float safeT = std::max(0.2f, t - 0.1f);
-                return {
-                    target.x + (cam.x - target.x) * safeT,
-                    std::max(0.65f, target.y + (cam.y - target.y) * safeT),
-                    target.z + (cam.z - target.z) * safeT
-                };
-            }
-        }
+        ID3D11ShaderResourceView* srvs[3] = {
+            mat.baseColorSRV ? mat.baseColorSRV.Get() : fallbackWhite,
+            mat.normalSRV ? mat.normalSRV.Get() : fallbackWhite,
+            mat.roughSRV ? mat.roughSRV.Get() : fallbackWhite
+        };
+        ctx->PSSetShaderResources(0, 3, srvs);
     }
-    return cam;
+
+    UINT stride = sizeof(PbrVertex), offset = 0;
+    ID3D11Buffer* vb = m_unitBoxVB.Get();
+    ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
+    ctx->IASetIndexBuffer(m_unitBoxIB.Get(), DXGI_FORMAT_R32_UINT, 0);
+    ctx->DrawIndexed(m_unitBoxIdxCount, 0, 0);
 }
 
 void CityWorld::Draw(
@@ -433,71 +480,170 @@ void CityWorld::Draw(
     ID3D11Buffer* objectCB,
     ID3D11Buffer* boneCB,
     ID3D11ShaderResourceView* fallbackWhite,
-    bool shadowPass)
+    const GameplayState& gp,
+    int activePlayers,
+    bool shadowPass,
+    bool transparentPass)
 {
-    UINT stride = sizeof(PbrVertex);
-    UINT offset = 0;
+    UINT stride = sizeof(PbrVertex), offset = 0;
 
-    // 1. Static PBR City Geometry
-    for (const auto& d : m_staticDraws)
+    // 1. Batched Static City Meshes (~12 opaque + 1 glass draw call!)
+    for (int i = 0; i < static_cast<int>(StaticMatBucket::Count); ++i)
     {
+        const auto& batch = m_batches[i];
+        if (!batch.vb || batch.indexCount == 0) continue;
+        if (shadowPass && batch.material.isTransparent) continue;
+        if (!shadowPass && batch.material.isTransparent != transparentPass) continue;
+
         ObjectCB ocb = {};
-        XMStoreFloat4x4(&ocb.world, d.world);
-        XMStoreFloat4x4(&ocb.normalMatrix, XMMatrixTranspose(XMMatrixInverse(nullptr, d.world)));
-        ocb.baseColorFactor = d.material.baseColorFactor;
-        ocb.pbrFactors = {
-            d.material.metallicFactor,
-            d.material.roughnessFactor,
-            d.material.normalSRV ? 1.0f : 0.0f,
-            0.0f
-        };
-        ocb.texFlags = {
-            d.material.baseColorSRV ? 1.0f : 0.0f,
-            d.material.roughSRV ? 1.0f : 0.0f,
-            d.material.uvScale,
-            d.material.emissiveBoost
-        };
-        // Static city surfaces use Poly Haven DirectX-convention normal maps
-        ocb.extraFlags = { d.material.normalSRV ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f };
+        XMStoreFloat4x4(&ocb.world, XMMatrixIdentity());
+        XMStoreFloat4x4(&ocb.normalMatrix, XMMatrixIdentity());
+        ocb.baseColorFactor = batch.material.baseColorFactor;
+        ocb.pbrFactors = { batch.material.metallicFactor, batch.material.roughnessFactor, batch.material.normalSRV ? 1.0f : 0.0f, 0.0f };
+        ocb.texFlags = { batch.material.baseColorSRV ? 1.0f : 0.0f, batch.material.roughSRV ? 1.0f : 0.0f, batch.material.uvScale, batch.material.emissiveBoost };
+        ocb.extraFlags = { batch.material.normalFlipY ? 1.0f : 0.0f, batch.material.isGlass ? 1.0f : 0.0f, batch.material.alphaCutoff, batch.material.nightEmissive ? 1.0f : 0.0f };
         ctx->UpdateSubresource(objectCB, 0, nullptr, &ocb, 0, 0);
 
         if (!shadowPass)
         {
             ID3D11ShaderResourceView* srvs[3] = {
-                d.material.baseColorSRV ? d.material.baseColorSRV.Get() : fallbackWhite,
-                d.material.normalSRV ? d.material.normalSRV.Get() : fallbackWhite,
-                d.material.roughSRV ? d.material.roughSRV.Get() : fallbackWhite
+                batch.material.baseColorSRV ? batch.material.baseColorSRV.Get() : fallbackWhite,
+                batch.material.normalSRV ? batch.material.normalSRV.Get() : fallbackWhite,
+                batch.material.roughSRV ? batch.material.roughSRV.Get() : fallbackWhite
             };
             ctx->PSSetShaderResources(0, 3, srvs);
         }
 
-        ID3D11Buffer* vb = d.vb.Get();
+        ID3D11Buffer* vb = batch.vb.Get();
         ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
-        ctx->IASetIndexBuffer(d.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
-        ctx->DrawIndexed(d.indexCount, 0, 0);
+        ctx->IASetIndexBuffer(batch.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+        ctx->DrawIndexed(batch.indexCount, 0, 0);
     }
 
-    // 2. Player (soldier.glb)
+    // 2. Dynamic Props (Opaque pass / Shadow pass)
+    if (!transparentPass)
+    {
+        // Gatherable Trees & Minerals
+        for (const auto& r : gp.resources)
+        {
+            if (r.remaining <= 0) continue;
+            if (!r.isMineral)
+            {
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.7f, 3.6f, 0.7f) * XMMatrixTranslation(r.pos.x, 1.8f, r.pos.z), m_materials[static_cast<int>(StaticMatBucket::Bark)], shadowPass);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(3.0f, 2.8f, 3.0f) * XMMatrixTranslation(r.pos.x, 4.4f, r.pos.z), m_materials[static_cast<int>(StaticMatBucket::Foliage)], shadowPass);
+            }
+            else
+            {
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.6f, 1.3f, 1.6f) * XMMatrixTranslation(r.pos.x, 0.65f, r.pos.z), m_materials[static_cast<int>(StaticMatBucket::GoldAccent)], shadowPass);
+            }
+        }
+
+        // Hidden Eggs
+        for (const auto& eg : gp.eggs)
+        {
+            if (eg.collected) continue;
+            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.65f, 0.85f, 0.65f) * XMMatrixTranslation(eg.pos.x, 0.45f, eg.pos.z), m_materials[static_cast<int>(StaticMatBucket::GoldAccent)], shadowPass);
+        }
+
+        // Buildable Player House Plot (stages 0..3)
+        int hLvl = gp.players[0].houseLevel;
+        XMFLOAT3 hp = gp.housePlotPos;
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(10.0f, 0.2f, 10.0f) * XMMatrixTranslation(hp.x, 0.1f, hp.z), m_materials[static_cast<int>(StaticMatBucket::Concrete)], shadowPass);
+        if (hLvl >= 1)
+            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(8.0f, 3.6f, 8.0f) * XMMatrixTranslation(hp.x, 1.9f, hp.z), m_materials[static_cast<int>(StaticMatBucket::Brick)], shadowPass);
+        if (hLvl >= 2)
+            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(9.0f, 0.9f, 9.0f) * XMMatrixTranslation(hp.x, 4.1f, hp.z), m_materials[static_cast<int>(StaticMatBucket::Bark)], shadowPass);
+        if (hLvl >= 3)
+            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(6.0f, 3.2f, 6.0f) * XMMatrixTranslation(hp.x, 6.0f, hp.z), m_materials[static_cast<int>(StaticMatBucket::GoldAccent)], shadowPass);
+    }
+
+    // 3. Traffic Cars (supports both opaque body and transparent glass windshield passes!)
+    if (m_carModel.IsLoaded())
+    {
+        for (const auto& car : m_cars)
+        {
+            XMMATRIX w = XMMatrixScaling(1.0f, 1.0f, 1.0f) * XMMatrixRotationY(car.yaw) * XMMatrixTranslation(car.pos.x, car.pos.y, car.pos.z);
+            m_carModel.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, car.tint);
+        }
+    }
+
+    // 4. Sidewalk Pedestrians
     if (m_playerModel.IsLoaded())
     {
-        // Soldier.glb faces -Z natively, rotate +PI so it faces movement direction
-        XMMATRIX pw = XMMatrixRotationY(m_playerYaw + 3.14159265f) *
-                      XMMatrixTranslation(m_playerPos.x, m_playerPos.y, m_playerPos.z);
-        m_playerModel.Draw(ctx, objectCB, boneCB, pw, fallbackWhite, shadowPass);
+        for (const auto& ped : m_peds)
+        {
+            m_playerModel.UpdateAnimation(m_playerWalk >= 0 ? m_playerWalk : 0, ped.animTime);
+            XMMATRIX w = XMMatrixRotationY(ped.yaw + 3.14159f) * XMMatrixTranslation(ped.pos.x, ped.pos.y, ped.pos.z);
+            m_playerModel.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, ped.tint);
+        }
     }
 
-    // 3. Roaming Dinosaurs & Cars
-    for (auto& e : m_entities)
+    // 5. Wild Dinosaurs
+    for (const auto& wd : gp.wildDinos)
     {
-        if (!e.model || !e.model->IsLoaded()) continue;
-        if (!e.isCar && !shadowPass && e.walkAnim >= 0)
-            e.model->UpdateAnimation(e.walkAnim, e.animTime);
+        if (wd.tamed) continue;
+        GltfModel* mdl = GetSpeciesModel(gp, wd.speciesIdx);
+        if (!mdl || !mdl->IsLoaded()) continue;
+        const auto& sp = gp.species[wd.speciesIdx];
+        int anim = mdl->FindAnimation("walk");
+        mdl->UpdateAnimation(anim, wd.animTime);
+        float sc = sp.targetHeight / 3.5f;
+        XMMATRIX w = XMMatrixScaling(sc, sc, sc) * XMMatrixRotationY(wd.yaw) * XMMatrixTranslation(wd.pos.x, 0.0f, wd.pos.z);
+        mdl->Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, { sp.tint.x, sp.tint.y, sp.tint.z, 1.0f });
+    }
 
-        // car_concept.glb has minY = -0.16; lift it so the tires rest on the asphalt
-        const float drawY = e.pos.y + (e.isCar ? 0.16f : 0.0f);
-        XMMATRIX ew = XMMatrixScaling(e.scale, e.scale, e.scale) *
-                      XMMatrixRotationY(e.yaw) *
-                      XMMatrixTranslation(e.pos.x, drawY, e.pos.z);
-        e.model->Draw(ctx, objectCB, boneCB, ew, fallbackWhite, shadowPass);
+    // 6. Active Players + Owned Dinosaurs + Active Arena NPC Opponent
+    XMFLOAT4 playerTints[4] = {
+        { 1.0f, 1.0f, 1.0f, 1.0f },
+        { 0.78f, 0.92f, 1.15f, 1.0f },
+        { 0.82f, 1.12f, 0.82f, 1.0f },
+        { 1.15f, 0.86f, 0.78f, 1.0f }
+    };
+    for (int pi = 0; pi < activePlayers; ++pi)
+    {
+        const auto& p = gp.players[pi];
+        if (m_playerModel.IsLoaded())
+        {
+            int anim = p.isMoving ? (m_playerWalk >= 0 ? m_playerWalk : 0) : (m_playerIdle >= 0 ? m_playerIdle : 0);
+            m_playerModel.UpdateAnimation(anim, p.animTime);
+            float riderLift = (p.ridingDinoIdx >= 0) ? 1.85f : 0.0f;
+            XMMATRIX w = XMMatrixRotationY(p.yaw + 3.14159f) * XMMatrixTranslation(p.pos.x, p.pos.y + riderLift, p.pos.z);
+            m_playerModel.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, playerTints[pi]);
+        }
+
+        // Owned dinosaurs
+        for (const auto& d : p.dinos)
+        {
+            if (d.isEgg)
+            {
+                if (!transparentPass)
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.55f, 0.75f, 0.55f) * XMMatrixTranslation(d.pos.x, 0.38f, d.pos.z), m_materials[static_cast<int>(StaticMatBucket::GoldAccent)], shadowPass);
+                continue;
+            }
+            GltfModel* mdl = GetSpeciesModel(gp, d.speciesIdx);
+            if (!mdl || !mdl->IsLoaded()) continue;
+            const auto& sp = gp.species[d.speciesIdx];
+            int anim = mdl->FindAnimation("walk");
+            mdl->UpdateAnimation(anim, d.animTime);
+            float sc = gp.GetDinoEffectiveHeight(d) / 3.5f;
+            XMFLOAT4 tint = { sp.tint.x, sp.tint.y, sp.tint.z, 1.0f };
+            if (d.armorTier > 0) { tint.x *= 1.08f; tint.y *= 1.04f; tint.z *= 0.96f; }
+            XMMATRIX w = XMMatrixScaling(sc, sc, sc) * XMMatrixRotationY(d.yaw) * XMMatrixTranslation(d.pos.x, 0.0f, d.pos.z);
+            mdl->Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, tint);
+        }
+
+        // Active Arena NPC opponent
+        if (p.arenaActive)
+        {
+            GltfModel* mdl = GetSpeciesModel(gp, p.arenaNpcSpeciesIdx);
+            if (mdl && mdl->IsLoaded())
+            {
+                const auto& sp = gp.species[p.arenaNpcSpeciesIdx];
+                mdl->UpdateAnimation(mdl->FindAnimation("walk"), p.animTime);
+                float sc = sp.targetHeight / 3.3f;
+                XMMATRIX w = XMMatrixScaling(sc, sc, sc) * XMMatrixRotationY(p.arenaNpcYaw) * XMMatrixTranslation(p.arenaNpcPos.x, 0.0f, p.arenaNpcPos.z);
+                mdl->Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, { 1.15f, 0.78f, 0.75f, 1.0f });
+            }
+        }
     }
 }

@@ -1,8 +1,7 @@
 #define CGLTF_IMPLEMENTATION
-#include "../third_party/cgltf.h"
-
+#include "cgltf.h"
 #define STB_IMAGE_IMPLEMENTATION
-#include "../third_party/stb_image.h"
+#include "stb_image.h"
 
 #include "gltf_model.h"
 #include <algorithm>
@@ -23,7 +22,7 @@ static ComPtr<ID3D11ShaderResourceView> CreateTextureRGBA(
     D3D11_TEXTURE2D_DESC desc = {};
     desc.Width = static_cast<UINT>(w);
     desc.Height = static_cast<UINT>(h);
-    desc.MipLevels = 0; // full mip chain
+    desc.MipLevels = 0;
     desc.ArraySize = 1;
     desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     desc.SampleDesc.Count = 1;
@@ -32,18 +31,21 @@ static ComPtr<ID3D11ShaderResourceView> CreateTextureRGBA(
     desc.MiscFlags = D3D11_RESOURCE_MISC_GENERATE_MIPS;
 
     ComPtr<ID3D11Texture2D> tex;
-    if (FAILED(device->CreateTexture2D(&desc, nullptr, &tex))) return nullptr;
+    if (FAILED(device->CreateTexture2D(&desc, nullptr, &tex)))
+        return nullptr;
 
     ctx->UpdateSubresource(tex.Get(), 0, nullptr, pixels, static_cast<UINT>(w * 4), 0);
 
-    D3D11_SHADER_RESOURCE_VIEW_DESC srvDesc = {};
-    srvDesc.Format = desc.Format;
-    srvDesc.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-    srvDesc.Texture2D.MostDetailedMip = 0;
-    srvDesc.Texture2D.MipLevels = static_cast<UINT>(-1);
+    D3D11_SHADER_RESOURCE_VIEW_DESC srvd = {};
+    srvd.Format = desc.Format;
+    srvd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+    srvd.Texture2D.MostDetailedMip = 0;
+    srvd.Texture2D.MipLevels = static_cast<UINT>(-1);
 
     ComPtr<ID3D11ShaderResourceView> srv;
-    if (FAILED(device->CreateShaderResourceView(tex.Get(), &srvDesc, &srv))) return nullptr;
+    if (FAILED(device->CreateShaderResourceView(tex.Get(), &srvd, &srv)))
+        return nullptr;
+
     ctx->GenerateMips(srv.Get());
     return srv;
 }
@@ -70,7 +72,7 @@ ComPtr<ID3D11ShaderResourceView> LoadTextureFromMemory(ID3D11Device* device, ID3
 
 ComPtr<ID3D11ShaderResourceView> CreateSolidTexture(ID3D11Device* device, uint8_t r, uint8_t g, uint8_t b, uint8_t a)
 {
-    uint8_t pixel[4] = { r, g, b, a };
+    uint8_t px[4] = { r, g, b, a };
     D3D11_TEXTURE2D_DESC desc = {};
     desc.Width = 1;
     desc.Height = 1;
@@ -80,34 +82,31 @@ ComPtr<ID3D11ShaderResourceView> CreateSolidTexture(ID3D11Device* device, uint8_
     desc.SampleDesc.Count = 1;
     desc.Usage = D3D11_USAGE_IMMUTABLE;
     desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-
-    D3D11_SUBRESOURCE_DATA init = { pixel, 4, 4 };
+    D3D11_SUBRESOURCE_DATA init = { px, 4, 0 };
     ComPtr<ID3D11Texture2D> tex;
     if (FAILED(device->CreateTexture2D(&desc, &init, &tex))) return nullptr;
     ComPtr<ID3D11ShaderResourceView> srv;
-    if (FAILED(device->CreateShaderResourceView(tex.Get(), nullptr, &srv))) return nullptr;
+    device->CreateShaderResourceView(tex.Get(), nullptr, &srv);
     return srv;
 }
 
-static ComPtr<ID3D11ShaderResourceView> LoadCgltfTexture(
+static ComPtr<ID3D11ShaderResourceView> LoadGltfImage(
     ID3D11Device* device,
     ID3D11DeviceContext* ctx,
-    const cgltf_texture* tex,
-    std::unordered_map<const cgltf_image*, ComPtr<ID3D11ShaderResourceView>>& cache)
+    const cgltf_image* img,
+    const std::string& baseDir)
 {
-    if (!tex || !tex->image) return nullptr;
-    const cgltf_image* img = tex->image;
-    auto it = cache.find(img);
-    if (it != cache.end()) return it->second;
-
-    ComPtr<ID3D11ShaderResourceView> srv;
+    if (!img) return nullptr;
     if (img->buffer_view && img->buffer_view->buffer && img->buffer_view->buffer->data)
     {
         const unsigned char* bytes = static_cast<const unsigned char*>(img->buffer_view->buffer->data) + img->buffer_view->offset;
-        srv = LoadTextureFromMemory(device, ctx, bytes, static_cast<int>(img->buffer_view->size));
+        return LoadTextureFromMemory(device, ctx, bytes, static_cast<int>(img->buffer_view->size));
     }
-    cache[img] = srv;
-    return srv;
+    if (img->uri && img->uri[0] != '\0')
+    {
+        return LoadTextureFromFile(device, ctx, baseDir + "/" + img->uri);
+    }
+    return nullptr;
 }
 
 static void GenerateTangents(std::vector<PbrVertex>& verts, const std::vector<uint32_t>& indices)
@@ -159,6 +158,14 @@ static void GenerateTangents(std::vector<PbrVertex>& verts, const std::vector<ui
     }
 }
 
+static bool NameLooksLikeGlass(const char* name)
+{
+    if (!name) return false;
+    std::string s(name);
+    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s.find("glass") != std::string::npos || s.find("windshield") != std::string::npos || s.find("window") != std::string::npos;
+}
+
 bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::string& path)
 {
     cgltf_options options = {};
@@ -171,8 +178,14 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
         return false;
     }
 
-    // Load materials
-    std::unordered_map<const cgltf_image*, ComPtr<ID3D11ShaderResourceView>> imgCache;
+    std::string baseDir = ".";
+    size_t slash = path.find_last_of("/\\");
+    if (slash != std::string::npos) baseDir = path.substr(0, slash);
+
+    // Materials (with alphaMode, glass detection, and KHR_texture_transform metadata)
+    struct UvXform { bool has = false; float ox = 0, oy = 0, sx = 1, sy = 1, rot = 0; };
+    std::vector<UvXform> matUvXforms(data->materials_count);
+
     m_materials.resize(data->materials_count);
     for (cgltf_size i = 0; i < data->materials_count; ++i)
     {
@@ -181,19 +194,41 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
         if (src.has_pbr_metallic_roughness)
         {
             const auto& pbr = src.pbr_metallic_roughness;
-            dst.baseColorFactor = { pbr.base_color_factor[0], pbr.base_color_factor[1], pbr.base_color_factor[2], pbr.base_color_factor[3] };
+            dst.baseColorFactor = {
+                pbr.base_color_factor[0],
+                pbr.base_color_factor[1],
+                pbr.base_color_factor[2],
+                pbr.base_color_factor[3]
+            };
             dst.metallicFactor = pbr.metallic_factor;
             dst.roughnessFactor = pbr.roughness_factor;
-            if (pbr.base_color_texture.texture)
-                dst.baseColorSRV = LoadCgltfTexture(device, ctx, pbr.base_color_texture.texture, imgCache);
-            if (pbr.metallic_roughness_texture.texture)
-                dst.roughSRV = LoadCgltfTexture(device, ctx, pbr.metallic_roughness_texture.texture, imgCache);
+            if (pbr.base_color_texture.texture && pbr.base_color_texture.texture->image)
+                dst.baseColorSRV = LoadGltfImage(device, ctx, pbr.base_color_texture.texture->image, baseDir);
+            if (pbr.base_color_texture.has_transform)
+            {
+                const auto& xf = pbr.base_color_texture.transform;
+                matUvXforms[i] = { true, xf.offset[0], xf.offset[1], xf.scale[0], xf.scale[1], xf.rotation };
+            }
+            if (pbr.metallic_roughness_texture.texture && pbr.metallic_roughness_texture.texture->image)
+                dst.roughSRV = LoadGltfImage(device, ctx, pbr.metallic_roughness_texture.texture->image, baseDir);
         }
-        if (src.normal_texture.texture)
-            dst.normalSRV = LoadCgltfTexture(device, ctx, src.normal_texture.texture, imgCache);
+        if (src.normal_texture.texture && src.normal_texture.texture->image)
+            dst.normalSRV = LoadGltfImage(device, ctx, src.normal_texture.texture->image, baseDir);
+
+        if (src.alpha_mode == cgltf_alpha_mode_mask)
+            dst.alphaCutoff = src.alpha_cutoff;
+
+        bool glassName = NameLooksLikeGlass(src.name);
+        if (src.alpha_mode == cgltf_alpha_mode_blend || dst.baseColorFactor.w < 0.96f || glassName)
+        {
+            dst.isTransparent = true;
+            dst.isGlass = glassName || (dst.roughnessFactor < 0.35f && dst.baseColorFactor.w < 0.95f);
+            if (glassName && dst.baseColorFactor.w > 0.9f)
+                dst.baseColorFactor.w = 0.42f;
+        }
     }
 
-    // Load meshes
+    // Meshes
     m_meshes.resize(data->meshes_count);
     for (cgltf_size m = 0; m < data->meshes_count; ++m)
     {
@@ -223,6 +258,11 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
             }
             if (!posAcc) continue;
 
+            int matIdx = prim.material ? static_cast<int>(prim.material - data->materials) : -1;
+            UvXform uvxf;
+            if (matIdx >= 0 && matIdx < static_cast<int>(matUvXforms.size()))
+                uvxf = matUvXforms[matIdx];
+
             std::vector<PbrVertex> verts(posAcc->count);
             for (cgltf_size v = 0; v < posAcc->count; ++v)
             {
@@ -234,7 +274,21 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
                 if (normAcc) { cgltf_accessor_read_float(normAcc, v, tmp, 3); out.normal = { tmp[0], tmp[1], tmp[2] }; }
                 else { out.normal = { 0, 1, 0 }; }
 
-                if (uvAcc) { cgltf_accessor_read_float(uvAcc, v, tmp, 2); out.uv = { tmp[0], tmp[1] }; }
+                if (uvAcc)
+                {
+                    cgltf_accessor_read_float(uvAcc, v, tmp, 2);
+                    float u = tmp[0], vv = tmp[1];
+                    if (uvxf.has)
+                    {
+                        float su = u * uvxf.sx;
+                        float sv = vv * uvxf.sy;
+                        float c = std::cos(uvxf.rot);
+                        float s = std::sin(uvxf.rot);
+                        u = su * c - sv * s + uvxf.ox;
+                        vv = su * s + sv * c + uvxf.oy;
+                    }
+                    out.uv = { u, vv };
+                }
                 else { out.uv = { 0, 0 }; }
 
                 if (tangAcc) { cgltf_accessor_read_float(tangAcc, v, tmp, 4); out.tangent = { tmp[0], tmp[1], tmp[2], tmp[3] }; }
@@ -271,8 +325,7 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
             GltfPrimitive gp;
             gp.indexCount = static_cast<uint32_t>(indices.size());
             gp.hasSkin = (jointAcc != nullptr && weightAcc != nullptr);
-            if (prim.material)
-                gp.materialIndex = static_cast<int>(prim.material - data->materials);
+            gp.materialIndex = matIdx;
 
             D3D11_BUFFER_DESC vbd = {};
             vbd.ByteWidth = static_cast<UINT>(verts.size() * sizeof(PbrVertex));
@@ -292,95 +345,91 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
         }
     }
 
-    // Load nodes
+    // Nodes
     m_nodes.resize(data->nodes_count);
     for (cgltf_size i = 0; i < data->nodes_count; ++i)
     {
-        const cgltf_node& src = data->nodes[i];
-        GltfNode& dst = m_nodes[i];
-        dst.name = src.name ? src.name : "";
-        if (src.parent) dst.parent = static_cast<int>(src.parent - data->nodes);
-        if (src.mesh) dst.meshIndex = static_cast<int>(src.mesh - data->meshes);
-        if (src.skin) dst.skinIndex = static_cast<int>(src.skin - data->skins);
-        for (cgltf_size c = 0; c < src.children_count; ++c)
-            dst.children.push_back(static_cast<int>(src.children[c] - data->nodes));
+        const cgltf_node& sn = data->nodes[i];
+        GltfNode& dn = m_nodes[i];
+        dn.name = sn.name ? sn.name : "";
+        if (sn.parent) dn.parent = static_cast<int>(sn.parent - data->nodes);
+        if (sn.mesh) dn.meshIndex = static_cast<int>(sn.mesh - data->meshes);
+        if (sn.skin) dn.skinIndex = static_cast<int>(sn.skin - data->skins);
+        for (cgltf_size c = 0; c < sn.children_count; ++c)
+            dn.children.push_back(static_cast<int>(sn.children[c] - data->nodes));
 
-        if (src.has_translation) dst.baseT = { src.translation[0], src.translation[1], src.translation[2] };
-        if (src.has_rotation)    dst.baseR = { src.rotation[0], src.rotation[1], src.rotation[2], src.rotation[3] };
-        if (src.has_scale)       dst.baseS = { src.scale[0], src.scale[1], src.scale[2] };
-        if (src.has_matrix)
+        if (sn.has_matrix)
         {
-            dst.hasMatrix = true;
-            // glTF column-major -> DirectXMath row-major (transpose)
-            XMMATRIX m = XMMATRIX(src.matrix);
-            XMStoreFloat4x4(&dst.baseMatrix, m);
+            dn.hasMatrix = true;
+            std::memcpy(&dn.baseMatrix, sn.matrix, sizeof(float) * 16);
         }
-        dst.animT = dst.baseT;
-        dst.animR = dst.baseR;
-        dst.animS = dst.baseS;
-        XMStoreFloat4x4(&dst.worldMatrix, XMMatrixIdentity());
+        else
+        {
+            if (sn.has_translation) dn.baseT = { sn.translation[0], sn.translation[1], sn.translation[2] };
+            if (sn.has_rotation)    dn.baseR = { sn.rotation[0], sn.rotation[1], sn.rotation[2], sn.rotation[3] };
+            if (sn.has_scale)       dn.baseS = { sn.scale[0], sn.scale[1], sn.scale[2] };
+        }
+        dn.animT = dn.baseT;
+        dn.animR = dn.baseR;
+        dn.animS = dn.baseS;
+        XMStoreFloat4x4(&dn.worldMatrix, XMMatrixIdentity());
     }
     for (size_t i = 0; i < m_nodes.size(); ++i)
-    {
         if (m_nodes[i].parent == -1) m_rootNodes.push_back(static_cast<int>(i));
-    }
 
-    // Load skins
+    // Skins
     m_skins.resize(data->skins_count);
     for (cgltf_size s = 0; s < data->skins_count; ++s)
     {
-        const cgltf_skin& src = data->skins[s];
-        GltfSkin& dst = m_skins[s];
-        dst.joints.resize(src.joints_count);
-        dst.inverseBindMatrices.resize(src.joints_count);
-        for (cgltf_size j = 0; j < src.joints_count; ++j)
+        const cgltf_skin& ss = data->skins[s];
+        GltfSkin& ds = m_skins[s];
+        ds.joints.resize(ss.joints_count);
+        ds.inverseBindMatrices.resize(ss.joints_count);
+        for (cgltf_size j = 0; j < ss.joints_count; ++j)
         {
-            dst.joints[j] = static_cast<int>(src.joints[j] - data->nodes);
-            if (src.inverse_bind_matrices)
+            ds.joints[j] = static_cast<int>(ss.joints[j] - data->nodes);
+            if (ss.inverse_bind_matrices)
             {
                 float m[16];
-                cgltf_accessor_read_float(src.inverse_bind_matrices, j, m, 16);
-                XMStoreFloat4x4(&dst.inverseBindMatrices[j], XMMATRIX(m));
+                cgltf_accessor_read_float(ss.inverse_bind_matrices, j, m, 16);
+                std::memcpy(&ds.inverseBindMatrices[j], m, sizeof(float) * 16);
             }
             else
             {
-                XMStoreFloat4x4(&dst.inverseBindMatrices[j], XMMatrixIdentity());
+                XMStoreFloat4x4(&ds.inverseBindMatrices[j], XMMatrixIdentity());
             }
         }
     }
 
-    // Load animations
+    // Animations
     m_animations.resize(data->animations_count);
     for (cgltf_size a = 0; a < data->animations_count; ++a)
     {
-        const cgltf_animation& src = data->animations[a];
-        GltfAnimation& dst = m_animations[a];
-        dst.name = src.name ? src.name : ("anim_" + std::to_string(a));
-        for (cgltf_size c = 0; c < src.channels_count; ++c)
+        const cgltf_animation& sa = data->animations[a];
+        GltfAnimation& da = m_animations[a];
+        da.name = sa.name ? sa.name : ("anim_" + std::to_string(a));
+        for (cgltf_size c = 0; c < sa.channels_count; ++c)
         {
-            const cgltf_animation_channel& ch = src.channels[c];
-            if (!ch.target_node || !ch.sampler || !ch.sampler->input || !ch.sampler->output) continue;
-            GltfAnimChannel outCh;
-            outCh.targetNode = static_cast<int>(ch.target_node - data->nodes);
-            if (ch.target_path == cgltf_animation_path_type_translation) outCh.path = AnimPath::Translation;
-            else if (ch.target_path == cgltf_animation_path_type_rotation) outCh.path = AnimPath::Rotation;
-            else if (ch.target_path == cgltf_animation_path_type_scale) outCh.path = AnimPath::Scale;
+            const cgltf_animation_channel& sc = sa.channels[c];
+            if (!sc.target_node || !sc.sampler || !sc.sampler->input || !sc.sampler->output) continue;
+            GltfAnimChannel dc;
+            dc.targetNode = static_cast<int>(sc.target_node - data->nodes);
+            int comps = 3;
+            if (sc.target_path == cgltf_animation_path_type_translation) { dc.path = AnimPath::Translation; comps = 3; }
+            else if (sc.target_path == cgltf_animation_path_type_rotation) { dc.path = AnimPath::Rotation; comps = 4; }
+            else if (sc.target_path == cgltf_animation_path_type_scale) { dc.path = AnimPath::Scale; comps = 3; }
             else continue;
 
-            cgltf_size count = ch.sampler->input->count;
-            outCh.times.resize(count);
+            cgltf_size count = sc.sampler->input->count;
+            dc.times.resize(count);
+            dc.values.resize(count * comps);
             for (cgltf_size k = 0; k < count; ++k)
             {
-                cgltf_accessor_read_float(ch.sampler->input, k, &outCh.times[k], 1);
-                dst.duration = std::max(dst.duration, outCh.times[k]);
+                cgltf_accessor_read_float(sc.sampler->input, k, &dc.times[k], 1);
+                cgltf_accessor_read_float(sc.sampler->output, k, &dc.values[k * comps], comps);
+                if (dc.times[k] > da.duration) da.duration = dc.times[k];
             }
-            int comps = (outCh.path == AnimPath::Rotation) ? 4 : 3;
-            outCh.values.resize(count * comps);
-            for (cgltf_size k = 0; k < count; ++k)
-            {
-                cgltf_accessor_read_float(ch.sampler->output, k, &outCh.values[k * comps], comps);
-            }
-            dst.channels.push_back(std::move(outCh));
+            da.channels.push_back(std::move(dc));
         }
     }
 
@@ -392,86 +441,79 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
 
 int GltfModel::FindAnimation(const std::string& substr) const
 {
-    std::string needle = substr;
-    std::transform(needle.begin(), needle.end(), needle.begin(), ::tolower);
+    std::string target = substr;
+    std::transform(target.begin(), target.end(), target.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
     for (size_t i = 0; i < m_animations.size(); ++i)
     {
-        std::string hay = m_animations[i].name;
-        std::transform(hay.begin(), hay.end(), hay.begin(), ::tolower);
-        if (hay.find(needle) != std::string::npos) return static_cast<int>(i);
+        std::string n = m_animations[i].name;
+        std::transform(n.begin(), n.end(), n.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        if (n.find(target) != std::string::npos) return static_cast<int>(i);
     }
     return m_animations.empty() ? -1 : 0;
 }
 
 void GltfModel::UpdateAnimation(int animIndex, float timeSec)
 {
+    if (animIndex < 0 || animIndex >= static_cast<int>(m_animations.size()))
+    {
+        ComputeWorldMatrices();
+        return;
+    }
     for (auto& n : m_nodes)
     {
         n.animT = n.baseT;
         n.animR = n.baseR;
         n.animS = n.baseS;
     }
+    const GltfAnimation& anim = m_animations[animIndex];
+    if (anim.duration <= 0.0001f) { ComputeWorldMatrices(); return; }
+    float t = std::fmod(timeSec, anim.duration);
+    if (t < 0.0f) t += anim.duration;
 
-    if (animIndex >= 0 && animIndex < static_cast<int>(m_animations.size()))
+    for (const auto& ch : anim.channels)
     {
-        const auto& anim = m_animations[animIndex];
-        float t = (anim.duration > 0.001f) ? std::fmod(timeSec, anim.duration) : 0.0f;
-        if (t < 0.0f) t += anim.duration;
-
-        for (const auto& ch : anim.channels)
+        if (ch.targetNode < 0 || ch.targetNode >= static_cast<int>(m_nodes.size()) || ch.times.empty()) continue;
+        size_t i0 = 0, i1 = 0;
+        float alpha = 0.0f;
+        if (t <= ch.times.front()) { i0 = i1 = 0; }
+        else if (t >= ch.times.back()) { i0 = i1 = ch.times.size() - 1; }
+        else
         {
-            if (ch.times.empty() || ch.targetNode < 0 || ch.targetNode >= static_cast<int>(m_nodes.size())) continue;
-            size_t k0 = 0, k1 = 0;
-            float alpha = 0.0f;
-            if (ch.times.size() == 1 || t <= ch.times.front())
-            {
-                k0 = k1 = 0;
-            }
-            else if (t >= ch.times.back())
-            {
-                k0 = k1 = ch.times.size() - 1;
-            }
-            else
-            {
-                auto it = std::upper_bound(ch.times.begin(), ch.times.end(), t);
-                k1 = static_cast<size_t>(it - ch.times.begin());
-                k0 = k1 - 1;
-                float dt = ch.times[k1] - ch.times[k0];
-                alpha = (dt > 1e-6f) ? (t - ch.times[k0]) / dt : 0.0f;
-            }
-
-            GltfNode& node = m_nodes[ch.targetNode];
-            if (ch.path == AnimPath::Translation)
-            {
-                const float* a = &ch.values[k0 * 3];
-                const float* b = &ch.values[k1 * 3];
-                node.animT = { a[0] + (b[0] - a[0]) * alpha, a[1] + (b[1] - a[1]) * alpha, a[2] + (b[2] - a[2]) * alpha };
-            }
-            else if (ch.path == AnimPath::Scale)
-            {
-                const float* a = &ch.values[k0 * 3];
-                const float* b = &ch.values[k1 * 3];
-                node.animS = { a[0] + (b[0] - a[0]) * alpha, a[1] + (b[1] - a[1]) * alpha, a[2] + (b[2] - a[2]) * alpha };
-            }
-            else if (ch.path == AnimPath::Rotation)
-            {
-                const float* a = &ch.values[k0 * 4];
-                const float* b = &ch.values[k1 * 4];
-                XMVECTOR qa = XMVectorSet(a[0], a[1], a[2], a[3]);
-                XMVECTOR qb = XMVectorSet(b[0], b[1], b[2], b[3]);
-                XMVECTOR q = XMQuaternionSlerp(qa, qb, alpha);
-                XMStoreFloat4(&node.animR, XMQuaternionNormalize(q));
-            }
+            auto it = std::upper_bound(ch.times.begin(), ch.times.end(), t);
+            i1 = static_cast<size_t>(it - ch.times.begin());
+            i0 = i1 - 1;
+            float span = ch.times[i1] - ch.times[i0];
+            alpha = (span > 1e-6f) ? ((t - ch.times[i0]) / span) : 0.0f;
+        }
+        GltfNode& node = m_nodes[ch.targetNode];
+        if (ch.path == AnimPath::Translation)
+        {
+            const float* a = &ch.values[i0 * 3];
+            const float* b = &ch.values[i1 * 3];
+            node.animT = { a[0] + (b[0] - a[0]) * alpha, a[1] + (b[1] - a[1]) * alpha, a[2] + (b[2] - a[2]) * alpha };
+        }
+        else if (ch.path == AnimPath::Scale)
+        {
+            const float* a = &ch.values[i0 * 3];
+            const float* b = &ch.values[i1 * 3];
+            node.animS = { a[0] + (b[0] - a[0]) * alpha, a[1] + (b[1] - a[1]) * alpha, a[2] + (b[2] - a[2]) * alpha };
+        }
+        else if (ch.path == AnimPath::Rotation)
+        {
+            const float* a = &ch.values[i0 * 4];
+            const float* b = &ch.values[i1 * 4];
+            XMVECTOR qa = XMVectorSet(a[0], a[1], a[2], a[3]);
+            XMVECTOR qb = XMVectorSet(b[0], b[1], b[2], b[3]);
+            XMVECTOR qr = XMQuaternionSlerp(qa, qb, alpha);
+            XMStoreFloat4(&node.animR, qr);
         }
     }
-
     ComputeWorldMatrices();
 }
 
 void GltfModel::ComputeWorldMatrices()
 {
-    std::function<void(int, const XMMATRIX&)> visit = [&](int idx, const XMMATRIX& parentWorld)
-    {
+    std::function<void(int, const XMMATRIX&)> visit = [&](int idx, const XMMATRIX& parentWorld) {
         GltfNode& n = m_nodes[idx];
         XMMATRIX local;
         if (n.hasMatrix)
@@ -489,7 +531,6 @@ void GltfModel::ComputeWorldMatrices()
         XMStoreFloat4x4(&n.worldMatrix, world);
         for (int child : n.children) visit(child, world);
     };
-
     XMMATRIX id = XMMatrixIdentity();
     for (int root : m_rootNodes) visit(root, id);
 }
@@ -507,7 +548,9 @@ void GltfModel::Draw(
     ID3D11Buffer* boneCB,
     const XMMATRIX& rootWorld,
     ID3D11ShaderResourceView* fallbackWhite,
-    bool shadowPass) const
+    bool shadowPass,
+    bool transparentPass,
+    const XMFLOAT4& tintMul) const
 {
     UINT stride = sizeof(PbrVertex);
     UINT offset = 0;
@@ -542,40 +585,68 @@ void GltfModel::Draw(
 
         for (const auto& prim : mesh.primitives)
         {
+            const PbrMaterial* mat = (prim.materialIndex >= 0 && prim.materialIndex < static_cast<int>(m_materials.size()))
+                ? &m_materials[prim.materialIndex] : nullptr;
+
+            bool isTrans = mat ? mat->isTransparent : false;
+            if (shadowPass && isTrans) continue;
+            if (!shadowPass && isTrans != transparentPass) continue;
+
             ObjectCB ocb = {};
             XMStoreFloat4x4(&ocb.world, nodeWorld);
             XMMATRIX invT = XMMatrixTranspose(XMMatrixInverse(nullptr, nodeWorld));
             XMStoreFloat4x4(&ocb.normalMatrix, invT);
 
-            PbrMaterial defaultMat;
-            const PbrMaterial& mat = (prim.materialIndex >= 0 && prim.materialIndex < static_cast<int>(m_materials.size()))
-                ? m_materials[prim.materialIndex] : defaultMat;
-
-            ocb.baseColorFactor = mat.baseColorFactor;
-            ocb.pbrFactors = {
-                mat.metallicFactor,
-                mat.roughnessFactor,
-                mat.normalSRV ? 1.0f : 0.0f,
-                (useSkin && prim.hasSkin) ? 1.0f : 0.0f
-            };
-            ocb.texFlags = {
-                mat.baseColorSRV ? 1.0f : 0.0f,
-                mat.roughSRV ? 1.0f : 0.0f,
-                mat.uvScale,
-                mat.emissiveBoost
-            };
-            ctx->UpdateSubresource(objectCB, 0, nullptr, &ocb, 0, 0);
-
-            if (!shadowPass)
+            if (mat)
             {
-                ID3D11ShaderResourceView* srvs[3] = {
-                    mat.baseColorSRV ? mat.baseColorSRV.Get() : fallbackWhite,
-                    mat.normalSRV ? mat.normalSRV.Get() : fallbackWhite,
-                    mat.roughSRV ? mat.roughSRV.Get() : fallbackWhite
+                ocb.baseColorFactor = {
+                    mat->baseColorFactor.x * tintMul.x,
+                    mat->baseColorFactor.y * tintMul.y,
+                    mat->baseColorFactor.z * tintMul.z,
+                    mat->baseColorFactor.w * tintMul.w
                 };
-                ctx->PSSetShaderResources(0, 3, srvs);
+                ocb.pbrFactors = {
+                    mat->metallicFactor,
+                    mat->roughnessFactor,
+                    mat->normalSRV ? 1.0f : 0.0f,
+                    (useSkin && prim.hasSkin) ? 1.0f : 0.0f
+                };
+                ocb.texFlags = {
+                    mat->baseColorSRV ? 1.0f : 0.0f,
+                    mat->roughSRV ? 1.0f : 0.0f,
+                    mat->uvScale,
+                    mat->emissiveBoost
+                };
+                ocb.extraFlags = {
+                    mat->normalFlipY ? 1.0f : 0.0f,
+                    mat->isGlass ? 1.0f : 0.0f,
+                    mat->alphaCutoff,
+                    mat->nightEmissive ? 1.0f : 0.0f
+                };
+                if (!shadowPass)
+                {
+                    ID3D11ShaderResourceView* srvs[3] = {
+                        mat->baseColorSRV ? mat->baseColorSRV.Get() : fallbackWhite,
+                        mat->normalSRV ? mat->normalSRV.Get() : fallbackWhite,
+                        mat->roughSRV ? mat->roughSRV.Get() : fallbackWhite
+                    };
+                    ctx->PSSetShaderResources(0, 3, srvs);
+                }
+            }
+            else
+            {
+                ocb.baseColorFactor = tintMul;
+                ocb.pbrFactors = { 0.0f, 0.7f, 0.0f, (useSkin && prim.hasSkin) ? 1.0f : 0.0f };
+                ocb.texFlags = { 0.0f, 0.0f, 1.0f, 0.0f };
+                ocb.extraFlags = { 0.0f, 0.0f, 0.0f, 0.0f };
+                if (!shadowPass)
+                {
+                    ID3D11ShaderResourceView* srvs[3] = { fallbackWhite, fallbackWhite, fallbackWhite };
+                    ctx->PSSetShaderResources(0, 3, srvs);
+                }
             }
 
+            ctx->UpdateSubresource(objectCB, 0, nullptr, &ocb, 0, 0);
             ID3D11Buffer* vb = prim.vb.Get();
             ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
             ctx->IASetIndexBuffer(prim.ib.Get(), DXGI_FORMAT_R32_UINT, 0);

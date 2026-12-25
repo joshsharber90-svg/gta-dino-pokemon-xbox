@@ -17,26 +17,35 @@ jobs:
         with:
           arch: x64
 
-      - name: Validate HLSL Shaders with FXC
+      - name: Precompile All HLSL Shaders to CSO with FXC
         shell: pwsh
         run: |
           $fxc = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\fxc.exe" | Sort-Object FullName -Descending | Select-Object -First 1
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not $fxc) { Write-Error "fxc.exe not found"; exit 1 }
           Write-Host "Using FXC: $($fxc.FullName)"
-          & $fxc.FullName /T vs_5_0 /E MainVS   /nologo assets\shaders\pbr.hlsl /Fo $env:TEMP\MainVS.cso
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $fxc.FullName /T ps_5_0 /E MainPS   /nologo assets\shaders\pbr.hlsl /Fo $env:TEMP\MainPS.cso
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $fxc.FullName /T vs_5_0 /E ShadowVS /nologo assets\shaders\pbr.hlsl /Fo $env:TEMP\ShadowVS.cso
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $fxc.FullName /T vs_5_0 /E SkyVS    /nologo assets\shaders\pbr.hlsl /Fo $env:TEMP\SkyVS.cso
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & $fxc.FullName /T ps_5_0 /E SkyPS    /nologo assets\shaders\pbr.hlsl /Fo $env:TEMP\SkyPS.cso
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Write-Host "All 5 HLSL shaders compiled cleanly!"
 
-      - name: Compile Native C++17 DirectX 11 UWP AppContainer Executable
+          $shaders = @(
+            @{ src="assets\shaders\pbr.hlsl";  target="vs_5_0"; entry="MainVS";        out="assets\shaders\MainVS.cso" },
+            @{ src="assets\shaders\pbr.hlsl";  target="ps_5_0"; entry="MainPS";        out="assets\shaders\MainPS.cso" },
+            @{ src="assets\shaders\pbr.hlsl";  target="vs_5_0"; entry="ShadowVS";      out="assets\shaders\ShadowVS.cso" },
+            @{ src="assets\shaders\pbr.hlsl";  target="vs_5_0"; entry="SkyVS";         out="assets\shaders\SkyVS.cso" },
+            @{ src="assets\shaders\pbr.hlsl";  target="ps_5_0"; entry="SkyPS";         out="assets\shaders\SkyPS.cso" },
+            @{ src="assets\shaders\post.hlsl"; target="vs_5_0"; entry="PostVS";        out="assets\shaders\PostVS.cso" },
+            @{ src="assets\shaders\post.hlsl"; target="ps_5_0"; entry="BloomBrightPS"; out="assets\shaders\BloomBrightPS.cso" },
+            @{ src="assets\shaders\post.hlsl"; target="ps_5_0"; entry="BloomBlurPS";   out="assets\shaders\BloomBlurPS.cso" },
+            @{ src="assets\shaders\post.hlsl"; target="ps_5_0"; entry="CompositePS";   out="assets\shaders\CompositePS.cso" },
+            @{ src="assets\shaders\hud.hlsl";  target="vs_5_0"; entry="HudVS";         out="assets\shaders\HudVS.cso" },
+            @{ src="assets\shaders\hud.hlsl";  target="ps_5_0"; entry="HudPS";         out="assets\shaders\HudPS.cso" }
+          )
+
+          foreach ($s in $shaders) {
+            Write-Host "Compiling $($s.src) :: $($s.entry) -> $($s.out)"
+            & $fxc.FullName /T $s.target /E $s.entry /O3 /nologo $s.src /Fo $s.out
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          Write-Host "All 11 HLSL shaders precompiled cleanly to .cso!"
+
+      - name: Compile Native C++20 DirectX 11 UWP AppContainer Executable
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path obj, msix_layout | Out-Null
@@ -47,9 +56,11 @@ jobs:
             /DWIN32_LEAN_AND_MEAN /DNOMINMAX /D_CRT_SECURE_NO_WARNINGS /DWINAPI_FAMILY=WINAPI_FAMILY_APP `
             /I"$cppwinrt" /I"src" /I"third_party" `
             /Fo"obj\" `
-            src\main.cpp src\gltf_model.cpp src\city_world.cpp `
+            src\main.cpp src\asset_resolver.cpp src\gltf_model.cpp src\physics.cpp `
+            src\input.cpp src\audio.cpp src\content_updater.cpp src\gameplay.cpp `
+            src\save_system.cpp src\city_world.cpp src\hud.cpp src\renderer.cpp `
             /link /APPCONTAINER /SUBSYSTEM:WINDOWS /OUT:msix_layout\GtaDinoPokemonXbox.exe `
-            d3d11.lib dxgi.lib d3dcompiler.lib windowsapp.lib
+            d3d11.lib dxgi.lib d3dcompiler.lib xaudio2.lib windowsapp.lib
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-Item msix_layout\GtaDinoPokemonXbox.exe
 
@@ -59,7 +70,7 @@ jobs:
           $sdkBin = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\MakeAppx.exe" | Sort-Object FullName -Descending | Select-Object -First 1).DirectoryName
           Write-Host "Using SDK tools from: $sdkBin"
 
-          # Copy assets into layout
+          # Copy assets (including precompiled .cso shaders and data/*.json) into layout
           Copy-Item -Recurse -Force assets msix_layout\assets
 
           # Prepare AppxManifest.xml
@@ -82,7 +93,7 @@ jobs:
           Export-Certificate -Cert $cert -FilePath "dist-xbox\GtaDinoPokemonXbox.cer" | Out-Null
 
           # Pack MSIX
-          $msixPath = "dist-xbox\GtaDinoPokemonXbox_1.0.1.0_x64.msix"
+          $msixPath = "dist-xbox\GtaDinoPokemonXbox_2.0.0.0_x64.msix"
           & "$sdkBin\MakeAppx.exe" pack /d msix_layout /p $msixPath /o
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
