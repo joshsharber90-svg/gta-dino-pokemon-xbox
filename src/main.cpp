@@ -18,11 +18,11 @@
 #include <sstream>
 
 using namespace winrt;
-using namespace Windows::ApplicationModel;
-using namespace Windows::ApplicationModel::Core;
-using namespace Windows::Gaming::Input;
-using namespace Windows::UI::Core;
-using namespace Windows::System;
+using namespace winrt::Windows::ApplicationModel;
+using namespace winrt::Windows::ApplicationModel::Core;
+using namespace winrt::Windows::Gaming::Input;
+using namespace winrt::Windows::UI::Core;
+using namespace winrt::Windows::System;
 
 static std::string WideToUtf8(const std::wstring& w)
 {
