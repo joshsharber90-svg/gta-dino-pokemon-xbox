@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; background: #1a2433; overflow: hidden; font-family: system-ui, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #labels { position: fixed; inset: 0; pointer-events: none; display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+  .lbl { padding: 14px 18px; color: #fff; font-size: 20px; font-weight: 700; text-shadow: 0 2px 6px rgba(0,0,0,0.85); }
+</style>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<div id="labels"></div>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const params = new URLSearchParams(location.search);
+const models = (params.get('models') || '').split(',').filter(Boolean);
+const labelsDiv = document.getElementById('labels');
+models.forEach(m => {
+  const d = document.createElement('div');
+  d.className = 'lbl';
+  d.textContent = m;
+  labelsDiv.appendChild(d);
+});
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(1);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const loader = new GLTFLoader();
+const scenes = [];
+
+for (let i = 0; i < models.length; i++) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x88b4dc);
+
+  const hemi = new THREE.HemisphereLight(0xdff0ff, 0x4b4238, 1.1);
+  scene.add(hemi);
+  const dir = new THREE.DirectionalLight(0xfff5e4, 2.4);
+  dir.position.set(6, 10, 8);
+  dir.castShadow = true;
+  scene.add(dir);
+  const fill = new THREE.DirectionalLight(0xaad4ff, 0.7);
+  fill.position.set(-6, 4, -6);
+  scene.add(fill);
+
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(30, 30),
+    new THREE.MeshStandardMaterial({ color: 0x555d66, roughness: 0.85 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  const gltf = await loader.loadAsync('/assets/models/' + models[i]);
+  const root = gltf.scene;
+  root.traverse(o => {
+    if (o.isMesh) {
+      o.castShadow = true;
+      o.receiveShadow = true;
+    }
+  });
+
+  // Normalize to fit nicely in view
+  const box3 = new THREE.Box3().setFromObject(root);
+  const size = box3.getSize(new THREE.Vector3());
+  const center = box3.getCenter(new THREE.Vector3());
+  const maxDim = Math.max(size.x, size.y, size.z, 0.001);
+  const scale = 3.2 / maxDim;
+  root.scale.setScalar(scale);
+  root.position.set(-center.x * scale, -box3.min.y * scale, -center.z * scale);
+  scene.add(root);
+
+  // Advance animation slightly so it's in a dynamic pose
+  if (gltf.animations && gltf.animations.length > 0) {
+    const mixer = new THREE.AnimationMixer(root);
+    const clip = gltf.animations.find(a => /walk|idle/i.test(a.name)) || gltf.animations[0];
+    const action = mixer.clipAction(clip);
+    action.play();
+    mixer.update(0.35);
+  }
+
+  const cam = new THREE.PerspectiveCamera(40, (window.innerWidth/2) / (window.innerHeight/2), 0.1, 100);
+  const h = size.y * scale;
+  cam.position.set(3.2, Math.max(1.4, h * 0.72), 3.6);
+  cam.lookAt(0, h * 0.45, 0);
+  scenes.push({ scene, cam });
+}
+
+renderer.setScissorTest(true);
+const w = window.innerWidth / 2;
+const h = window.innerHeight / 2;
+scenes.forEach((item, idx) => {
+  const col = idx % 2;
+  const row = 1 - Math.floor(idx / 2);
+  renderer.setViewport(col * w, row * h, w, h);
+  renderer.setScissor(col * w, row * h, w, h);
+  renderer.render(item.scene, item.cam);
+});
+window.__RENDER_DONE = true;
+</script>
+</body>
+</html>

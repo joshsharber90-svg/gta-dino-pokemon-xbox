@@ -1,0 +1,68 @@
+name: Build Xbox Series S UWP MSIX
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-xbox-msix:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Validate HLSL Shaders with FXC
+        shell: pwsh
+        run: |
+          $fxc = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\fxc.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          Write-Host "Using FXC: $($fxc.FullName)"
+          & $fxc.FullName /T vs_5_0 /E MainVS   /nologo assets\shaders\pbr.hlsl /Fo $env:TEMP\MainVS.cso
+          & $fxc.FullName /T ps_5_0 /E MainPS   /nologo assets\shaders\pbr.hlsl /Fo $env:TEMP\MainPS.cso
+          & $fxc.FullName /T vs_5_0 /E ShadowVS /nologo assets\shaders\pbr.hlsl /Fo $env:TEMP\ShadowVS.cso
+          & $fxc.FullName /T vs_5_0 /E SkyVS    /nologo assets\shaders\pbr.hlsl /Fo $env:TEMP\SkyVS.cso
+          & $fxc.FullName /T ps_5_0 /E SkyPS    /nologo assets\shaders\pbr.hlsl /Fo $env:TEMP\SkyPS.cso
+          Write-Host "All 5 HLSL shaders compiled cleanly!"
+
+      - name: Create Self-Signed Signing Certificate
+        shell: pwsh
+        run: |
+          $cert = New-SelfSignedCertificate -Type Custom -Subject "CN=GtaDinoPokemonDev" -KeyUsage DigitalSignature -FriendlyName "GTA Dino Pokemon Xbox Dev" -CertStoreLocation "Cert:\CurrentUser\My" -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3", "2.5.29.19={text}")
+          $pwd = ConvertTo-SecureString -String "xboxdev" -Force -AsPlainText
+          Export-PfxCertificate -Cert $cert -FilePath "GtaDinoPokemonXbox.pfx" -Password $pwd | Out-Null
+          Export-Certificate -Cert $cert -FilePath "GtaDinoPokemonXbox.cer" | Out-Null
+
+      - name: Build UWP x64 Release MSIX
+        shell: pwsh
+        run: |
+          $sdkVer = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\Include" -Directory | Sort-Object Name -Descending | Select-Object -First 1).Name
+          Write-Host "Detected Windows SDK: $sdkVer"
+          msbuild GtaDinoPokemonXbox.vcxproj `
+            /p:Configuration=Release `
+            /p:Platform=x64 `
+            /p:WindowsTargetPlatformVersion=$sdkVer `
+            /p:AppxBundle=Never `
+            /p:UapAppxPackageBuildMode=SideloadOnly `
+            /p:AppxPackageSigningEnabled=true `
+            /p:PackageCertificateKeyFile=GtaDinoPokemonXbox.pfx `
+            /p:PackageCertificatePassword=xboxdev `
+            /p:GenerateAppxPackageOnBuild=true
+
+      - name: Stage Xbox Device Portal Artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist-xbox | Out-Null
+          Get-ChildItem -Path AppPackages -Recurse -Include *.msix,*.appx | Copy-Item -Destination dist-xbox\
+          Copy-Item GtaDinoPokemonXbox.cer dist-xbox\
+          $vclibs = Get-ChildItem "C:\Program Files (x86)\Microsoft SDKs\Windows Kits\10\ExtensionSDKs\Microsoft.VCLibs\14.0\Appx\Retail\x64\Microsoft.VCLibs.x64.14.00.appx" -ErrorAction SilentlyContinue
+          if ($vclibs) { Copy-Item $vclibs.FullName dist-xbox\ }
+          Get-ChildItem dist-xbox
+
+      - name: Upload Xbox MSIX Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GtaDinoPokemonXbox-x64-msix
+          path: dist-xbox/

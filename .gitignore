@@ -1,0 +1,9 @@
+AppPackages/
+x64/
+Debug/
+Release/
+dist-xbox/
+*.pfx
+*.cer
+*.user
+tests/verify_assets
