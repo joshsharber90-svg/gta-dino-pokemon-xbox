@@ -1367,10 +1367,10 @@ void HudRenderer::DrawThirdPlayerOverviewPanel(const ViewportRect& vp, const Gam
 
     float cx = rx + radSz + 20.0f;
     float cy = ry + 4.0f;
-    float tod = std::fmod(gp.totalTime * 0.02f + 13.0f, 24.0f);
+    float tod = std::fmod(gp.lastTimeOfDay * 24.0f + 24.0f, 24.0f);
     int hr = static_cast<int>(tod) % 24;
     int mn = static_cast<int>((tod - std::floor(tod)) * 60.0f);
-    char clk[64]; std::snprintf(clk, sizeof(clk), "TIME %02d:%02d  WEATHER: %s", hr, mn, GameplayState::GetWeatherName(gp.weather.current));
+    char clk[64]; std::snprintf(clk, sizeof(clk), "TIME %02d:%02d  WEATHER: %s", hr, mn, GameplayState::GetWeatherName(gp.weather.kind));
     DrawText(cx, cy, 1.15f, clk, { 0.85f, 0.94f, 1.0f, 1.0f }); cy += 28.0f;
     for (int i = 0; i < 3; ++i)
     {
