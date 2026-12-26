@@ -69,6 +69,16 @@ struct GltfAnimation
     std::vector<GltfAnimChannel> channels;
 };
 
+struct UpperBodyPose
+{
+    bool active = false;
+    XMFLOAT3 chestEuler    = { 0.0f, 0.0f, 0.0f };
+    XMFLOAT3 armREuler     = { 0.0f, 0.0f, 0.0f };
+    XMFLOAT3 foreArmREuler = { 0.0f, 0.0f, 0.0f };
+    XMFLOAT3 armLEuler     = { 0.0f, 0.0f, 0.0f };
+    XMFLOAT3 foreArmLEuler = { 0.0f, 0.0f, 0.0f };
+};
+
 class GltfModel
 {
 public:

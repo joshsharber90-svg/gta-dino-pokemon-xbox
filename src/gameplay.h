@@ -625,3 +625,36 @@ public:
     std::vector<DustPlume> dustPlumes;
     std::vector<BulletTracer> bulletTracers;
     std::vector<MuzzleFlash> muzzleFlashes;
+    std::vector<ImpactSpark> impactSparks;
+    std::vector<ExplosionFx> explosions;
+    std::vector<BuildingDamageSite> damageSites;
+    std::vector<PoliceUnit> policeUnits;
+    std::vector<CashPickup> cashPickups;
+    std::vector<BloodParticle> bloodParticles;
+    std::vector<BloodDecal> bloodDecals;
+    CityIncident incident;
+
+    float incidentCooldown = 25.0f;
+
+    int  ScaleDinoGrowthXp(int xpGain) const;
+
+private:
+    void AwardXp(PlayerState& p, int xpGain, AudioEngine& audio);
+    void AwardDinoXp(PlayerState& p, OwnedDino& d, int xpGain, AudioEngine& audio);
+    void AdvanceQuest(PlayerState& p, const std::string& targetType, int delta, AudioEngine& audio);
+    void AdvanceCareer(PlayerState& p, const std::string& targetType, int delta, AudioEngine& audio);
+    void HandleMenuInput(
+        PlayerState& p,
+        const PlayerInputState& in,
+        AudioEngine& audio,
+        bool& outRequestSave,
+        bool& outRequestUpdateCheck,
+        bool& outRequestExit,
+        bool& outRequestNewGame,
+        float& inOutDaySpeed
+    );
+    void HandleMountToggle(PlayerState& p, AudioEngine& audio);
+    void HandleContextAction(PlayerState& p, AudioEngine& audio);
+    void HandleToolOrAttack(PlayerState& p, AudioEngine& audio);
+    void UpdateLookAtPrompt(PlayerState& p, const XMFLOAT3& camPos, const XMFLOAT3& camFwd);
+};
