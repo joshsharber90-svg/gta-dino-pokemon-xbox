@@ -2601,8 +2601,10 @@ void CityWorld::Draw(
     {
         // Vehicle transparent tinted glass windows & soft radial ground contact shadows
         for (const auto& v : gp.vehicles)
+        {
             if (VehicleBeyondCullDistance(gp, activePlayers, v.pos, false)) continue;
             DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, v.pos, v.yaw, v.wheelSpin, v.tint, v.isPolice, v.sirenPhase, false, true, v.kind, v.speed, v.steerAngle, &v);
+        }
 
         // Soft ground contact shadows under active players, pedestrians & wild dinosaurs
         if (m_contactShadowSRV)
