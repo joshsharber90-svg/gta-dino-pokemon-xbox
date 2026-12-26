@@ -480,7 +480,7 @@ void HudRenderer::DrawMenuOverlay(
         drawRow(0, y, d.isEgg ? "HATCH EGG NOW" : ("FEED TREAT (" + std::to_string(p.treats) + ")")); y += step;
         drawRow(1, y, "REST (+100% REST & +25% HP)"); y += step;
         drawRow(2, y, "HEAL MEDKIT (" + std::to_string(p.medkits) + ")"); y += step;
-        drawRow(3, y, "PET (+25 XP)"); y += step;
+        drawRow(3, y, "PET (+" + std::to_string(gp.ScaleDinoGrowthXp(25)) + " XP)"); y += step;
         drawRow(4, y, "EQUIP NEXT SPECIES ARMOR"); y += step;
         drawRow(5, y, d.following ? "FOLLOWING (SET TO STAY)" : "STAYING (SUMMON & FOLLOW)"); y += step * 0.95f;
         drawRow(6, y, "[CLOSE] (OR PRESS B)");

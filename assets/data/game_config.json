@@ -25,7 +25,7 @@
   "exposure": 1.05,
   "hungerDrainRate": 0.18,
   "restDrainRate": 0.12,
-  "agingRate": 1,
+  "agingRate": 0.15,
   "xpMultiplier": 1,
   "flightSpeed": 24,
   "flightClimbSpeed": 12,

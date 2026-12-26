@@ -257,7 +257,7 @@ struct GameConfig
     float exposure = 1.05f;
     float hungerDrainRate = 0.18f;
     float restDrainRate = 0.12f;
-    float agingRate = 1.0f;
+    float agingRate = 0.15f;
     float xpMultiplier = 1.0f;
     float wantedDecaySeconds = 18.0f;
     float policeChaseSpeed = 11.5f;
@@ -473,6 +473,8 @@ public:
     CityIncident incident;
 
     float incidentCooldown = 25.0f;
+
+    int  ScaleDinoGrowthXp(int xpGain) const; // dino XP gain after cfg.agingRate * cfg.xpMultiplier
 
 private:
     void AwardXp(PlayerState& p, int xpGain, AudioEngine& audio);

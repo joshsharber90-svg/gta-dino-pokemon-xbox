@@ -71,7 +71,7 @@ bool GameplayState::LoadData(const AssetResolver& resolver)
         cfg.exposure           = std::clamp(root.Get("exposure").AsFloat(1.05f), 0.4f, 2.2f);
         cfg.hungerDrainRate    = std::clamp(root.Get("hungerDrainRate").AsFloat(0.18f), 0.0f, 2.0f);
         cfg.restDrainRate      = std::clamp(root.Get("restDrainRate").AsFloat(0.12f), 0.0f, 2.0f);
-        cfg.agingRate          = std::clamp(root.Get("agingRate").AsFloat(1.0f), 0.1f, 10.0f);
+        cfg.agingRate          = std::clamp(root.Get("agingRate").AsFloat(0.15f), 0.1f, 10.0f);
         cfg.xpMultiplier       = std::clamp(root.Get("xpMultiplier").AsFloat(1.0f), 0.25f, 5.0f);
         cfg.wantedDecaySeconds = std::clamp(root.Get("wantedDecaySeconds").AsFloat(18.0f), 5.0f, 60.0f);
         cfg.policeChaseSpeed   = std::clamp(root.Get("policeChaseSpeed").AsFloat(11.5f), 5.0f, 25.0f);
@@ -501,9 +501,16 @@ void GameplayState::AwardXp(PlayerState& p, int xpGain, AudioEngine& audio)
     }
 }
 
+int GameplayState::ScaleDinoGrowthXp(int xpGain) const
+{
+    // Dinosaur growth is XP-driven; cfg.agingRate (game_config.json, Wi-Fi tunable) scales every dino XP gain.
+    if (xpGain <= 0) return xpGain;
+    return std::max(1, static_cast<int>(std::lround(static_cast<float>(xpGain) * cfg.agingRate * cfg.xpMultiplier)));
+}
+
 void GameplayState::AwardDinoXp(PlayerState& p, OwnedDino& d, int xpGain, AudioEngine& audio)
 {
-    d.xp += xpGain;
+    d.xp += ScaleDinoGrowthXp(xpGain);
     int maxStage = static_cast<int>(stages.size()) - 1;
     while (d.stage < maxStage && d.xp >= stages[d.stage + 1].xpRequired)
     {
@@ -1106,7 +1113,7 @@ void GameplayState::HandleMenuInput(
                 p.treats -= 1;
                 d.hunger = std::min(100.0f, d.hunger + 35.0f);
                 AwardDinoXp(p, d, 45, audio);
-                p.toastText = "Fed " + species[d.speciesIdx].name + " (+45 XP)";
+                p.toastText = "Fed " + species[d.speciesIdx].name + " (+" + std::to_string(ScaleDinoGrowthXp(45)) + " XP)";
                 p.toastTimer = 3.0f;
                 AdvanceQuest(p, "care_dino", 1, audio);
                 AdvanceCareer(p, "care_or_ride", 1, audio);
@@ -1135,7 +1142,7 @@ void GameplayState::HandleMenuInput(
             break;
         case 3: // Pet
             AwardDinoXp(p, d, 25, audio);
-            p.toastText = "Petted " + species[d.speciesIdx].name + " (+25 XP)";
+            p.toastText = "Petted " + species[d.speciesIdx].name + " (+" + std::to_string(ScaleDinoGrowthXp(25)) + " XP)";
             p.toastTimer = 3.0f;
             AdvanceQuest(p, "care_dino", 1, audio);
             audio.Play(SfxId::DinoRoar, 0.5f, species[d.speciesIdx].roarPitch * 1.15f);
@@ -1165,6 +1172,11 @@ void GameplayState::HandleMenuInput(
             p.toastText = d.following ? "Dino Following (Calm)" : "Dino Staying Put";
             p.toastTimer = 2.5f;
             audio.Play(SfxId::UiClick, 0.5f, 1.0f);
+            break;
+        case 6: // [CLOSE] (OR PRESS B)
+            p.menu = MenuMode::None;
+            p.menuCursor = 0;
+            audio.Play(SfxId::UiClick, 0.5f, 0.9f);
             break;
         }
     }
@@ -1674,7 +1686,7 @@ void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
                 AwardDinoXp(p, d, 140, audio);
                 AdvanceQuest(p, "arena_win", 1, audio);
                 AdvanceCareer(p, "arena_win", 1, audio);
-                p.toastText = "ARENA VICTORY! +120 Coins & +140 Dino XP!";
+                p.toastText = "ARENA VICTORY! +120 Coins & +" + std::to_string(ScaleDinoGrowthXp(140)) + " Dino XP!";
                 p.toastTimer = 5.0f;
                 audio.Play(SfxId::CoinReward, 0.85f, 1.05f);
             }
