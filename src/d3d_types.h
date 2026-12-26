@@ -80,9 +80,19 @@ struct PbrMaterial
     bool  isGlass = false;
     bool  normalFlipY = false;
     bool  nightEmissive = false;
+    uint8_t bodyPart = 0; // 0=None, 1=Skin, 2=Hair, 3=Jacket, 4=Pants, 5=Shoes, 6=Eyes
     ComPtr<ID3D11ShaderResourceView> baseColorSRV;
     ComPtr<ID3D11ShaderResourceView> normalSRV;
     ComPtr<ID3D11ShaderResourceView> roughSRV;
+};
+
+struct HumanAppearance
+{
+    XMFLOAT4 skin   = { 0.86f, 0.67f, 0.53f, 1.0f };
+    XMFLOAT4 hair   = { 0.18f, 0.12f, 0.08f, 1.0f };
+    XMFLOAT4 jacket = { 0.78f, 0.20f, 0.20f, 1.0f };
+    XMFLOAT4 pants  = { 0.22f, 0.32f, 0.48f, 1.0f };
+    XMFLOAT4 shoes  = { 0.88f, 0.88f, 0.90f, 1.0f };
 };
 
 struct AABB

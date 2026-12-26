@@ -83,7 +83,8 @@ public:
         ID3D11ShaderResourceView* fallbackWhite,
         bool shadowPass,
         bool transparentPass = false,
-        const XMFLOAT4& tintMul = { 1.0f, 1.0f, 1.0f, 1.0f }
+        const XMFLOAT4& tintMul = { 1.0f, 1.0f, 1.0f, 1.0f },
+        const HumanAppearance* appearance = nullptr
     ) const;
 
     float GetMinY() const { return m_minY; }
@@ -109,7 +110,8 @@ private:
         ID3D11ShaderResourceView* fallbackWhite,
         bool shadowPass,
         bool transparentPass,
-        const XMFLOAT4& tintMul) const;
+        const XMFLOAT4& tintMul,
+        const HumanAppearance* appearance) const;
     void UploadNodePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB) const;
 
     std::vector<PbrMaterial> m_materials;

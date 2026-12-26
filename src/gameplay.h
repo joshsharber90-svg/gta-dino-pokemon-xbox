@@ -276,6 +276,7 @@ enum class MenuMode
     ArenaSetup,
     Pause,
     Settings,
+    Customize,
     WorldMap
 };
 
@@ -344,6 +345,13 @@ struct PlayerState
 
     ToolSlot equippedTool = ToolSlot::Axe;
     uint32_t ownedWeaponsMask = 0x1Fu; // bits 0..4 starter tools always owned; bits 5..10 buyable at City Armory!
+
+    // Per-player modern human character customization (persisted in savegame.json)
+    int skinIdx   = 0; // 0..5: Light, Fair, Tan, Olive, Brown, Deep
+    int hairIdx   = 0; // 0..6: Brown, Black, Blonde, Red, Pink, Blue, Silver
+    int jacketIdx = 0; // 0..9: Red, Blue, Green, Black, White, Gold, Purple, Orange, Teal, Crimson
+    int pantsIdx  = 0; // 0..7: Denim, Black, Khaki, Gray, Olive, Red, Navy, Tan
+    int hatStyle  = 0; // 0=None, 1=Baseball Cap, 2=Beanie, 3=Cowboy Hat
 
     std::vector<OwnedDino> dinos;
     int activeDinoIdx = 0;

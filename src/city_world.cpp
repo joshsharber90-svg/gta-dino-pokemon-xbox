@@ -720,8 +720,9 @@ void CityWorld::Draw(
     // 4. Sidewalk Pedestrians (distance-culled at 125m from nearest active player for locked 60 FPS!)
     if (m_playerModel.IsLoaded())
     {
-        for (const auto& ped : m_peds)
+        for (size_t pedIdx = 0; pedIdx < m_peds.size(); ++pedIdx)
         {
+            const auto& ped = m_peds[pedIdx];
             bool nearAny = false;
             for (int pi = 0; pi < activePlayers; ++pi)
             {
@@ -734,7 +735,8 @@ void CityWorld::Draw(
             if (!nearAny) continue;
             m_playerModel.UpdateAnimation(m_playerWalk >= 0 ? m_playerWalk : 0, ped.animTime);
             XMMATRIX w = XMMatrixRotationY(ped.yaw + 3.14159f) * XMMatrixTranslation(ped.pos.x, ped.pos.y, ped.pos.z);
-            m_playerModel.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, ped.tint);
+            HumanAppearance pa = MakePedAppearance(pedIdx, ped.tint);
+            m_playerModel.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, { 1, 1, 1, 1 }, &pa);
         }
     }
 
@@ -804,7 +806,11 @@ void CityWorld::Draw(
                     {
                         m_playerModel.UpdateAnimation(m_playerWalk >= 0 ? m_playerWalk : 0, wk.animTime);
                         XMMATRIX ww = XMMatrixRotationY(wk.yaw + 3.14159f) * XMMatrixTranslation(wk.pos.x, wk.pos.y, wk.pos.z);
-                        m_playerModel.Draw(ctx, objectCB, boneCB, ww, fallbackWhite, shadowPass, transparentPass, { 1.35f, 0.62f, 0.18f, 1.0f });
+                        HumanAppearance wa = MakePedAppearance(static_cast<size_t>(wi) + 7, { 1, 1, 1, 1 });
+                        wa.jacket = { 0.96f, 0.46f, 0.08f, 1.0f }; // Hi-vis orange vest
+                        wa.pants  = { 0.24f, 0.34f, 0.48f, 1.0f }; // Work jeans
+                        wa.shoes  = { 0.38f, 0.24f, 0.14f, 1.0f }; // Work boots
+                        m_playerModel.Draw(ctx, objectCB, boneCB, ww, fallbackWhite, shadowPass, transparentPass, { 1, 1, 1, 1 }, &wa);
                     }
                     // Yellow hard hat
                     DrawUnitBox(ctx, objectCB, fallbackWhite,
@@ -853,7 +859,11 @@ void CityWorld::Draw(
                 {
                     m_playerModel.UpdateAnimation(m_playerRun >= 0 ? m_playerRun : (m_playerWalk >= 0 ? m_playerWalk : 0), pu.animTime);
                     XMMATRIX ow = XMMatrixRotationY(pu.yaw + 3.14159f) * XMMatrixTranslation(pu.pos.x, pu.pos.y, pu.pos.z);
-                    m_playerModel.Draw(ctx, objectCB, boneCB, ow, fallbackWhite, shadowPass, transparentPass, { 0.26f, 0.38f, 0.78f, 1.0f });
+                    HumanAppearance oa = MakePedAppearance(static_cast<size_t>(&pu - gp.policeUnits.data()) + 2, { 1, 1, 1, 1 });
+                    oa.jacket = { 0.12f, 0.20f, 0.44f, 1.0f }; // Dark navy police uniform
+                    oa.pants  = { 0.10f, 0.15f, 0.32f, 1.0f };
+                    oa.shoes  = { 0.08f, 0.08f, 0.10f, 1.0f };
+                    m_playerModel.Draw(ctx, objectCB, boneCB, ow, fallbackWhite, shadowPass, transparentPass, { 1, 1, 1, 1 }, &oa);
                 }
                 if (!transparentPass)
                 {
@@ -972,7 +982,42 @@ void CityWorld::Draw(
             }
             XMMATRIX downed = (p.respawnTimer > 0.0f) ? (XMMatrixRotationX(1.52f) * XMMatrixTranslation(0.0f, 0.28f, 0.0f)) : XMMatrixIdentity();
             XMMATRIX w = downed * bank * XMMatrixRotationY(p.yaw + 3.14159f) * XMMatrixTranslation(riderPos.x, riderPos.y, riderPos.z);
-            m_playerModel.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, playerTints[pi]);
+            HumanAppearance playerApp = MakePlayerAppearance(p);
+            m_playerModel.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, { 1, 1, 1, 1 }, &playerApp);
+
+            // Per-player 3D Hat Style (1=Baseball Cap, 2=Beanie, 3=Cowboy Hat)
+            if (p.hatStyle > 0 && !transparentPass)
+            {
+                PbrMaterial hatMat;
+                hatMat.roughnessFactor = 0.72f;
+                XMMATRIX headBase = downed * bank * XMMatrixRotationY(p.yaw) * XMMatrixTranslation(riderPos.x, riderPos.y, riderPos.z);
+                if (p.hatStyle == 1) // Baseball Cap (crown + forward brim)
+                {
+                    hatMat.baseColorFactor = playerApp.jacket;
+                    DrawUnitBox(ctx, objectCB, fallbackWhite,
+                        XMMatrixScaling(0.24f, 0.11f, 0.25f) * XMMatrixTranslation(0.0f, 1.77f, 0.0f) * headBase, hatMat, shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite,
+                        XMMatrixScaling(0.22f, 0.03f, 0.16f) * XMMatrixTranslation(0.0f, 1.73f, 0.15f) * headBase, hatMat, shadowPass);
+                }
+                else if (p.hatStyle == 2) // Knit Beanie
+                {
+                    hatMat.baseColorFactor = { std::min(1.0f, playerApp.jacket.x * 0.85f + 0.15f),
+                                               std::min(1.0f, playerApp.jacket.y * 0.85f + 0.15f),
+                                               std::min(1.0f, playerApp.jacket.z * 0.85f + 0.15f), 1.0f };
+                    DrawUnitBox(ctx, objectCB, fallbackWhite,
+                        XMMatrixScaling(0.23f, 0.14f, 0.24f) * XMMatrixTranslation(0.0f, 1.79f, 0.0f) * headBase, hatMat, shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite,
+                        XMMatrixScaling(0.16f, 0.07f, 0.16f) * XMMatrixTranslation(0.0f, 1.87f, -0.02f) * headBase, hatMat, shadowPass);
+                }
+                else if (p.hatStyle == 3) // Cowboy Hat (wide brim + tall crown)
+                {
+                    hatMat.baseColorFactor = { 0.46f, 0.29f, 0.15f, 1.0f };
+                    DrawUnitBox(ctx, objectCB, fallbackWhite,
+                        XMMatrixScaling(0.46f, 0.04f, 0.48f) * XMMatrixTranslation(0.0f, 1.76f, 0.0f) * headBase, hatMat, shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite,
+                        XMMatrixScaling(0.22f, 0.16f, 0.26f) * XMMatrixTranslation(0.0f, 1.85f, 0.0f) * headBase, hatMat, shadowPass);
+                }
+            }
 
             // Visible leather saddle & side saddlebags on the mounted dinosaur's back!
             if (mounted && !transparentPass)

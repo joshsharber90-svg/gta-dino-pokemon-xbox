@@ -40,6 +40,11 @@ bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, floa
         po["pickTier"] = mjson::Value::Num(p.pickTier);
         po["houseLevel"] = mjson::Value::Num(p.houseLevel);
         po["ownedWeaponsMask"] = mjson::Value::Num(static_cast<double>(p.ownedWeaponsMask));
+        po["skinIdx"]   = mjson::Value::Num(p.skinIdx);
+        po["hairIdx"]   = mjson::Value::Num(p.hairIdx);
+        po["jacketIdx"] = mjson::Value::Num(p.jacketIdx);
+        po["pantsIdx"]  = mjson::Value::Num(p.pantsIdx);
+        po["hatStyle"]  = mjson::Value::Num(p.hatStyle);
 
         mjson::Value dinosArr = mjson::Value::Arr();
         for (const auto& d : p.dinos)
@@ -116,6 +121,11 @@ bool SaveSystem::Load(const std::string& savePath, GameplayState& gp, float& out
             p.pickTier = std::max(1, po.Get("pickTier").AsInt(1));
             p.houseLevel = std::clamp(po.Get("houseLevel").AsInt(0), 0, 3);
             p.ownedWeaponsMask = static_cast<uint32_t>(po.Get("ownedWeaponsMask").AsInt(0x1F)) | 0x1Fu;
+            p.skinIdx   = std::clamp(po.Get("skinIdx").AsInt(p.skinIdx), 0, 5);
+            p.hairIdx   = std::clamp(po.Get("hairIdx").AsInt(p.hairIdx), 0, 6);
+            p.jacketIdx = std::clamp(po.Get("jacketIdx").AsInt(p.jacketIdx), 0, 9);
+            p.pantsIdx  = std::clamp(po.Get("pantsIdx").AsInt(p.pantsIdx), 0, 7);
+            p.hatStyle  = std::clamp(po.Get("hatStyle").AsInt(p.hatStyle), 0, 3);
 
             const auto& dArr = po.Get("dinos");
             if (dArr.IsArray() && !dArr.aVal.empty())

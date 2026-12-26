@@ -252,6 +252,15 @@ void GameplayState::InitNewGame(int activePlayers)
         p = PlayerState{};
         p.playerIndex = i;
         p.pos = { -3.0f + i * 2.5f, 0.0f, 18.0f };
+        const int defSkins[4]   = { 2, 1, 4, 3 };
+        const int defHairs[4]   = { 0, 1, 1, 2 };
+        const int defJackets[4] = { 0, 1, 2, 5 }; // P1 Red, P2 Blue, P3 Green, P4 Gold
+        const int defPants[4]   = { 0, 1, 2, 6 };
+        p.skinIdx = defSkins[i % 4];
+        p.hairIdx = defHairs[i % 4];
+        p.jacketIdx = defJackets[i % 4];
+        p.pantsIdx = defPants[i % 4];
+        p.hatStyle = 0;
         p.yaw = 3.14159f;
         p.camYaw = 3.14159f;
         p.camPitch = 0.24f;
@@ -1000,21 +1009,22 @@ void GameplayState::HandleMenuInput(
     if (in.btnB || (p.menu == MenuMode::Pause && in.btnMenu) ||
         (p.menu == MenuMode::WorldMap && (in.btnView || in.dpadLeft)))
     {
-        p.menu = (p.menu == MenuMode::Settings) ? MenuMode::Pause : MenuMode::None;
+        p.menu = (p.menu == MenuMode::Settings || p.menu == MenuMode::Customize) ? MenuMode::Pause : MenuMode::None;
         p.menuCursor = 0;
         audio.Play(SfxId::UiClick, 0.5f, 0.9f);
         return;
     }
 
     int itemCount = 1;
-    if (p.menu == MenuMode::DinoCare) itemCount = 6;
+    if (p.menu == MenuMode::DinoCare) itemCount = 7; // +1 for explicit [CLOSE]
     else if (p.menu == MenuMode::Shop && p.activeShopIdx < static_cast<int>(shops.size()))
-        itemCount = static_cast<int>(shops[p.activeShopIdx].items.size()) + 1; // +1 for explicit EXIT SHOP row!
+        itemCount = static_cast<int>(shops[p.activeShopIdx].items.size()) + 1; // +1 for explicit [EXIT SHOP]
     else if (p.menu == MenuMode::ArenaSetup) itemCount = 5;
-    else if (p.menu == MenuMode::Pause) itemCount = 6;
+    else if (p.menu == MenuMode::Pause) itemCount = 7; // includes CUSTOMIZE CHARACTER
     else if (p.menu == MenuMode::Settings) itemCount = 4;
-    else if (p.menu == MenuMode::Inventory) itemCount = 5;
-    else if (p.menu == MenuMode::QuestBoard) itemCount = std::max(1, static_cast<int>(quests.size()));
+    else if (p.menu == MenuMode::Customize) itemCount = 6; // Skin, Hair, Jacket, Pants, Hat, Back
+    else if (p.menu == MenuMode::Inventory) itemCount = 1; // explicit [CLOSE]
+    else if (p.menu == MenuMode::QuestBoard) itemCount = 1; // explicit [CLOSE]
 
     if (in.dpadUp || in.stickMenuUp)
     {
@@ -1052,7 +1062,27 @@ void GameplayState::HandleMenuInput(
         audio.Play(SfxId::UiClick, 0.5f, 1.05f);
     }
 
+    // Left/Right adjusts per-player Character Customization live!
+    if (p.menu == MenuMode::Customize && (in.dpadLeft || in.dpadRight || in.stickMenuLeft || in.stickMenuRight))
+    {
+        int dir = (in.dpadRight || in.stickMenuRight) ? 1 : -1;
+        if (p.menuCursor == 0) p.skinIdx   = (p.skinIdx   + dir + 6)  % 6;
+        else if (p.menuCursor == 1) p.hairIdx   = (p.hairIdx   + dir + 7)  % 7;
+        else if (p.menuCursor == 2) p.jacketIdx = (p.jacketIdx + dir + 10) % 10;
+        else if (p.menuCursor == 3) p.pantsIdx  = (p.pantsIdx  + dir + 8)  % 8;
+        else if (p.menuCursor == 4) p.hatStyle  = (p.hatStyle  + dir + 4)  % 4;
+        audio.Play(SfxId::UiClick, 0.5f, 1.08f);
+    }
+
     if (!in.btnA) return;
+
+    if (p.menu == MenuMode::Inventory || p.menu == MenuMode::QuestBoard)
+    {
+        p.menu = MenuMode::None;
+        p.menuCursor = 0;
+        audio.Play(SfxId::UiClick, 0.5f, 0.9f);
+        return;
+    }
 
     if (p.menu == MenuMode::DinoCare && !p.dinos.empty())
     {
@@ -1318,10 +1348,31 @@ void GameplayState::HandleMenuInput(
         }
         else if (p.menuCursor == 5)
         {
+            p.menu = MenuMode::Customize;
+            p.menuCursor = 0;
+            audio.Play(SfxId::UiClick, 0.55f, 1.1f);
+        }
+        else if (p.menuCursor == 6)
+        {
             outRequestSave = true;
             outRequestExit = true;
             p.menu = MenuMode::None;
             audio.Play(SfxId::UiClick, 0.6f, 0.8f);
+        }
+    }
+    else if (p.menu == MenuMode::Customize)
+    {
+        if (p.menuCursor == 0)      { p.skinIdx   = (p.skinIdx   + 1) % 6;  audio.Play(SfxId::UiClick, 0.55f, 1.08f); }
+        else if (p.menuCursor == 1) { p.hairIdx   = (p.hairIdx   + 1) % 7;  audio.Play(SfxId::UiClick, 0.55f, 1.08f); }
+        else if (p.menuCursor == 2) { p.jacketIdx = (p.jacketIdx + 1) % 10; audio.Play(SfxId::UiClick, 0.55f, 1.08f); }
+        else if (p.menuCursor == 3) { p.pantsIdx  = (p.pantsIdx  + 1) % 8;  audio.Play(SfxId::UiClick, 0.55f, 1.08f); }
+        else if (p.menuCursor == 4) { p.hatStyle  = (p.hatStyle  + 1) % 4;  audio.Play(SfxId::UiClick, 0.55f, 1.08f); }
+        else if (p.menuCursor == 5)
+        {
+            p.menu = MenuMode::Pause;
+            p.menuCursor = 5;
+            outRequestSave = true;
+            audio.Play(SfxId::UiClick, 0.5f, 0.9f);
         }
     }
     else if (p.menu == MenuMode::Settings)

@@ -460,7 +460,8 @@ void HudRenderer::DrawMenuOverlay(
         DrawText(px + 20, y, sc, "TAMING ROPES: " + std::to_string(p.ropes) + "   TRANQ ARROWS: " + std::to_string(p.tranqAmmo), { 0.85f, 0.95f, 1, 1 }); y += step;
         DrawText(px + 20, y, sc, "SADDLES: " + std::to_string(p.saddles) + "   HOUSE STAGE: " + std::to_string(p.houseLevel) + "/3", { 1, 0.9f, 0.7f, 1 }); y += step;
         DrawText(px + 20, y, sc, "ARMOR TOKENS T1:" + std::to_string(p.armorTokens[0]) + " T2:" + std::to_string(p.armorTokens[1]) + " T3:" + std::to_string(p.armorTokens[2]), { 0.95f, 0.8f, 1, 1 }); y += step;
-        DrawText(px + 20, y, sc, "OWNED DINOSAURS: " + std::to_string(p.dinos.size()) + " (D-PAD DOWN: CARE)", { 0.6f, 0.95f, 0.65f, 1 });
+        DrawText(px + 20, y, sc, "OWNED DINOSAURS: " + std::to_string(p.dinos.size()) + " (D-PAD DOWN: CARE)", { 0.6f, 0.95f, 0.65f, 1 }); y += step * 1.15f;
+        drawRow(0, y, "[CLOSE INVENTORY] (OR PRESS B)");
     }
     else if (p.menu == MenuMode::DinoCare && !p.dinos.empty())
     {
@@ -481,7 +482,8 @@ void HudRenderer::DrawMenuOverlay(
         drawRow(2, y, "HEAL MEDKIT (" + std::to_string(p.medkits) + ")"); y += step;
         drawRow(3, y, "PET (+25 XP)"); y += step;
         drawRow(4, y, "EQUIP NEXT SPECIES ARMOR"); y += step;
-        drawRow(5, y, d.following ? "FOLLOWING (SET TO STAY)" : "STAYING (SUMMON & FOLLOW)");
+        drawRow(5, y, d.following ? "FOLLOWING (SET TO STAY)" : "STAYING (SUMMON & FOLLOW)"); y += step * 0.95f;
+        drawRow(6, y, "[CLOSE] (OR PRESS B)");
     }
     else if (p.menu == MenuMode::Shop && p.activeShopIdx < static_cast<int>(gp.shops.size()))
     {
@@ -517,8 +519,9 @@ void HudRenderer::DrawMenuOverlay(
         {
             std::string status = gp.questProgress[i].completed ? "[DONE] " : ("[" + std::to_string(gp.questProgress[i].count) + "/" + std::to_string(gp.quests[i].targetCount) + "] ");
             DrawText(px + 18, y, sc * 0.9f, status + gp.quests[i].title, gp.questProgress[i].completed ? XMFLOAT4{ 0.45f, 1, 0.55f, 1 } : XMFLOAT4{ 1, 1, 1, 1 });
-            y += step * 0.95f;
+            y += step * 0.90f;
         }
+        drawRow(0, y + 2.0f, "[CLOSE QUESTS] (OR PRESS B)");
     }
     else if (p.menu == MenuMode::ArenaSetup)
     {
@@ -540,8 +543,9 @@ void HudRenderer::DrawMenuOverlay(
         drawRow(1, y, "SAVE GAME NOW"); y += step * 0.92f;
         drawRow(2, y, "CHECK WI-FI CONTENT UPDATES"); y += step * 0.92f;
         drawRow(3, y, "DAY/NIGHT SPEED: " + std::to_string((int)daySpeed) + "X"); y += step * 0.86f;
-        drawRow(4, y, "SETTINGS (CAMERA & SOUND)"); y += step * 0.86f;
-        drawRow(5, y, "EXIT GAME (SAVE & QUIT)"); y += step * 1.0f;
+        drawRow(4, y, "SETTINGS (CAMERA & SOUND)"); y += step * 0.82f;
+        drawRow(5, y, "CUSTOMIZE CHARACTER (P" + std::to_string(p.playerIndex + 1) + ")"); y += step * 0.82f;
+        drawRow(6, y, "EXIT GAME (SAVE & QUIT)"); y += step * 0.92f;
         DrawText(px + 18, y, sc * 0.70f, "A:JUMP B:DODGE X:USE Y:RIDE LS:SPRINT LT:AIM RT:ATK", { 0.82f, 0.88f, 0.95f, 1 });
         y += step * 0.72f;
         DrawText(px + 18, y, sc * 0.70f, "DPAD-UP:INV  DPAD-DN:CARE | " + updaterStatus, { 0.65f, 0.90f, 1.0f, 1 });
@@ -556,6 +560,23 @@ void HudRenderer::DrawMenuOverlay(
         drawRow(1, y, "SOUND VOLUME: " + std::to_string(volPct) + "%"); y += step * 1.0f;
         drawRow(2, y, std::string("COMBAT EFFECTS: ") + (gp.userGoreEffects ? "ON" : "OFF")); y += step * 1.0f;
         drawRow(3, y, "BACK TO PAUSE MENU");
+    }
+    else if (p.menu == MenuMode::Customize)
+    {
+        static const char* kSkinNames[6]   = { "LIGHT", "FAIR", "TAN", "OLIVE", "BROWN", "DEEP" };
+        static const char* kHairNames[7]   = { "BROWN", "BLACK", "BLONDE", "RED", "PINK", "BLUE", "SILVER" };
+        static const char* kJacketNames[10]= { "RED", "BLUE", "GREEN", "BLACK", "WHITE", "GOLD", "PURPLE", "ORANGE", "TEAL", "CRIMSON" };
+        static const char* kPantsNames[8]  = { "DENIM", "BLACK", "KHAKI", "GRAY", "OLIVE", "RED", "NAVY", "TAN" };
+        static const char* kHatNames[4]    = { "NONE", "BASEBALL CAP", "BEANIE", "COWBOY HAT" };
+
+        DrawText(px + 18, y, sc * 1.12f, "CUSTOMIZE P" + std::to_string(p.playerIndex + 1) + " CHARACTER [LT/RT OR A, B BACK]", { 0.98f, 0.78f, 0.35f, 1 });
+        y += step * 1.3f;
+        drawRow(0, y, std::string("SKIN TONE:    < ") + kSkinNames[std::clamp(p.skinIdx, 0, 5)] + " >"); y += step * 0.95f;
+        drawRow(1, y, std::string("HAIR COLOR:   < ") + kHairNames[std::clamp(p.hairIdx, 0, 6)] + " >"); y += step * 0.95f;
+        drawRow(2, y, std::string("JACKET COLOR: < ") + kJacketNames[std::clamp(p.jacketIdx, 0, 9)] + " >"); y += step * 0.95f;
+        drawRow(3, y, std::string("PANTS COLOR:  < ") + kPantsNames[std::clamp(p.pantsIdx, 0, 7)] + " >"); y += step * 0.95f;
+        drawRow(4, y, std::string("HAT STYLE:    < ") + kHatNames[std::clamp(p.hatStyle, 0, 3)] + " >"); y += step * 1.05f;
+        drawRow(5, y, "[BACK TO PAUSE & SAVE] (OR PRESS B)");
     }
     else if (p.menu == MenuMode::WorldMap)
     {

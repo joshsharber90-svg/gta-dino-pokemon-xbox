@@ -218,6 +218,16 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
         if (src.alpha_mode == cgltf_alpha_mode_mask)
             dst.alphaCutoff = src.alpha_cutoff;
 
+        if (src.name)
+        {
+            std::string mn(src.name);
+            if (mn == "Human_Skin")        dst.bodyPart = 1;
+            else if (mn == "Human_Hair")   dst.bodyPart = 2;
+            else if (mn == "Human_Jacket") dst.bodyPart = 3;
+            else if (mn == "Human_Pants")  dst.bodyPart = 4;
+            else if (mn == "Human_Shoes")  dst.bodyPart = 5;
+            else if (mn == "Human_Eyes")   dst.bodyPart = 6;
+        }
         bool glassName = NameLooksLikeGlass(src.name);
         if (src.alpha_mode == cgltf_alpha_mode_blend || dst.baseColorFactor.w < 0.96f || glassName)
         {
@@ -797,7 +807,8 @@ void GltfModel::DrawLegacy(
     ID3D11ShaderResourceView* fallbackWhite,
     bool shadowPass,
     bool transparentPass,
-    const XMFLOAT4& tintMul) const
+    const XMFLOAT4& tintMul,
+    const HumanAppearance* appearance) const
 {
     UINT stride = sizeof(PbrVertex);
     UINT offset = 0;
@@ -846,12 +857,32 @@ void GltfModel::DrawLegacy(
 
             if (mat)
             {
-                ocb.baseColorFactor = {
-                    mat->baseColorFactor.x * tintMul.x,
-                    mat->baseColorFactor.y * tintMul.y,
-                    mat->baseColorFactor.z * tintMul.z,
-                    mat->baseColorFactor.w * tintMul.w
-                };
+                if (appearance && mat->bodyPart != 0)
+                {
+                    switch (mat->bodyPart)
+                    {
+                    case 1: ocb.baseColorFactor = appearance->skin; break;
+                    case 2: ocb.baseColorFactor = appearance->hair; break;
+                    case 3: ocb.baseColorFactor = appearance->jacket; break;
+                    case 4: ocb.baseColorFactor = appearance->pants; break;
+                    case 5: ocb.baseColorFactor = appearance->shoes; break;
+                    default: ocb.baseColorFactor = mat->baseColorFactor; break;
+                    }
+                }
+                else if (mat->bodyPart != 0 && mat->bodyPart != 3)
+                {
+                    // Preserve realistic skin/hair/eyes/pants/shoes when only jacket tint is supplied
+                    ocb.baseColorFactor = mat->baseColorFactor;
+                }
+                else
+                {
+                    ocb.baseColorFactor = {
+                        mat->baseColorFactor.x * tintMul.x,
+                        mat->baseColorFactor.y * tintMul.y,
+                        mat->baseColorFactor.z * tintMul.z,
+                        mat->baseColorFactor.w * tintMul.w
+                    };
+                }
                 ocb.pbrFactors = {
                     mat->metallicFactor,
                     mat->roughnessFactor,
@@ -914,7 +945,7 @@ void GltfModel::Draw(
 {
     if (!m_batched)
     {
-        DrawLegacy(ctx, objectCB, boneCB, rootWorld, fallbackWhite, shadowPass, transparentPass, tintMul);
+        DrawLegacy(ctx, objectCB, boneCB, rootWorld, fallbackWhite, shadowPass, transparentPass, tintMul, appearance);
         return;
     }
 

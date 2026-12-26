@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>body{margin:0;background:#1e293b;overflow:hidden}</style></head>
+<body>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setSize(1280, 720);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x8bb8e8);
+scene.add(new THREE.HemisphereLight(0xdbeafe, 0x475569, 1.1));
+const sun = new THREE.DirectionalLight(0xfffbeb, 1.8);
+sun.position.set(3, 6, 4);
+scene.add(sun);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshStandardMaterial({ color: 0x555c66, roughness: 0.9 }));
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+const cam = new THREE.PerspectiveCamera(36, 1280/720, 0.1, 50);
+cam.position.set(0, 1.15, 4.0);
+cam.lookAt(0, 0.95, 0);
+const loader = new GLTFLoader();
+const angles = [
+  { x: -1.35, rotY: Math.PI,      jacket: 0xc93535, pants: 0x2f4870, skin: 0xdba984, hair: 0x2c1c12 }, // Front (P1 Red Jacket)
+  { x: -0.45, rotY: Math.PI+0.45, jacket: 0x203568, pants: 0x1b2b52, skin: 0xb6815c, hair: 0x141212 }, // 3/4 (Police)
+  { x:  0.45, rotY: Math.PI-0.45, jacket: 0xf07218, pants: 0x3b4d63, skin: 0xefc3a2, hair: 0xd8b45c }, // 3/4 (Construction)
+  { x:  1.35, rotY: 0.0,          jacket: 0x2e8b57, pants: 0x22252b, skin: 0x734a32, hair: 0x181515 }, // Back (P3 Green)
+];
+Promise.all(angles.map(a => new Promise((res) => {
+  loader.load('/assets/models/soldier.glb', (gltf) => {
+    const m = gltf.scene;
+    m.position.set(a.x, 0, 0);
+    m.rotation.y = a.rotY;
+    m.traverse(o => {
+      if (o.isMesh && o.material) {
+        if (o.material.name === 'Human_Jacket') o.material.color.setHex(a.jacket);
+        if (o.material.name === 'Human_Pants')  o.material.color.setHex(a.pants);
+        if (o.material.name === 'Human_Skin')   o.material.color.setHex(a.skin);
+        if (o.material.name === 'Human_Hair')   o.material.color.setHex(a.hair);
+      }
+    });
+    scene.add(m);
+    res();
+  });
+}))).then(() => {
+  renderer.render(scene, cam);
+  window.__HUMAN_DONE = true;
+});
+</script>
+</body></html>
