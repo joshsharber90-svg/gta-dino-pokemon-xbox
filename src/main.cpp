@@ -113,7 +113,7 @@ public:
         m_gameplay.LoadData(m_resolver);
         m_gameplay.InitNewGame(1);
 
-        m_timeOfDay = 0.24f; // bright morning sun
+        m_timeOfDay = 10.5f / 24.0f; // 10:30 AM crisp Oklahoma daylight (1 day = 1 real hour!)
         SaveSystem::Load(savePath, m_gameplay, m_timeOfDay);
         float& timeOfDay = m_timeOfDay;
 
@@ -194,6 +194,7 @@ public:
                 break;
             }
 
+            m_gameplay.lastTimeOfDay = timeOfDay;
             m_gameplay.UpdateWorldGameplay(dt, totalTime, activePlayers, m_world.GetColliders(), m_audio);
             m_world.UpdateAI(dt, totalTime, m_gameplay, activePlayers);
             }
@@ -321,7 +322,7 @@ private:
 
     CoreWindow m_window{ nullptr };
     std::string m_savePath;
-    float m_timeOfDay = 0.24f;
+    float m_timeOfDay = 10.5f / 24.0f;
     bool m_resumed = false;
     bool m_hudReady = false;
     bool m_running = true;

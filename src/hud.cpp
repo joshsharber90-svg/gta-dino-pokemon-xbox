@@ -536,7 +536,12 @@ void HudRenderer::DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, c
     DrawRect(pp.x + fx * 6.5f - 2.5f, pp.y + fz * 6.5f - 2.5f, 5, 5, { 1.0f, 1.0f, 1.0f, 1.0f });
     DrawRect(pp.x - fx * 3.0f + rx * 3.5f - 2.0f, pp.y - fz * 3.0f + rz * 3.5f - 2.0f, 4, 4, pCol);
     DrawRect(pp.x - fx * 3.0f - rx * 3.5f - 2.0f, pp.y - fz * 3.0f - rz * 3.5f - 2.0f, 4, 4, pCol);
-    DrawText(mx + 2, my + mapSize + 3, 1.15f, "VIEW/DPAD-L: FULL MAP", { 0.72f, 0.86f, 0.96f, 0.9f });
+    int totalMin = static_cast<int>(std::fmod(gp.lastTimeOfDay * 1440.0f + 1440.0f, 1440.0f));
+    int hr24 = (totalMin / 60) % 24, mn = totalMin % 60;
+    int hr12 = (hr24 % 12 == 0) ? 12 : (hr24 % 12);
+    char clkBuf[48];
+    std::snprintf(clkBuf, sizeof(clkBuf), "%d:%02d %s - %s", hr12, mn, (hr24 < 12 ? "AM" : "PM"), GameplayState::GetWeatherName(gp.weather.kind));
+    DrawText(mx + 2, my + mapSize + 3, 1.15f, clkBuf, { 0.98f, 0.92f, 0.62f, 0.96f });
 }
 
 void HudRenderer::DrawMenuOverlay(

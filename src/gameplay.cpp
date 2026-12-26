@@ -619,6 +619,8 @@ void GameplayState::InitNewGame(int activePlayers)
     woodLogPickups.clear();
     shellCasings.clear();
     InitVehicles();
+    SpawnAutoAlleyDealershipCars();
+    InitBuyableHouses();
     EnsurePlayerCount(activePlayers);
 }
 
@@ -2408,7 +2410,7 @@ void GameplayState::HandleMenuInput(
 
     if (p.menu == MenuMode::RaceSetup)
     {
-        if (in.btnA) { int c = p.menuCursor; p.menu = MenuMode::None; p.menuCursor = 0; if (c >= 0 && c <= 2) StartDinoRace(c, p.playerIndex, activePlayers, audio); else audio.Play(SfxId::UiClick, 0.5f, 0.9f); }
+        if (in.btnA) { int c = p.menuCursor; p.menu = MenuMode::None; p.menuCursor = 0; if (c >= 0 && c <= 2) StartDinoRace(c, p.playerIndex, MAX_LOCAL_PLAYERS, audio); else audio.Play(SfxId::UiClick, 0.5f, 0.9f); }
         return;
     }
 
@@ -2434,7 +2436,7 @@ void GameplayState::HandleMenuInput(
         {
             if (p.menuCursor == 5)
             {
-                p.hp = p.maxHp; p.stamina = p.maxStamina; p.healFlashTimer = 0.55f;
+                p.hp = p.maxHp; p.stamina = 100.0f; p.healFlashTimer = 0.55f;
                 if (!p.dinos.empty()) { auto& ad = p.dinos[std::clamp(p.activeDinoIdx, 0, static_cast<int>(p.dinos.size()) - 1)]; if (!ad.knockedOut) { ad.hp = ad.maxHp; ad.stamina = ad.maxStamina; ad.rest = 100.0f; } }
                 p.toastText = "RESTED AT " + h.name + "! Full HP & Stamina!"; p.toastTimer = 3.2f;
                 audio.Play(SfxId::EggHatch, 0.7f, 1.1f);
@@ -2662,9 +2664,9 @@ void GameplayState::HandleMenuInput(
             audio.Play(SfxId::UiClick, 0.5f, 1.0f);
             break;
         case 10:
-            if (activePlayers <= 1) { p.toastText = "Connect a 2nd Xbox controller to trade!"; p.toastTimer = 3.0f; }
-            else if (p.arenaActive || race.active) { p.toastText = "Finish match before trading!"; p.toastTimer = 2.5f; }
-            else StartTrade(p.playerIndex, (p.playerIndex + 1) % activePlayers, audio);
+            int partner = (p.playerIndex + 1) % MAX_LOCAL_PLAYERS;
+            if (p.arenaActive || race.active) { p.toastText = "Finish match before trading!"; p.toastTimer = 2.5f; }
+            else StartTrade(p.playerIndex, partner, audio);
             break;
         case 11:
             p.menu = MenuMode::None; p.menuCursor = 0; audio.Play(SfxId::UiClick, 0.5f, 0.9f);
@@ -4468,7 +4470,7 @@ void GameplayState::UpdatePlayer(
 // ============================================================================
 // v2.4: Multi-Item / Multi-Dino Split-Screen Trading System
 // ============================================================================
-void GameplayState::StartTrade(int pA, int pB, AudioSystem& audio)
+void GameplayState::StartTrade(int pA, int pB, AudioEngine& audio)
 {
     if (pA < 0 || pA >= MAX_LOCAL_PLAYERS || pB < 0 || pB >= MAX_LOCAL_PLAYERS || pA == pB) return;
     if (players[pA].arenaActive || players[pB].arenaActive || race.active) return;
@@ -4482,7 +4484,7 @@ void GameplayState::StartTrade(int pA, int pB, AudioSystem& audio)
     players[pB].toastText = "P" + std::to_string(pA + 1) + " OPENED TRADE!"; players[pB].toastTimer = 3.0f;
 }
 
-void GameplayState::CancelTrade(AudioSystem& audio)
+void GameplayState::CancelTrade(AudioEngine& audio)
 {
     if (!trade.active) return;
     if (players[trade.pA].menu == MenuMode::Trade) { players[trade.pA].menu = MenuMode::None; players[trade.pA].menuCursor = 0; }
@@ -4493,7 +4495,7 @@ void GameplayState::CancelTrade(AudioSystem& audio)
     audio.Play(SfxId::UiClick, 0.55f, 0.85f);
 }
 
-void GameplayState::ExecuteTrade(AudioSystem& audio)
+void GameplayState::ExecuteTrade(AudioEngine& audio)
 {
     if (!trade.active) return;
     PlayerState& a = players[trade.pA]; PlayerState& b = players[trade.pB];
@@ -4536,7 +4538,7 @@ void GameplayState::ExecuteTrade(AudioSystem& audio)
 // ============================================================================
 // v2.4: OKC Street Dinosaur Racing
 // ============================================================================
-void GameplayState::StartDinoRace(int mode, int initiatorIdx, int activePlayers, AudioSystem& audio)
+void GameplayState::StartDinoRace(int mode, int initiatorIdx, int activePlayers, AudioEngine& audio)
 {
     race = DinoRaceState{}; race.active = true; race.mode = std::clamp(mode, 0, 2); race.countdown = 3.2f;
     race.checkpoints = {
@@ -4583,7 +4585,7 @@ int GameplayState::GetPlayerRaceRank(int pi) const
     return ahead + 1;
 }
 
-void GameplayState::UpdateDinoRace(float dt, int activePlayers, const std::vector<AABB>& colliders, AudioSystem& audio)
+void GameplayState::UpdateDinoRace(float dt, int activePlayers, const std::vector<AABB>& colliders, AudioEngine& audio)
 {
     if (race.finishBannerTimer > 0.0f) race.finishBannerTimer = std::max(0.0f, race.finishBannerTimer - dt);
     if (!race.active) return;
@@ -4657,7 +4659,7 @@ void GameplayState::SpawnAutoAlleyDealershipCars()
         WorldVehicle v; v.kind = kLot[i].kind;
         v.pos = { autoAlleyPos.x + kLot[i].ox, 0.0f, autoAlleyPos.z + kLot[i].oz };
         v.maxSpeed = kLot[i].maxSpd; v.accelRate = kLot[i].acc; v.mass = kLot[i].mass; v.turnRate = kLot[i].turn;
-        v.halfW = kLot[i].hw; v.halfL = kLot[i].hl; v.color = kLot[i].col; v.forSale = true; v.salePrice = kLot[i].price;
+        v.halfW = kLot[i].hw; v.halfL = kLot[i].hl; v.tint = kLot[i].col; v.forSale = true; v.salePrice = kLot[i].price;
         vehicles.push_back(v);
     }
 }
@@ -4675,7 +4677,7 @@ void GameplayState::InitBuyableHouses()
 // ============================================================================
 // v2.4: Bareback Bucking / Rodeo Taming Mini-Game!
 // ============================================================================
-bool GameplayState::UpdateBarebackTaming(PlayerState& p, const PlayerInput& in, float dt, float totalTime, const std::vector<AABB>& colliders, AudioSystem& audio)
+bool GameplayState::UpdateBarebackTaming(PlayerState& p, const PlayerInput& in, float dt, float totalTime, const std::vector<AABB>& colliders, AudioEngine& audio)
 {
     if (p.tamingWildIdx < 0 || p.tamingWildIdx >= static_cast<int>(wildDinos.size())) { p.tamingWildIdx = -1; return false; }
     WildDino& wd = wildDinos[p.tamingWildIdx];
@@ -4755,7 +4757,7 @@ bool GameplayState::UpdateBarebackTaming(PlayerState& p, const PlayerInput& in, 
 // ============================================================================
 // v2.4: Living Wild-Dino Ecosystem AI + Clumsy Building Crashes!
 // ============================================================================
-void GameplayState::UpdateWildDinoEcosystem(float dt, float totalTime, int activePlayers, const std::vector<AABB>& colliders, AudioSystem& audio)
+void GameplayState::UpdateWildDinoEcosystem(float dt, float totalTime, int activePlayers, const std::vector<AABB>& colliders, AudioEngine& audio)
 {
     for (size_t i = 0; i < wildDinos.size(); ++i)
     {
@@ -4843,6 +4845,48 @@ void GameplayState::UpdateWildDinoEcosystem(float dt, float totalTime, int activ
                     if (tgt.hp <= 0.0f) { tgt.respawnTimer = 35.0f; tgt.targetWildIdx = -1; wd.targetWildIdx = -1; }
                 }
             }
+        }
+    }
+}
+
+// ============================================================================
+// v2.4: Dynamic Oklahoma Weather State Machine (Clear -> PartlyCloudy -> Overcast -> Rain -> Thunderstorm)
+// ============================================================================
+void GameplayState::UpdateOklahomaWeather(float dt, float totalTime, AudioEngine& audio)
+{
+    weather.timer -= dt;
+    if (weather.timer <= 0.0f)
+    {
+        // Shift Oklahoma weather every 6..12 real minutes (several shifts per 1-hour in-game day!)
+        int h = static_cast<int>(std::fmod(totalTime * 17.3f, 100.0f));
+        if (h < 38) weather.kind = WeatherKind::Clear;
+        else if (h < 62) weather.kind = WeatherKind::PartlyCloudy;
+        else if (h < 78) weather.kind = WeatherKind::Overcast;
+        else if (h < 90) weather.kind = WeatherKind::Rain;
+        else weather.kind = WeatherKind::Thunderstorm;
+        weather.timer = 360.0f + static_cast<float>(h % 360);
+    }
+
+    float tgtRain = (weather.kind == WeatherKind::Thunderstorm) ? 1.0f : (weather.kind == WeatherKind::Rain ? 0.65f : 0.0f);
+    float tgtOver = (weather.kind == WeatherKind::Thunderstorm) ? 0.92f : (weather.kind == WeatherKind::Rain ? 0.72f : (weather.kind == WeatherKind::Overcast ? 0.55f : (weather.kind == WeatherKind::PartlyCloudy ? 0.22f : 0.0f)));
+    float blendRate = 0.08f * dt;
+    weather.rainIntensity += (tgtRain - weather.rainIntensity) * std::min(1.0f, blendRate * 2.5f);
+    weather.overcast      += (tgtOver - weather.overcast) * std::min(1.0f, blendRate * 2.0f);
+    // Roads get glossy wet quickly in rain and dry slowly in Oklahoma sunshine!
+    float wetRate = (weather.rainIntensity > 0.1f) ? 0.05f : 0.015f;
+    float tgtWet  = (weather.rainIntensity > 0.1f) ? std::min(1.0f, weather.rainIntensity * 1.15f) : 0.0f;
+    weather.wetness += (tgtWet - weather.wetness) * std::min(1.0f, wetRate * dt);
+
+    // Periodic Oklahoma thunderstorm lightning flashes & rolling thunder!
+    weather.lightningFlash = std::max(0.0f, weather.lightningFlash - 3.6f * dt);
+    if (weather.kind == WeatherKind::Thunderstorm && weather.rainIntensity > 0.5f)
+    {
+        weather.thunderTimer -= dt;
+        if (weather.thunderTimer <= 0.0f)
+        {
+            weather.lightningFlash = 1.0f;
+            weather.thunderTimer = 11.0f + std::fmod(totalTime * 5.7f, 14.0f);
+            audio.Play(SfxId::DinoRoar, 0.55f, 0.32f); // Deep rolling thunder boom!
         }
     }
 }

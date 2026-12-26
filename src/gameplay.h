@@ -211,10 +211,11 @@ enum class VehicleKind { Sedan = 0, PickupTruck = 1, SUV = 2, SportsCoupe = 3, B
 struct WorldVehicle
 {
     VehicleKind kind = VehicleKind::Sedan;
-    float maxSpeed = 24.0f;
     float accelRate = 18.0f;
     float mass = 1.0f;
     float turnRate = 2.3f;
+    float halfW = 0.96f;
+    float halfL = 2.25f;
     bool  forSale = false;
     int   salePrice = 0;
     bool  ownedByPlayer = false;
@@ -449,6 +450,7 @@ struct GameConfig
     int   dinoReviveBaseCost = 150;
     int   dinoRevivePerLevelCost = 25;
     float upgradeCostScale = 1.0f;
+    float dayLengthSeconds = 3600.0f; // 1 in-game day = 1 real-time hour (strictly linear day & night!)
     bool  goreEffects = true;
 };
 
@@ -610,6 +612,14 @@ struct PlayerState
     int  arenaBattleType = 0;
     int  arenaNpcSpeciesIdx = 1;
     int  arenaNpcCount = 1;
+    int  arenaDifficulty = 1; // 0=ROOKIE, 1=PRO, 2=VETERAN, 3=APEX CHAMPION
+    int  activeHouseIdx = -1;
+    // v2.4: Bareback Bucking / Rodeo Taming!
+    int   tamingWildIdx = -1;
+    float tameProgress = 0.0f;
+    float tameBalance = 0.0f;
+    float tameBuckDir = 1.0f;
+    float tameBuckTimer = 0.0f;
     float arenaNpcHp = 220.0f;
     float arenaNpcMaxHp = 220.0f;
     XMFLOAT3 arenaNpcPos = { -45.0f, 0.0f, 45.0f };
@@ -727,6 +737,67 @@ public:
     void StartOrJoinInstancedArena(PlayerState& p, int activePlayers, AudioEngine& audio);
     void ExitInstancedArena(PlayerState& p);
     void InitVehicles();
+    // v2.4: Progressive accelerating coin upgrade costs, Weather, Trading, Racing, Houses, Bareback Taming & Ecosystem AI!
+    int GetDinoAttrUpgradeCost(int currentLv) const
+    {
+        static const int kCosts[5] = { 150, 400, 1000, 2500, 6000 };
+        if (currentLv < 0 || currentLv >= 5) return 0;
+        return std::max(50, static_cast<int>(std::lround(kCosts[currentLv] * cfg.upgradeCostScale)));
+    }
+    int GetDinoArmorUpgradeCost(int currentTier) const
+    {
+        static const int kCosts[5] = { 250, 700, 1800, 4500, 10000 };
+        if (currentTier < 0 || currentTier >= 5) return 0;
+        return std::max(100, static_cast<int>(std::lround(kCosts[currentTier] * cfg.upgradeCostScale)));
+    }
+    static const char* GetArmorTierName(int tier) { static const char* kN[6] = { "NONE", "LEATHER", "IRON", "STEEL", "TITANIUM", "APEX GOLD" }; return kN[std::clamp(tier, 0, 5)]; }
+    static const char* GetArenaDifficultyName(int diff) { static const char* kN[4] = { "ROOKIE", "PRO", "VETERAN", "APEX CHAMPION" }; return kN[std::clamp(diff, 0, 3)]; }
+    static const char* GetWeatherName(WeatherKind wk) { static const char* kN[5] = { "CLEAR", "PARTLY CLOUDY", "OVERCAST", "RAIN", "STORM" }; return kN[std::clamp(static_cast<int>(wk), 0, 4)]; }
+    static int GetArenaRewardCoins(int diff) { static const int kC[4] = { 150, 350, 750, 1600 }; return kC[std::clamp(diff, 0, 3)]; }
+    static int GetArenaRewardXp(int diff)    { static const int kX[4] = {  60, 120, 220,  400 }; return kX[std::clamp(diff, 0, 3)]; }
+    bool IsSpeciesCarnivore(int speciesIdx) const
+    {
+        if (speciesIdx < 0 || speciesIdx >= static_cast<int>(species.size())) return false;
+        const std::string& id = species[speciesIdx].id;
+        return id == "trex" || id == "velociraptor" || id == "spinosaurus" || id == "dilophosaurus" || id == "carnotaurus" || id == "allosaurus" || id == "pteranodon" || id == "quetzalcoatlus";
+    }
+    bool IsSpeciesHeavy(int speciesIdx) const
+    {
+        if (speciesIdx < 0 || speciesIdx >= static_cast<int>(species.size())) return false;
+        return species[speciesIdx].targetHeight >= 2.8f;
+    }
+    float GetDinoSpeedMult(const OwnedDino& d) const   { return 1.0f + 0.08f * static_cast<float>(std::clamp(d.speedLv, 0, 5)); }
+    float GetDinoAttackMult(const OwnedDino& d) const  { return 1.0f + 0.14f * static_cast<float>(std::clamp(d.attackLv, 0, 5)) + 0.10f * static_cast<float>(std::clamp(d.armorTier, 0, 5)); }
+    float GetDinoStaminaMult(const OwnedDino& d) const { return 1.0f + 0.15f * static_cast<float>(std::clamp(d.staminaLv, 0, 5)); }
+    float GetDinoHpMult(const OwnedDino& d) const      { return 1.0f + 0.15f * static_cast<float>(std::clamp(d.hpLv, 0, 5)) + 0.18f * static_cast<float>(std::clamp(d.armorTier, 0, 5)); }
+    float GetDinoDamageReduction(const OwnedDino& d) const { return std::clamp(0.10f * static_cast<float>(std::clamp(d.armorTier, 0, 5)), 0.0f, 0.55f); }
+    float GetDinoStrideLength(int speciesIdx, int stage) const
+    {
+        if (species.empty()) return 2.8f;
+        const auto& sp = species[std::clamp(speciesIdx, 0, static_cast<int>(species.size()) - 1)];
+        float h = sp.targetHeight * (0.55f + 0.22f * static_cast<float>(std::clamp(stage, 0, 3)));
+        return std::clamp(h * 1.15f, 1.4f, 8.5f);
+    }
+    int GetTradeSide(int playerIdx) const { if (!trade.active) return -1; if (trade.pA == playerIdx) return 0; if (trade.pB == playerIdx) return 1; return -1; }
+    void StartTrade(int pA, int pB, AudioEngine& audio);
+    void CancelTrade(AudioEngine& audio);
+    void ExecuteTrade(AudioEngine& audio);
+    void StartDinoRace(int mode, int initiatorIdx, int activePlayers, AudioEngine& audio);
+    void UpdateDinoRace(float dt, int activePlayers, const std::vector<AABB>& colliders, AudioEngine& audio);
+    int GetPlayerRaceRank(int pi) const;
+    void InitBuyableHouses();
+    void SpawnAutoAlleyDealershipCars();
+    void UpdateWildDinoEcosystem(float dt, float totalTime, int activePlayers, const std::vector<AABB>& colliders, AudioEngine& audio);
+    bool UpdateBarebackTaming(PlayerState& p, const PlayerInput& in, float dt, float totalTime, const std::vector<AABB>& colliders, AudioEngine& audio);
+    void UpdateOklahomaWeather(float dt, float totalTime, AudioEngine& audio);
+
+    XMFLOAT3 raceStartPos = { 0.0f, 0.0f, 180.0f };
+    TradeSession trade;
+    DinoRaceState race;
+    std::vector<BuyableHouse> houses;
+    WeatherState weather;
+    float lastTimeOfDay = 10.5f / 24.0f;
+
     int  GetDinoReviveCost(const OwnedDino& d) const;
 
     static const char* GetToolName(ToolSlot s);

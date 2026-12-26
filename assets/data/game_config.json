@@ -14,7 +14,7 @@
   "predatorChaseSpeed": 12.5,
   "trafficCount": 12,
   "pedestrianCount": 64,
-  "dayLengthSeconds": 600,
+  "dayLengthSeconds": 3600,
   "dinoCrashMinSpeed": 7.5,
   "buildingMaxHp": 100,
   "crewArrivalSeconds": 15,

@@ -394,11 +394,12 @@ HRESULT Renderer::RenderFrame(
     // =========================================================================
     // 1. DYNAMIC DAY/NIGHT ATMOSPHERIC CYCLE
     // =========================================================================
-    float sunAngle = timeOfDay * 6.2831853f;
+    // Strictly 1:1 synced with 24-hour clock (0.0=Midnight, 0.25=6AM Sunrise, 0.50=Noon, 0.75=6PM Sunset!)
+    float sunAngle = (timeOfDay - 0.25f) * 6.2831853f;
     float sunElev = std::sin(sunAngle);
-    float dayFactor = std::clamp((sunElev + 0.15f) / 0.75f, 0.0f, 1.0f);
-    float sunsetW = std::clamp(1.0f - std::fabs(dayFactor - 0.35f) * 3.0f, 0.0f, 1.0f);
-    float nightLampBoost = std::clamp(1.0f - dayFactor * 1.4f, 0.08f, 1.0f);
+    float dayFactor = std::clamp((sunElev + 0.14f) / 0.72f, 0.0f, 1.0f);
+    float sunsetW = std::clamp(1.0f - std::fabs(sunElev - 0.12f) * 3.6f, 0.0f, 1.0f) * (1.0f - gp.weather.overcast * 0.5f);
+    float nightLampBoost = std::clamp(1.0f - dayFactor * 1.45f, 0.08f, 1.0f);
 
     XMVECTOR sunDirV = XMVector3Normalize(XMVectorSet(std::cos(sunAngle) * 0.85f, std::max(sunElev, 0.18f), 0.45f, 0.0f));
     XMFLOAT3 sunDirF;
@@ -621,7 +622,7 @@ HRESULT Renderer::RenderFrame(
         fcb.sunDir = { sunDirF.x, sunDirF.y, sunDirF.z, sunIntensity };
         fcb.sunColor = { sunRgb.x, sunRgb.y, sunRgb.z, 0.00055f };
         fcb.fogColor = { fogRgb.x, fogRgb.y, fogRgb.z, 560.0f };
-        fcb.skyParams = { dayFactor, nearRadius, (0.65f + dayFactor * 0.45f) * gp.cfg.ambientIntensity, nightLampBoost };
+        fcb.skyParams = { std::max(0.18f, dayFactor * (1.0f - gp.weather.overcast * 0.45f)) + gp.weather.lightningFlash * 0.9f, sunsetW, std::max(gp.weather.wetness, gp.weather.overcast * 0.75f), gp.weather.lightningFlash };
         m_ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, &fcb, 0, 0);
 
         // 3a. Skybox

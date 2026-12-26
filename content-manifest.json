@@ -8,8 +8,8 @@
     {
       "path": "data/game_config.json",
       "version": "2.3.1",
-      "sha256": "789347b8c038da82ebdd2e6da7f079b7a0cf5dc30668b6bb7a0548273b1f5d30",
-      "size": 1288
+      "sha256": "8133681ea5036de72e187963e57f3fcad787be3427adc68660364e9a001eb6c6",
+      "size": 1289
     },
     {
       "path": "data/dinosaurs.json",
@@ -66,8 +66,8 @@
     },
     {
       "path": "shaders/pbr.hlsl",
-      "sha256": "db71be7228a8ded59e1501cb28001b49fa7b56acfb9681de07bc22cbb2769584",
-      "size": 18424
+      "sha256": "5d6cde83d82d61ff1d6a84b2e41706e2321df528e7e9dd1a58964b012192ba48",
+      "size": 19847
     },
     {
       "path": "models/saddle.glb",

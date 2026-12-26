@@ -450,14 +450,38 @@ float4 SkyPS(SkyVSOut input) : SV_TARGET
 {
     float3 dir = normalize(input.dir);
     float3 sky = SampleSkyColor(dir);
+    float3 sunD = normalize(gSunDir.xyz);
+    float sunDot = max(dot(dir, sunD), 0.0f);
+    float yUp = saturate(dir.y);
 
-    // Subtle sun disc glow in HDR for bloom
-    float sunDot = max(dot(dir, normalize(gSunDir.xyz)), 0.0f);
-    float sunDisc = pow(sunDot, 220.0f) * 3.5f + pow(sunDot, 16.0f) * 0.35f;
-    sky += gSunColor.rgb * sunDisc * gSkyParams.x;
+    // v2.4: True Multi-Band Oklahoma Golden-Hour Sunset & Sunrise Sky!
+    // gSkyParams.y = sunsetWeight (0..1), gSkyParams.z = wetness/overcast, gSkyParams.w = lightningFlash
+    float sunsetW = saturate(gSkyParams.y);
+    if (sunsetW > 0.01f)
+    {
+        float3 colHorizon = float3(1.05f, 0.42f, 0.16f); // Molten tangerine / coral horizon
+        float3 colMid     = float3(0.76f, 0.24f, 0.42f); // Warm crimson -> magenta band
+        float3 colZenith  = float3(0.11f, 0.12f, 0.32f); // Deep Oklahoma twilight indigo
+        float3 okSunset   = lerp(colHorizon, colMid, smoothstep(0.00f, 0.26f, yUp));
+        okSunset          = lerp(okSunset, colZenith, smoothstep(0.22f, 0.72f, yUp));
+        // Wide Mie sunset glow around the sun along the horizon!
+        float mieHalo = pow(sunDot, 5.0f) * pow(1.0f - yUp, 1.8f);
+        okSunset += float3(1.35f, 0.68f, 0.24f) * mieHalo * 0.85f;
+        sky = lerp(sky, okSunset, sunsetW * 0.82f);
+    }
+
+    // Overcast & Oklahoma Storm Cloud darkening + Lightning Sky Flash!
+    float stormW = saturate(gSkyParams.z);
+    float3 stormSky = lerp(float3(0.28f, 0.32f, 0.38f), float3(0.12f, 0.14f, 0.20f), yUp);
+    sky = lerp(sky, stormSky, stormW * 0.65f);
+    sky += float3(0.75f, 0.82f, 1.0f) * saturate(gSkyParams.w) * (0.45f + 0.55f * (1.0f - yUp));
+
+    // Molten gold sun disc + HDR Mie halo for ACES bloom!
+    float sunDisc = pow(sunDot, 260.0f) * 4.2f + pow(sunDot, 14.0f) * (0.38f + 0.55f * sunsetW);
+    sky += gSunColor.rgb * sunDisc * gSkyParams.x * (1.0f - stormW * 0.85f);
 
     // Horizon atmospheric blend
     float horiz = pow(1.0f - saturate(abs(dir.y)), 4.0f);
-    sky = lerp(sky, gFogColor.rgb, horiz * 0.45f);
+    sky = lerp(sky, gFogColor.rgb, horiz * 0.42f);
     return float4(max(sky, 0.0f), 1.0f);
 }

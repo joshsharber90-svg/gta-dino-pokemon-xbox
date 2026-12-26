@@ -1168,7 +1168,7 @@ void CityWorld::Draw(
     if (!transparentPass)
     {
         for (const auto& v : gp.vehicles)
-            DrawDetailedVehicle(ctx, objectCB, fallbackWhite, v.pos, v.yaw, v.wheelSpin, v.color, v.isPolice, v.sirenPhase, shadowPass, v.kind, v.speed, v.steer);
+            DrawDetailedVehicle(ctx, objectCB, fallbackWhite, v.pos, v.yaw, v.wheelSpin, v.tint, v.isPolice, v.sirenPhase, shadowPass, v.kind, v.speed, v.steerAngle);
         // Buyable House Yard Signs (Bright Gold = FOR SALE, Emerald = OWNED!)
         for (const auto& h : gp.houses)
         {
@@ -1442,6 +1442,27 @@ void CityWorld::Draw(
             DrawUnitBox(ctx, objectCB, fallbackWhite,
                 XMMatrixScaling(1.2f, 18.0f, 1.2f) * XMMatrixTranslation(ch.markerPos.x, 9.0f, ch.markerPos.z),
                 beaconMat, shadowPass);
+        }
+    }
+
+    // 4c. Dynamic Oklahoma 3D Rain Streaks (when weather.rainIntensity > 0.1f!)
+    if (!shadowPass && !transparentPass && gp.weather.rainIntensity > 0.10f)
+    {
+        PbrMaterial rainMat;
+        rainMat.baseColorFactor = { 0.78f, 0.86f, 0.96f, 1.0f };
+        rainMat.emissiveBoost = 0.25f + gp.weather.lightningFlash * 0.9f;
+        int nDrops = static_cast<int>(gp.weather.rainIntensity * 75.0f);
+        for (int pi = 0; pi < activePlayers; ++pi)
+        {
+            const XMFLOAT3& cp = gp.players[pi].pos;
+            for (int di = 0; di < nDrops; ++di)
+            {
+                float s = static_cast<float>(di) * 1.37f + static_cast<float>(pi) * 19.0f;
+                float rx = cp.x + std::sin(s * 12.7f) * 26.0f;
+                float rz = cp.z + std::cos(s * 9.3f) * 26.0f;
+                float ry = 22.0f - std::fmod(totalTime * 26.0f + s * 7.1f, 22.0f);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.03f, 0.75f, 0.03f) * XMMatrixTranslation(rx, ry, rz), rainMat, false);
+            }
         }
     }
 
