@@ -1225,14 +1225,14 @@ void CityWorld::Draw(
             {
                 UpperBodyPose np; np.active = true;
                 float seed = static_cast<float>(pedIdx) * 1.618f;
-                float cyc = std::fmod(totalTime * 0.18f + seed * 3.1f, 4.0f);
+                float cyc = std::fmod((gp.lastTimeOfDay * 3600.0f) * 0.18f + seed * 3.1f, 4.0f);
                 int rMode = static_cast<int>(cyc);
                 float env = std::sin(std::clamp(cyc - static_cast<float>(rMode), 0.0f, 1.0f) * 3.14159f);
-                np.chestEuler = { 0.03f * std::sin(totalTime * 2.2f + seed), 0.06f * std::sin(totalTime * 1.1f + seed), 0.0f };
+                np.chestEuler = { 0.03f * std::sin((gp.lastTimeOfDay * 3600.0f) * 2.2f + seed), 0.06f * std::sin((gp.lastTimeOfDay * 3600.0f) * 1.1f + seed), 0.0f };
                 if (ped.state == PedState::Flee)
                 {
                     np.armREuler = { -0.65f, 0.0f, 0.35f }; np.armLEuler = { -0.65f, 0.0f, -0.35f };
-                    np.headEuler = { -0.10f, 0.45f * std::sin(totalTime * 6.0f + seed), 0.0f };
+                    np.headEuler = { -0.10f, 0.45f * std::sin((gp.lastTimeOfDay * 3600.0f) * 6.0f + seed), 0.0f };
                 }
                 else if (rMode == 0) // Checking phone
                 {
@@ -1242,14 +1242,14 @@ void CityWorld::Draw(
                 }
                 else if (rMode == 1) // Looking around / window-shopping storefronts
                 {
-                    np.headEuler = { -0.05f * env, 0.52f * std::sin(totalTime * 1.4f + seed) * env, 0.0f };
-                    np.chestEuler.y += 0.18f * std::sin(totalTime * 1.4f + seed) * env;
+                    np.headEuler = { -0.05f * env, 0.52f * std::sin((gp.lastTimeOfDay * 3600.0f) * 1.4f + seed) * env, 0.0f };
+                    np.chestEuler.y += 0.18f * std::sin((gp.lastTimeOfDay * 3600.0f) * 1.4f + seed) * env;
                 }
                 else if (rMode == 2) // Chatting / gesturing
                 {
-                    np.armREuler = { 0.45f * env + 0.18f * std::sin(totalTime * 4.5f + seed) * env, 0.0f, 0.15f * env };
+                    np.armREuler = { 0.45f * env + 0.18f * std::sin((gp.lastTimeOfDay * 3600.0f) * 4.5f + seed) * env, 0.0f, 0.15f * env };
                     np.foreArmREuler = { 0.65f * env, 0.0f, 0.0f };
-                    np.armLEuler = { 0.30f * env + 0.15f * std::cos(totalTime * 4.2f + seed) * env, 0.0f, -0.12f * env };
+                    np.armLEuler = { 0.30f * env + 0.15f * std::cos((gp.lastTimeOfDay * 3600.0f) * 4.2f + seed) * env, 0.0f, -0.12f * env };
                 }
                 m_playerModel.ApplyUpperBodyPose(np);
             }
@@ -1460,7 +1460,7 @@ void CityWorld::Draw(
                 float s = static_cast<float>(di) * 1.37f + static_cast<float>(pi) * 19.0f;
                 float rx = cp.x + std::sin(s * 12.7f) * 26.0f;
                 float rz = cp.z + std::cos(s * 9.3f) * 26.0f;
-                float ry = 22.0f - std::fmod(totalTime * 26.0f + s * 7.1f, 22.0f);
+                float ry = 22.0f - std::fmod((gp.lastTimeOfDay * 3600.0f) * 26.0f + s * 7.1f, 22.0f);
                 DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.03f, 0.75f, 0.03f) * XMMatrixTranslation(rx, ry, rz), rainMat, false);
             }
         }
@@ -1478,7 +1478,7 @@ void CityWorld::Draw(
             int anim = mdl->FindAnimation(gp.race.countdown > 0.0f ? "idle" : "run");
             if (anim < 0) anim = mdl->FindAnimation("walk");
             mdl->UpdateAnimation(anim, gp.race.countdown > 0.0f ? 0.0f : ar.animTime);
-            mdl->ApplyDinoAmbientPose(totalTime, static_cast<float>(ri) * 1.4f, !gp.IsSpeciesCarnivore(ar.speciesIdx), sp.canFly, gp.race.countdown <= 0.0f, ar.speed);
+            mdl->ApplyDinoAmbientPose((gp.lastTimeOfDay * 3600.0f), static_cast<float>(ri) * 1.4f, !gp.IsSpeciesCarnivore(ar.speciesIdx), sp.canFly, gp.race.countdown <= 0.0f, ar.speed);
             float sc = sp.targetHeight / std::max(mdl->GetHeight(), 0.1f);
             XMMATRIX rw = XMMatrixScaling(sc, sc, sc) * XMMatrixRotationY(ar.yaw) * XMMatrixTranslation(ar.pos.x, 0.0f, ar.pos.z);
             mdl->Draw(ctx, objectCB, boneCB, rw, fallbackWhite, shadowPass, transparentPass, { sp.tint.x, sp.tint.y, sp.tint.z, 1.0f });

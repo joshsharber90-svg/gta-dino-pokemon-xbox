@@ -4823,7 +4823,7 @@ void GameplayState::UpdateWildDinoEcosystem(float dt, float totalTime, int activ
                     XMFLOAT3 nrm = { (resPos.x - rawNext.x), 0.0f, (resPos.z - rawNext.z) };
                     float nl = std::sqrt(nrm.x * nrm.x + nrm.z * nrm.z);
                     if (nl > 1e-4f) { nrm.x /= nl; nrm.z /= nl; }
-                    TriggerBuildingImpact(resPos, nrm, 1.5f, 0.75f, nullptr, audio);
+                    TriggerBuildingImpact(resPos, nrm, 0.75f, nullptr, audio, 2.2f);
                     wd.hp = std::max(10.0f, wd.hp - 12.0f);
                     wd.staggerTimer = 1.2f;
                     wd.yaw += 2.1f;
