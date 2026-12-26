@@ -220,3 +220,129 @@ public:
                 // Avoid a huge dt spike after resume.
                 m_resumed = false;
                 prevTime = std::chrono::steady_clock::now();
+            }
+
+            // v2.1: device removed / reset recovery. If an attempt fails, stay in the
+            // lost state and retry about every 0.5 s instead of giving up for the session.
+            if (m_deviceLost)
+            {
+                auto attemptNow = std::chrono::steady_clock::now();
+                float sinceAttempt = std::chrono::duration<float>(attemptNow - m_lastRecoveryAttempt).count();
+                if (m_recoveryAttempted && sinceAttempt < 0.5f) continue;
+                m_recoveryAttempted = true;
+                m_lastRecoveryAttempt = attemptNow;
+
+                if (TryRecoverDevice())
+                {
+                    m_deviceLost = false;
+                    m_rendererReady = true;
+                    OutputDebugStringA("GtaDinoPokemonXbox: D3D device recovered.\n");
+                }
+                else
+                {
+                    m_rendererReady = false;
+                    OutputDebugStringA("GtaDinoPokemonXbox: D3D device recovery failed; will retry.\n");
+                }
+                prevTime = std::chrono::steady_clock::now();
+                continue;
+            }
+
+            if (!m_rendererReady) continue;
+
+            HRESULT presentHr = m_renderer.RenderFrame(
+                m_world,
+                m_gameplay,
+                m_input,
+                m_hud,
+                totalTime,
+                timeOfDay,
+                daySpeed,
+                m_updater.GetStatus()
+            );
+
+            if (presentHr == DXGI_ERROR_DEVICE_REMOVED || presentHr == DXGI_ERROR_DEVICE_RESET)
+            {
+                OutputDebugStringA("GtaDinoPokemonXbox: D3D device removed/reset; recreating device.\n");
+                m_deviceLost = true;
+                m_rendererReady = false;
+                m_recoveryAttempted = false; // attempt on the next frame
+                prevTime = std::chrono::steady_clock::now();
+            }
+        }
+
+        // Save cleanly on exit
+        SaveSystem::Save(savePath, m_gameplay, timeOfDay);
+        m_audio.Shutdown();
+        CoreApplication::Exit();
+    }
+
+    void Uninitialize() {}
+
+private:
+    // Release every GPU object that references the old device, then rebuild.
+    bool TryRecoverDevice()
+    {
+        m_hudReady = false;
+        m_hud.Reset();
+        m_world.ResetGpuResources();
+        m_renderer.Reset(); // releases the old swap chain before a new one is created
+
+        if (!m_renderer.Init(winrt::get_unknown(m_window), m_width, m_height, m_resolver))
+            return false;
+
+        m_hudReady = m_hud.Init(m_renderer.GetDevice(), m_renderer.GetContext(), m_resolver);
+        if (!m_hudReady)
+            OutputDebugStringA("GtaDinoPokemonXbox: HUD re-initialization failed after device recovery.\n");
+        if (!m_world.Init(m_renderer.GetDevice(), m_renderer.GetContext(), m_resolver, m_gameplay))
+            return false;
+        return true;
+    }
+
+    void UpdatePixelSize(float dipW, float dipH)
+    {
+        float scale = 1.0f;
+        try
+        {
+            scale = static_cast<float>(winrt::Windows::Graphics::Display::DisplayInformation::GetForCurrentView().RawPixelsPerViewPixel());
+        }
+        catch (...) { scale = 1.0f; }
+        if (!std::isfinite(scale) || scale <= 0.0f) scale = 1.0f;
+
+        float pw = std::isfinite(dipW) ? dipW * scale : 1920.0f;
+        float ph = std::isfinite(dipH) ? dipH * scale : 1080.0f;
+        pw = std::clamp(pw < 1.0f ? 1920.0f : pw, 1.0f, 3840.0f);
+        ph = std::clamp(ph < 1.0f ? 1080.0f : ph, 1.0f, 2160.0f);
+        m_width = static_cast<uint32_t>(std::lround(pw));
+        m_height = static_cast<uint32_t>(std::lround(ph));
+    }
+
+    CoreWindow m_window{ nullptr };
+    std::string m_savePath;
+    float m_timeOfDay = 0.24f;
+    bool m_resumed = false;
+    bool m_hudReady = false;
+    bool m_running = true;
+    bool m_rendererReady = false;
+    bool m_deviceLost = false;
+    bool m_recoveryAttempted = false;
+    std::chrono::steady_clock::time_point m_lastRecoveryAttempt{};
+    std::mutex m_renderMutex;
+    uint32_t m_width = 1920;
+    uint32_t m_height = 1080;
+
+    AssetResolver  m_resolver;
+    ContentUpdater m_updater;
+    Renderer       m_renderer;
+    HudRenderer    m_hud;
+    AudioEngine    m_audio;
+    InputManager   m_input;
+    GameplayState  m_gameplay;
+    CityWorld      m_world;
+};
+
+int __stdcall wWinMain(HINSTANCE, HINSTANCE, PWSTR, int)
+{
+    winrt::init_apartment();
+    CoreApplication::Run(make<XboxGameApp>());
+    return 0;
+}
