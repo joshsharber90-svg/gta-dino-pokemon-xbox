@@ -1909,10 +1909,6 @@ void CityWorld::Draw(
         coneMat.baseColorFactor = { 0.98f, 0.42f, 0.06f, 1.0f };
         coneMat.roughnessFactor = 0.55f;
 
-        PbrMaterial hatMat;
-        hatMat.baseColorFactor = { 0.98f, 0.84f, 0.10f, 1.0f };
-        hatMat.roughnessFactor = 0.35f;
-
         for (const auto& ds : gp.damageSites)
         {
             if (ds.damage <= 0.01f) continue;
@@ -1985,10 +1981,9 @@ void CityWorld::Draw(
     // 4a2. Police Officers & Patrol Cruisers with Alternating Flashing Red/Blue Lightbars!
     if (!gp.policeUnits.empty())
     {
-        PbrMaterial redLight, blueLight, capMat;
+        PbrMaterial redLight, blueLight;
         redLight.baseColorFactor  = { 1.0f, 0.12f, 0.10f, 1.0f }; redLight.emissiveBoost  = 4.5f;
         blueLight.baseColorFactor = { 0.12f, 0.42f, 1.0f, 1.0f }; blueLight.emissiveBoost = 4.5f;
-        capMat.baseColorFactor    = { 0.08f, 0.14f, 0.34f, 1.0f }; capMat.roughnessFactor = 0.6f;
 
         for (const auto& pu : gp.policeUnits)
         {
@@ -2010,12 +2005,7 @@ void CityWorld::Draw(
                     oa.shoes  = { 0.08f, 0.08f, 0.10f, 1.0f };
                     m_playerModel.Draw(ctx, objectCB, boneCB, ow, fallbackWhite, shadowPass, transparentPass, { 1, 1, 1, 1 }, &oa);
                 }
-                if (!transparentPass)
-                {
-                    DrawUnitBox(ctx, objectCB, fallbackWhite,
-                        XMMatrixScaling(0.42f, 0.20f, 0.46f) * XMMatrixRotationY(pu.yaw)
-                        * XMMatrixTranslation(pu.pos.x, pu.pos.y + 1.88f, pu.pos.z), capMat, shadowPass);
-                }
+                // v3.0.0 audit fix: untextured box police cap removed; the sculpted officer head shows cleanly.
             }
         }
     }
@@ -2025,7 +2015,6 @@ void CityWorld::Draw(
     {
         PbrMaterial steelMat; steelMat.baseColorFactor = { 0.28f, 0.30f, 0.34f, 1.0f }; steelMat.metallicFactor = 0.82f; steelMat.roughnessFactor = 0.42f;
         PbrMaterial coneMat2; coneMat2.baseColorFactor = { 0.98f, 0.42f, 0.05f, 1.0f }; coneMat2.roughnessFactor = 0.55f;
-        PbrMaterial hatMat2;  hatMat2.baseColorFactor  = { 0.98f, 0.84f, 0.10f, 1.0f }; hatMat2.roughnessFactor  = 0.35f;
         for (const auto& b : gp.destructibleBuildings)
         {
             if (!b.collapsing && !b.collapsed && b.warningTimer <= 0.0f) continue;
