@@ -247,6 +247,8 @@ void Renderer::Reset()
     m_objectCB.Reset();
     m_boneCB.Reset();
     m_postCB.Reset();
+    m_carDamageCB.Reset();
+    for (int i = 0; i < 4; ++i) m_camInit[i] = false;
 
     // States and samplers.
     m_linearWrap.Reset();
@@ -312,6 +314,8 @@ bool Renderer::Init(void* coreWindowUnknown, uint32_t width, uint32_t height, co
     if (!makeCB(sizeof(ObjectCB), m_objectCB)) return false;
     if (!makeCB(sizeof(BoneCB), m_boneCB)) return false;
     if (!makeCB(sizeof(PostCB), m_postCB)) return false;
+    if (!makeCB(sizeof(CarDamageCB), m_carDamageCB)) return false;
+    { CarDamageCB z = {}; m_ctx->UpdateSubresource(m_carDamageCB.Get(), 0, nullptr, &z, 0, 0); }
 
     D3D11_SAMPLER_DESC sd = {};
     sd.Filter = D3D11_FILTER_ANISOTROPIC;
@@ -480,8 +484,8 @@ HRESULT Renderer::RenderFrame(
     m_ctx->OMSetDepthStencilState(m_dsDefault.Get(), 0);
     m_ctx->VSSetShader(m_shadowVS.Get(), nullptr, 0);
     m_ctx->PSSetShader(nullptr, nullptr, 0);
-    ID3D11Buffer* cbs[3] = { m_frameCB.Get(), m_objectCB.Get(), m_boneCB.Get() };
-    m_ctx->VSSetConstantBuffers(0, 3, cbs);
+    ID3D11Buffer* cbs[4] = { m_frameCB.Get(), m_objectCB.Get(), m_boneCB.Get(), m_carDamageCB.Get() };
+    m_ctx->VSSetConstantBuffers(0, 4, cbs);
 
     D3D11_VIEWPORT svp = { 0, 0, static_cast<float>(SHADOW_SIZE), static_cast<float>(SHADOW_SIZE), 0.0f, 1.0f };
     m_ctx->RSSetViewports(1, &svp);
@@ -493,7 +497,7 @@ HRESULT Renderer::RenderFrame(
         m_ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, &fcb, 0, 0);
         m_ctx->OMSetRenderTargets(0, nullptr, m_shadowNearDSV.Get());
         m_ctx->ClearDepthStencilView(m_shadowNearDSV.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
-        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, true, false);
+        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_carDamageCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, true, false);
     }
     // Far cascade (ShadowVS reads gLightViewProjNear, so bind lightVPFar into that slot for the far render)
     {
@@ -502,7 +506,7 @@ HRESULT Renderer::RenderFrame(
         m_ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, &fcb, 0, 0);
         m_ctx->OMSetRenderTargets(0, nullptr, m_shadowFarDSV.Get());
         m_ctx->ClearDepthStencilView(m_shadowFarDSV.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
-        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, true, false);
+        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_carDamageCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, true, false);
     }
 
     // =========================================================================
@@ -510,13 +514,13 @@ HRESULT Renderer::RenderFrame(
     // =========================================================================
     ID3D11RenderTargetView* hdrRTV = m_hdrRTV.Get();
     m_ctx->OMSetRenderTargets(1, &hdrRTV, m_dsv.Get());
-    float clearCol[4] = { fogRgb.x, fogRgb.y, fogRgb.z, 1.0f };
+    float clearCol[4] = { 0.04f, 0.05f, 0.07f, 1.0f }; // Dark cinema charcoal (zero white 4th quadrant!)
     m_ctx->ClearRenderTargetView(m_hdrRTV.Get(), clearCol);
     m_ctx->ClearDepthStencilView(m_dsv.Get(), D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
 
     ID3D11SamplerState* samps[3] = { m_linearWrap.Get(), m_linearClamp.Get(), m_shadowCmp.Get() };
     m_ctx->PSSetSamplers(0, 3, samps);
-    m_ctx->PSSetConstantBuffers(0, 2, cbs);
+    m_ctx->PSSetConstantBuffers(0, 4, cbs);
 
     ID3D11ShaderResourceView* globalSRVs[3] = {
         world.GetSkySRV() ? world.GetSkySRV() : m_fallbackWhite.Get(),
@@ -544,8 +548,9 @@ HRESULT Renderer::RenderFrame(
         float camDist = 7.4f;
         XMFLOAT3 target = { p.pos.x, p.pos.y + riderHeight, p.pos.z };
         XMFLOAT3 desiredCam = target;
+        bool aimingNow = pin.holdLT && (p.drivingVehicleIdx < 0) && !p.climbing && !p.swimming;
         float aimFovDeg = (p.equippedTool == ToolSlot::SniperRifle) ? 24.0f : gp.cfg.aimFov;
-        float fov = pin.holdLT ? XMConvertToRadians(aimFovDeg) : XMConvertToRadians(58.0f);
+        float fov = aimingNow ? XMConvertToRadians(aimFovDeg) : XMConvertToRadians(58.0f);
 
         if (p.inCutscene && p.cutsceneBeatIdx >= 0 && p.cutsceneBeatIdx < static_cast<int>(p.cutsceneBeats.size()))
         {
@@ -572,11 +577,11 @@ HRESULT Renderer::RenderFrame(
                 riderHeight = (seat.y - p.pos.y) + 1.55f;
                 target = { seat.x, seat.y + 1.45f, seat.z };
                 float baseRide = std::clamp(8.4f + (seat.y - p.pos.y) * 1.25f, 9.2f, 18.0f);
-                camDist = isFP ? 0.20f : (pin.holdLT ? baseRide * 0.60f : baseRide * kRideScale[cm]);
+                camDist = isFP ? 0.20f : (aimingNow ? baseRide * 0.60f : baseRide * kRideScale[cm]);
             }
             else
             {
-                camDist = isFP ? 0.20f : (pin.holdLT ? 3.2f : kFootDist[cm]);
+                camDist = isFP ? 0.20f : (aimingNow ? 3.2f : kFootDist[cm]);
             }
             if (isFP)
             {
@@ -596,7 +601,29 @@ HRESULT Renderer::RenderFrame(
                 };
             }
         }
-        XMFLOAT3 camPos = physics::ClampCameraAgainstAABBs(target, desiredCam, world.GetColliders());
+        XMFLOAT3 rawCamPos = physics::ClampCameraAgainstAABBs(target, desiredCam, world.GetColliders());
+        // v2.5: Smooth spring-damped third-person camera follow (instant snap on >18m teleports/cutscenes/FP)
+        bool isFirstPerson = (!p.inCutscene && std::clamp(p.cameraMode, 0, 3) == 3);
+        float dxC = rawCamPos.x - m_smoothCamPos[pi].x, dyC = rawCamPos.y - m_smoothCamPos[pi].y, dzC = rawCamPos.z - m_smoothCamPos[pi].z;
+        if (!m_camInit[pi] || p.inCutscene || isFirstPerson || (dxC * dxC + dyC * dyC + dzC * dzC) > 324.0f)
+        {
+            m_smoothCamPos[pi] = rawCamPos;
+            m_smoothTarget[pi] = target;
+            m_camInit[pi] = true;
+        }
+        else
+        {
+            float alphaP = 0.26f;
+            float alphaT = 0.34f;
+            m_smoothCamPos[pi].x += (rawCamPos.x - m_smoothCamPos[pi].x) * alphaP;
+            m_smoothCamPos[pi].y += (rawCamPos.y - m_smoothCamPos[pi].y) * alphaP;
+            m_smoothCamPos[pi].z += (rawCamPos.z - m_smoothCamPos[pi].z) * alphaP;
+            m_smoothTarget[pi].x += (target.x    - m_smoothTarget[pi].x) * alphaT;
+            m_smoothTarget[pi].y += (target.y    - m_smoothTarget[pi].y) * alphaT;
+            m_smoothTarget[pi].z += (target.z    - m_smoothTarget[pi].z) * alphaT;
+        }
+        XMFLOAT3 camPos = physics::ClampCameraAgainstAABBs(m_smoothTarget[pi], m_smoothCamPos[pi], world.GetColliders());
+        target = m_smoothTarget[pi];
         if (p.cameraShakeTimer > 0.0f)
         {
             float amp = p.cameraShakeTimer * 0.85f;
@@ -608,7 +635,7 @@ HRESULT Renderer::RenderFrame(
 
         XMMATRIX view = XMMatrixLookAtLH(XMLoadFloat3(&camPos), XMLoadFloat3(&target), XMVectorSet(0, 1, 0, 0));
         float aspect = vr.w / std::max(vr.h, 1.0f);
-        XMMATRIX proj = XMMatrixPerspectiveFovLH(fov, aspect, 0.15f, 2800.0f);
+        XMMATRIX proj = XMMatrixPerspectiveFovLH(fov, aspect, 0.15f, 3600.0f);
         XMMATRIX viewProj = view * proj;
         playerViewProjs[pi] = viewProj;
 
@@ -620,8 +647,8 @@ HRESULT Renderer::RenderFrame(
         XMStoreFloat4x4(&fcb.lightViewProjFar, lightVPFar);
         fcb.cameraPos = { camPos.x, camPos.y, camPos.z, totalTime };
         fcb.sunDir = { sunDirF.x, sunDirF.y, sunDirF.z, sunIntensity };
-        fcb.sunColor = { sunRgb.x, sunRgb.y, sunRgb.z, 0.00055f };
-        fcb.fogColor = { fogRgb.x, fogRgb.y, fogRgb.z, 560.0f };
+        fcb.sunColor = { sunRgb.x, sunRgb.y, sunRgb.z, 0.00048f };
+        fcb.fogColor = { fogRgb.x, fogRgb.y, fogRgb.z, 380.0f };
         float skyDayF = std::clamp(dayFactor * (1.0f - gp.weather.overcast * 0.35f) + gp.weather.lightningFlash * 0.65f, 0.0f, 1.0f);
         float ambInt  = std::max(0.32f, (0.38f + dayFactor * 0.62f) * gp.cfg.ambientIntensity * (1.0f - gp.weather.overcast * 0.22f) + gp.weather.lightningFlash * 0.45f);
         fcb.skyParams     = { skyDayF, nearRadius, ambInt, nightLampBoost };
@@ -642,12 +669,12 @@ HRESULT Renderer::RenderFrame(
         m_ctx->IASetInputLayout(m_pbrLayout.Get());
         m_ctx->VSSetShader(m_mainVS.Get(), nullptr, 0);
         m_ctx->PSSetShader(m_mainPS.Get(), nullptr, 0);
-        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, false, false);
+        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_carDamageCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, false, false);
 
         // 3c. Alpha-Blended Reflective Glass Pass
         m_ctx->OMSetDepthStencilState(m_dsDepthReadOnly.Get(), 0);
         m_ctx->OMSetBlendState(m_bsAlpha.Get(), blendFactor, 0xFFFFFFFF);
-        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, false, true);
+        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_carDamageCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, false, true);
         m_ctx->OMSetBlendState(nullptr, blendFactor, 0xFFFFFFFF);
     }
 
@@ -705,7 +732,7 @@ HRESULT Renderer::RenderFrame(
     // 4d. Composite (HDR + Bloom[0] -> Backbuffer with ACES + Vignette + single sRGB gamma)
     {
         m_ctx->PSSetShaderResources(0, 2, nullSRVs);
-        PostCB pc = { { 1.0f / m_width, 1.0f / m_height }, 1.15f, 0.32f, { 0, 0 }, 1.08f, 0.15f };
+        PostCB pc = { { 1.0f / m_width, 1.0f / m_height }, 1.25f, 0.22f, { 0, 0 }, 1.02f, 0.14f };
         m_ctx->UpdateSubresource(m_postCB.Get(), 0, nullptr, &pc, 0, 0);
         ID3D11RenderTargetView* rt = m_backbufferRTV.Get();
         m_ctx->OMSetRenderTargets(1, &rt, nullptr);
@@ -723,8 +750,10 @@ HRESULT Renderer::RenderFrame(
     hud.BeginFrame(static_cast<float>(m_width), static_cast<float>(m_height));
     for (int pi = 0; pi < activePlayers; ++pi)
     {
-        hud.DrawPlayerViewportHud(playerVps[pi], gp, gp.players[pi], input.GetPlayer(pi), playerViewProjs[pi], updaterStatus, daySpeed);
+        hud.DrawPlayerViewportHud(playerVps[pi], gp, gp.players[pi], input.GetPlayer(pi), playerViewProjs[pi], updaterStatus, daySpeed, activePlayers);
     }
+    if (activePlayers == 3)
+        hud.DrawThirdPlayerOverviewPanel({ m_width * 0.5f, m_height * 0.5f, m_width * 0.5f, m_height * 0.5f }, gp);
     if (activePlayers > 1)
         hud.DrawSplitDividers(static_cast<float>(m_width), static_cast<float>(m_height), activePlayers);
     hud.DrawFullScreenWorldMapIfOpen(gp, activePlayers, updaterStatus, daySpeed);

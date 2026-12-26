@@ -118,6 +118,7 @@ public:
         float& timeOfDay = m_timeOfDay;
 
         m_world.Init(m_renderer.GetDevice(), m_renderer.GetContext(), m_resolver, m_gameplay);
+        m_gameplay.buildingDoors = m_world.GetBuildingDoors();
         m_gameplay.EnsureEggsOutsideColliders(m_world.GetColliders());
 
         auto prevTime = std::chrono::steady_clock::now();

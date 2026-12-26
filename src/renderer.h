@@ -90,6 +90,10 @@ private:
     ComPtr<ID3D11Buffer> m_objectCB;
     ComPtr<ID3D11Buffer> m_boneCB;
     ComPtr<ID3D11Buffer> m_postCB;
+    ComPtr<ID3D11Buffer> m_carDamageCB;
+    XMFLOAT3 m_smoothCamPos[4] = {};
+    XMFLOAT3 m_smoothTarget[4] = {};
+    bool     m_camInit[4] = {};
 
     // States & samplers
     ComPtr<ID3D11SamplerState> m_linearWrap;

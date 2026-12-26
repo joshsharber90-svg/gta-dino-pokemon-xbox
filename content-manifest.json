@@ -8,120 +8,175 @@
     {
       "path": "data/game_config.json",
       "version": "2.4.0",
-      "sha256": "8133681ea5036de72e187963e57f3fcad787be3427adc68660364e9a001eb6c6",
-      "size": 1289
+      "sha256": "fe4ef8b8e33560e080c03b75d1ced343600d2c9f2f206c9748746cbdf8732253",
+      "size": 1289,
+      "bytes": 1290
     },
     {
       "path": "data/dinosaurs.json",
       "version": "2.4.0",
-      "sha256": "af56047151c0a9a094cae8b67a02355a8cf6168cce6a9bda636f115c383cdec9",
-      "size": 9537
+      "sha256": "dc1ae2b2583e789be40320fa4c95a9fb0b195407b3fa11c4d7cbff427f55bf38",
+      "size": 9537,
+      "bytes": 9538
     },
     {
       "path": "data/shops.json",
       "version": "2.4.0",
       "sha256": "c89dda167fab1e93ded5394f12683dbfc9283f885c734d2afd1e416bbbbd58aa",
-      "size": 3773
+      "size": 3773,
+      "bytes": 3773
     },
     {
       "path": "data/quests.json",
       "version": "2.4.0",
-      "sha256": "546bc2dba707719aebb5d101b3dad82e21593d042daed25ecc9165549f9e8bf0",
-      "size": 2966
+      "sha256": "3a252b887d71e08526ad6c104aa42d62664789a89e8012bc02dfc91399e368c2",
+      "size": 2966,
+      "bytes": 9405
     },
     {
       "path": "data/okc_layout.json",
       "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/data/okc_layout.json",
       "sha256": "c444cd059cda423fae5ef0892f196d142d3f0e1bededda0a845fcc3b79eb4a06",
       "size": 47788,
-      "version": "2.4.0"
+      "version": "2.4.0",
+      "bytes": 47788
     },
     {
       "path": "textures/okc_satellite.jpg",
       "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/textures/okc_satellite.jpg",
       "sha256": "3f6516c401935f398c73e5efca9df2590ce1a591883b7fa676c5c07db8b90b07",
       "size": 1298869,
-      "version": "2.4.0"
+      "version": "2.4.0",
+      "bytes": 1298869
     },
     {
       "path": "models/dino_egg.glb",
       "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/models/dino_egg.glb",
       "sha256": "2f220f4132d482c10cd52f45801cdf930b1567f8d6a75100463c939d4d07aeba",
       "size": 67068,
-      "version": "2.4.0"
+      "version": "2.4.0",
+      "bytes": 67068
     },
     {
       "path": "textures/okc_ground.jpg",
       "sha256": "53a755900734a58920eae0d80ab277b851b45dd0574ec6ae96bfcc41784491eb",
       "size": 532640,
-      "version": "2.4.0"
+      "version": "2.4.0",
+      "bytes": 532640
     },
     {
       "path": "textures/okc_roadmap.jpg",
       "sha256": "2531549c6a81914f0ba9ea78385e22600f1d9538d9cdfa86fee9a468d120bc01",
       "size": 472137,
-      "version": "2.4.0"
+      "version": "2.4.0",
+      "bytes": 472137
     },
     {
       "path": "textures/okc_storefronts.jpg",
       "sha256": "1484eb08714a1c0a470c0831e892dd606909e6ac7ad0ffd245d8b788cd8f7138",
       "size": 835489,
-      "version": "2.4.0"
+      "version": "2.4.0",
+      "bytes": 835489
     },
     {
       "path": "shaders/pbr.hlsl",
-      "sha256": "3b981773602674f95d3e2a685aa6c947b3c36b08d062d4efafa65fd573990a5e",
+      "sha256": "8ee885c9537850fb80a1c2bc605dd9366ca50d96c98705fd57fae2fa54d64caf",
       "size": 20461,
-      "version": "2.4.0"
+      "version": "2.4.0",
+      "bytes": 37131
     },
     {
       "path": "models/saddle.glb",
       "sha256": "38dc3a00ecae140ce67a38317e6ecf4d5ea6563e37c09916bf0dced55c87bc33",
       "size": 132800,
-      "version": "2.4.0"
+      "version": "2.4.0",
+      "bytes": 132800
     },
     {
       "path": "models/soldier.glb",
       "sha256": "92dcc6be483bd9d009527db10b47730597418d58542c0ade00798ba28ddd0f41",
       "size": 329580,
-      "version": "2.4.0"
+      "version": "2.4.0",
+      "bytes": 329580
     },
     {
       "path": "models/dilophosaurus.glb",
       "sha256": "e63c761f0549e8aaab5c6bc1f04f3e84f0575d9e5d269dbf1ab9071cead5b0c0",
       "size": 1217748,
-      "version": "2.4.0"
+      "version": "2.4.0",
+      "bytes": 1217748
     },
     {
       "path": "models/carnotaurus.glb",
       "sha256": "e654b38c70606a0934b38023f2e78778e96ef6e13e75c62d1fa7d42f800cdb25",
       "size": 1237484,
-      "version": "2.4.0"
+      "version": "2.4.0",
+      "bytes": 1237484
     },
     {
       "path": "models/pachycephalosaurus.glb",
       "sha256": "fb183decaa24349b21d97612d494c5c60b4dd6155dc4021757cc0592dd56b57a",
       "size": 1217760,
-      "version": "2.4.0"
+      "version": "2.4.0",
+      "bytes": 1217760
     },
     {
       "path": "models/allosaurus.glb",
       "sha256": "285fa3c49c1002e479fdcfdab8b8d8d8cf68f81b3e12516e9a8964550711fc5a",
       "size": 1237412,
-      "version": "2.4.0"
+      "version": "2.4.0",
+      "bytes": 1237412
     },
     {
       "path": "models/diplodocus.glb",
       "sha256": "1fdab1477dc56a3bdfbd8f0596f1563d845a62da9de5a01e4a5de0cf87227318",
       "size": 1288504,
-      "version": "2.4.0"
+      "version": "2.4.0",
+      "bytes": 1288504
     },
     {
       "path": "models/quetzalcoatlus.glb",
       "sha256": "5f6fe7fd48952b6d21f7014208c09079d7205567f844b5c93673b5cbdb749f55",
       "size": 1080308,
-      "version": "2.4.0"
+      "version": "2.4.0",
+      "bytes": 1080308
+    },
+    {
+      "path": "models/car_sedan.glb",
+      "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/models/car_sedan.glb",
+      "sha256": "231b9312e2412b020e9e668b383ab9e0d4c0cc1d6bc7b8b59835fc336075eb25",
+      "bytes": 116364
+    },
+    {
+      "path": "models/car_muscle.glb",
+      "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/models/car_muscle.glb",
+      "sha256": "8ec8390c427ebdd5e9887c4de538cc3bdf6cd92c51e584146c4fac2bf8141311",
+      "bytes": 123432
+    },
+    {
+      "path": "models/car_suv.glb",
+      "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/models/car_suv.glb",
+      "sha256": "9c62cf2e09f6d83704e1c67964f2d4686cd4be7ab657f19cb2bdee4bedcd5dd5",
+      "bytes": 120384
+    },
+    {
+      "path": "models/car_pickup.glb",
+      "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/models/car_pickup.glb",
+      "sha256": "e415f5aa4173661bf88b7ee50713d03bde97d0fa8dbad1497004f12bdf7e9308",
+      "bytes": 118052
+    },
+    {
+      "path": "models/car_police.glb",
+      "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/models/car_police.glb",
+      "sha256": "7acad703f29c45bdadeb498475634b7d17ee5790afd90fa96219d3f5857216b3",
+      "bytes": 138560
+    },
+    {
+      "path": "textures/ui_font.png",
+      "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/textures/ui_font.png",
+      "sha256": "b4e53bba2dde258796203250f785d58c961a22b4b966580b55b0349b94177908",
+      "bytes": 70890
     }
   ],
-  "version": "2.4.1"
+  "version": "2.5.0"
 }

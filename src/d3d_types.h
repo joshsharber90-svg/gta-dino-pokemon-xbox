@@ -53,6 +53,15 @@ struct alignas(16) BoneCB
     XMFLOAT4X4 bones[MAX_BONES];
 };
 
+static constexpr int MAX_CAR_IMPACTS = 8;
+
+struct alignas(16) CarDamageCB
+{
+    XMFLOAT4 impactPosRad[MAX_CAR_IMPACTS];   // xyz = local impact point, w = radius
+    XMFLOAT4 impactDirDepth[MAX_CAR_IMPACTS]; // xyz = local inward dir, w = crush depth
+    XMFLOAT4 damageFlags;                     // x = impactCount, y = charredWreck (0..1), z = halfW, w = halfL
+};
+
 struct alignas(16) PostCB
 {
     XMFLOAT2 texelSize;
@@ -82,6 +91,7 @@ struct PbrMaterial
     bool  normalFlipY = false;
     bool  nightEmissive = false;
     uint8_t bodyPart = 0; // 0=None, 1=Skin, 2=Hair, 3=Jacket, 4=Pants, 5=Shoes, 6=Eyes
+    uint8_t surfaceType = 0; // 0=Standard, 1=Glass, 2=Water, 3=DinoSkin, 4=SatelliteGround, 5=BuildingFacade, 6=RoadAsphalt
     ComPtr<ID3D11ShaderResourceView> baseColorSRV;
     ComPtr<ID3D11ShaderResourceView> normalSRV;
     ComPtr<ID3D11ShaderResourceView> roughSRV;

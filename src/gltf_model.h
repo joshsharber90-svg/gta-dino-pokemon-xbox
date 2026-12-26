@@ -89,6 +89,7 @@ public:
     void UpdateAnimation(int animIndex, float timeSec);
     void ApplyUpperBodyPose(const UpperBodyPose& pose);
     void ApplyDinoAmbientPose(float timeSec, float seed, bool isHerbivore, bool isFlyer, bool isMoving, float speed);
+    void ApplyFlyerWingPose(float flapPhase, float flapAmp, float glideBlend, float bankRoll, float pitch, float timeSec);
     XMMATRIX GetJointWorldMatrix(const char* nameSubstr) const;
     XMMATRIX GetRightHandWorldMatrix(const XMMATRIX& modelRootWorld) const;
     XMMATRIX GetLeftHandWorldMatrix(const XMMATRIX& modelRootWorld) const;
@@ -101,7 +102,8 @@ public:
         bool shadowPass,
         bool transparentPass = false,
         const XMFLOAT4& tintMul = { 1.0f, 1.0f, 1.0f, 1.0f },
-        const HumanAppearance* appearance = nullptr
+        const HumanAppearance* appearance = nullptr,
+        uint8_t surfaceTypeOverride = 0
     ) const;
 
     float GetMinY() const { return m_minY; }
@@ -128,7 +130,8 @@ private:
         bool shadowPass,
         bool transparentPass,
         const XMFLOAT4& tintMul,
-        const HumanAppearance* appearance) const;
+        const HumanAppearance* appearance,
+        uint8_t surfaceTypeOverride = 0) const;
     void UploadNodePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB) const;
 
     std::vector<PbrMaterial> m_materials;

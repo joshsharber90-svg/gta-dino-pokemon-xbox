@@ -628,6 +628,58 @@ void GltfModel::ApplyDinoAmbientPose(float timeSec, float seed, bool isHerbivore
     ComputeWorldMatrices();
 }
 
+
+void GltfModel::ApplyFlyerWingPose(float flapPhase, float flapAmp, float glideBlend, float bankRoll, float pitch, float timeSec)
+{
+    auto mulRot = [](GltfNode& n, float rx, float ry, float rz) {
+        if (std::fabs(rx) + std::fabs(ry) + std::fabs(rz) < 1e-4f) return;
+        XMVECTOR qBase = XMLoadFloat4(&n.animR);
+        XMVECTOR qAdd  = XMQuaternionRotationRollPitchYaw(rx, ry, rz);
+        XMStoreFloat4(&n.animR, XMQuaternionNormalize(XMQuaternionMultiply(qAdd, qBase)));
+    };
+
+    // Asymmetric bird/pterosaur wingbeat: faster powerful downstroke, arched slower recovery upstroke!
+    float s = std::sin(flapPhase);
+    float asym = s + 0.22f * std::sin(2.0f * flapPhase - 0.55f);
+    // Outer wingtip lags ~0.85 rad behind inner shoulder for fluid aero flex!
+    float outerLag = std::sin(flapPhase - 0.85f) + 0.18f * std::sin(2.0f * (flapPhase - 0.85f));
+    float thermal  = std::sin(timeSec * 1.35f) * 0.045f + std::cos(timeSec * 0.82f) * 0.03f;
+
+    float activeFlap = flapAmp * (1.0f - glideBlend * 0.86f);
+    // Dihedral upward sweep when soaring/gliding, tucked slightly when diving
+    float glideDihedral = glideBlend * (0.14f - std::clamp(pitch, -0.35f, 0.45f) * 0.35f);
+    float innerAngle = asym * activeFlap * 0.62f + glideDihedral + thermal * glideBlend;
+    float outerAngle = outerLag * activeFlap * 0.72f + glideDihedral * 0.55f - thermal * 1.4f * glideBlend;
+    // Forward/backward wing sweep during downstroke vs upstroke
+    float wingSweep  = std::cos(flapPhase) * activeFlap * 0.18f - std::max(0.0f, pitch) * 0.28f;
+    // Subtle vertical body heave synced to each downstroke!
+    float bodyHeave  = -std::sin(flapPhase - 0.42f) * activeFlap * 0.14f;
+    float bodyPitch  = std::cos(flapPhase - 0.3f) * activeFlap * 0.06f;
+
+    for (auto& n : m_nodes)
+    {
+        if (n.name == "WingL_In")
+            mulRot(n, 0.0f, wingSweep, -innerAngle - bankRoll * 0.12f);
+        else if (n.name == "WingL_Out")
+            mulRot(n, 0.0f, wingSweep * 0.6f, -outerAngle);
+        else if (n.name == "WingR_In")
+            mulRot(n, 0.0f, -wingSweep, innerAngle - bankRoll * 0.12f);
+        else if (n.name == "WingR_Out")
+            mulRot(n, 0.0f, -wingSweep * 0.6f, outerAngle);
+        else if (n.name == "Torso")
+        {
+            n.animT.y += bodyHeave;
+            mulRot(n, bodyPitch, 0.0f, 0.0f);
+        }
+        else if (n.name == "Head")
+        {
+            // Aerodynamic head stabilization: counter-pitch & look slightly into turns!
+            mulRot(n, -bodyPitch * 0.75f - pitch * 0.25f, -bankRoll * 0.35f, 0.0f);
+        }
+    }
+    ComputeWorldMatrices();
+}
+
 void GltfModel::ApplyUpperBodyPose(const UpperBodyPose& pose)
 {
     if (!pose.active) return;
@@ -961,7 +1013,8 @@ void GltfModel::DrawLegacy(
     bool shadowPass,
     bool transparentPass,
     const XMFLOAT4& tintMul,
-    const HumanAppearance* appearance) const
+    const HumanAppearance* appearance,
+    uint8_t surfaceTypeOverride) const
 {
     UINT stride = sizeof(PbrVertex);
     UINT offset = 0;
@@ -1048,9 +1101,10 @@ void GltfModel::DrawLegacy(
                     mat->uvScale,
                     mat->emissiveBoost
                 };
+                float surfFlag = (surfaceTypeOverride > 0) ? static_cast<float>(surfaceTypeOverride) : (mat->surfaceType > 0 ? static_cast<float>(mat->surfaceType) : (mat->isGlass ? 1.0f : 0.0f));
                 ocb.extraFlags = {
                     mat->normalFlipY ? 1.0f : 0.0f,
-                    mat->isGlass ? 1.0f : 0.0f,
+                    surfFlag,
                     mat->alphaCutoff,
                     mat->nightEmissive ? 1.0f : 0.0f
                 };
@@ -1069,7 +1123,7 @@ void GltfModel::DrawLegacy(
                 ocb.baseColorFactor = tintMul;
                 ocb.pbrFactors = { 0.0f, 0.7f, 0.0f, (useSkin && prim.hasSkin) ? 1.0f : 0.0f };
                 ocb.texFlags = { 0.0f, 0.0f, 1.0f, 0.0f };
-                ocb.extraFlags = { 0.0f, 0.0f, 0.0f, 0.0f };
+                ocb.extraFlags = { 0.0f, static_cast<float>(surfaceTypeOverride), 0.0f, 0.0f };
                 if (!shadowPass)
                 {
                     ID3D11ShaderResourceView* srvs[3] = { fallbackWhite, fallbackWhite, fallbackWhite };
@@ -1095,11 +1149,12 @@ void GltfModel::Draw(
     bool shadowPass,
     bool transparentPass,
     const XMFLOAT4& tintMul,
-    const HumanAppearance* appearance) const
+    const HumanAppearance* appearance,
+    uint8_t surfaceTypeOverride) const
 {
     if (!m_batched)
     {
-        DrawLegacy(ctx, objectCB, boneCB, rootWorld, fallbackWhite, shadowPass, transparentPass, tintMul, appearance);
+        DrawLegacy(ctx, objectCB, boneCB, rootWorld, fallbackWhite, shadowPass, transparentPass, tintMul, appearance, surfaceTypeOverride);
         return;
     }
 
@@ -1162,9 +1217,10 @@ void GltfModel::Draw(
                 mat->uvScale,
                 mat->emissiveBoost
             };
+            float surfFlag = (surfaceTypeOverride > 0) ? static_cast<float>(surfaceTypeOverride) : (mat->surfaceType > 0 ? static_cast<float>(mat->surfaceType) : (mat->isGlass ? 1.0f : 0.0f));
             ocb.extraFlags = {
                 mat->normalFlipY ? 1.0f : 0.0f,
-                mat->isGlass ? 1.0f : 0.0f,
+                surfFlag,
                 mat->alphaCutoff,
                 mat->nightEmissive ? 1.0f : 0.0f
             };
@@ -1180,7 +1236,7 @@ void GltfModel::Draw(
             ocb.baseColorFactor = tintMul;
             ocb.pbrFactors = { 0.0f, 0.7f, 0.0f, m_batchesUseNodePalette ? 1.0f : 0.0f };
             ocb.texFlags = { 0.0f, 0.0f, 1.0f, 0.0f };
-            ocb.extraFlags = { 0.0f, 0.0f, 0.0f, 0.0f };
+            ocb.extraFlags = { 0.0f, static_cast<float>(surfaceTypeOverride), 0.0f, 0.0f };
             ID3D11ShaderResourceView* srvs[3] = { fallbackWhite, fallbackWhite, fallbackWhite };
             ctx->PSSetShaderResources(0, 3, srvs);
         }

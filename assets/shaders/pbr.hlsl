@@ -1,4 +1,4 @@
-// Native DirectX 11 PBR + 2-Cascade CSM + Transparent Glass + Day/Night Sky Shader
+// Native DirectX 11 Cinema-Grade PBR + 2-Cascade CSM + Procedural Architecture + Organic Dino Skin + Volumetric Sky
 // Outputs linear HDR color (tone mapping, bloom, vignette, and single sRGB gamma happen in post.hlsl).
 
 cbuffer FrameCB : register(b0)
@@ -8,10 +8,10 @@ cbuffer FrameCB : register(b0)
     row_major float4x4 gViewProj;
     row_major float4x4 gLightViewProjNear;
     row_major float4x4 gLightViewProjFar;
-    float4   gCameraPos;   // xyz = pos, w = time
-    float4   gSunDir;      // xyz = dir TO sun, w = sunIntensity
-    float4   gSunColor;    // rgb = color, w = fog density
-    float4   gFogColor;    // rgb = color, w = fog start
+    float4   gCameraPos;     // xyz = pos, w = time
+    float4   gSunDir;        // xyz = dir TO sun, w = sunIntensity
+    float4   gSunColor;      // rgb = color, w = fog density
+    float4   gFogColor;      // rgb = color, w = fog start
     float4   gSkyParams;     // x = dayFactor, y = cascadeSplitDist, z = ambientIntensity, w = nightLampBoost
     float4   gWeatherParams; // x = sunsetW, y = wetness, z = overcast, w = lightningFlash
 };
@@ -23,12 +23,19 @@ cbuffer ObjectCB : register(b1)
     float4   gBaseColorFactor;
     float4   gPbrFactors;  // x = metallic, y = roughness, z = hasNormalMap, w = isSkinned
     float4   gTexFlags;    // x = hasBaseColorTex, y = hasRoughTex, z = uvScale, w = emissiveBoost
-    float4   gExtraFlags;  // x = normalFlipY, y = isGlass, z = alphaCutoff, w = nightEmissive
+    float4   gExtraFlags;  // x = normalFlipY, y = surfaceType (0=Std,1=Glass,2=Water,3=DinoSkin,4=SatGround,5=Facade,6=Road), z = alphaCutoff, w = nightEmissive
 };
 
 cbuffer BoneCB : register(b2)
 {
     row_major float4x4 gBones[96];
+};
+
+cbuffer CarDamageCB : register(b3)
+{
+    float4 gCarImpactPosRad[8];   // xyz = local pos, w = radius
+    float4 gCarImpactDirDepth[8]; // xyz = local inward dir, w = depth
+    float4 gCarDamageFlags;       // x = impactCount, y = charredWreck (0..1), z = halfW, w = halfL
 };
 
 Texture2D gBaseColorTex  : register(t0);
@@ -61,6 +68,7 @@ struct VSOutput
     float2 uv            : TEXCOORD3;
     float4 shadowPosNear : TEXCOORD4;
     float4 shadowPosFar  : TEXCOORD5;
+    float  dentAmount    : TEXCOORD6;
 };
 
 void ApplySkinning(VSInput input, out float3 localPos, out float3 localNorm, out float3 localTan)
@@ -99,18 +107,73 @@ void ApplySkinning(VSInput input, out float3 localPos, out float3 localNorm, out
     }
 }
 
+
+void ApplyCarCrumple(inout float3 localPos, inout float3 localNorm, out float outDent)
+{
+    outDent = 0.0f;
+    int count = (int)gCarDamageFlags.x;
+    if (count <= 0) return;
+
+    float halfW = max(gCarDamageFlags.z, 0.75f);
+    float halfL = max(gCarDamageFlags.w, 1.80f);
+
+    // Realistic crumple-zone stiffness: front/rear hood & bumpers crumple deeply (1.25x),
+    // doors/fenders crumple moderately (0.95x), reinforced A/B/C cabin pillars & roof resist (0.45x)!
+    float absZ = abs(localPos.z) / halfL;
+    float stiff = (absZ > 0.56f) ? 1.25f : ((localPos.y > 1.05f) ? 0.45f : 0.95f);
+
+    float3 totalDisp = float3(0.0f, 0.0f, 0.0f);
+    float3 nrmBend   = float3(0.0f, 0.0f, 0.0f);
+
+    [loop]
+    for (int i = 0; i < count && i < 8; ++i)
+    {
+        float3 impPos = gCarImpactPosRad[i].xyz;
+        float  rad    = max(gCarImpactPosRad[i].w, 0.25f);
+        float3 impDir = gCarImpactDirDepth[i].xyz;
+        float  depth  = gCarImpactDirDepth[i].w;
+
+        float3 delta = localPos - impPos;
+        float  dist  = length(delta);
+        if (dist < rad)
+        {
+            float falloff = pow(saturate(1.0f - dist / rad), 1.6f);
+            // High-frequency sheet-metal buckle/wrinkle crease along the dent edge!
+            float crease = sin(localPos.x * 19.0f + localPos.z * 17.0f + i * 2.3f) * cos(localPos.y * 23.0f - localPos.z * 13.0f);
+            float dispMag = falloff * depth * stiff;
+            totalDisp += impDir * dispMag + localNorm * (crease * dispMag * 0.14f);
+
+            // Perturb vertex normal radially around the dent bowl so lighting catches every real crease!
+            float3 radial = (dist > 0.001f) ? (delta / dist) : float3(0.0f, 1.0f, 0.0f);
+            nrmBend += (radial * (1.0f - falloff) - impDir * 0.35f) * (falloff * depth * 1.4f);
+            outDent = max(outDent, saturate(falloff * depth * 2.2f));
+        }
+    }
+
+    // Clamp displacement safely so vertices never invert through the opposite side of the car!
+    float dispLen = length(totalDisp);
+    float maxSafe = min(halfW * 0.58f, 0.55f);
+    if (dispLen > maxSafe) totalDisp *= (maxSafe / dispLen);
+    localPos += totalDisp;
+    localPos.y = max(localPos.y, 0.10f); // never push sheet metal below the ground
+    localNorm = normalize(localNorm + nrmBend);
+}
+
 VSOutput MainVS(VSInput input)
 {
     VSOutput o;
     float3 lp, ln, lt;
     ApplySkinning(input, lp, ln, lt);
+    float dentAmt = 0.0f;
+    ApplyCarCrumple(lp, ln, dentAmt);
+    o.dentAmount = dentAmt;
 
     float4 worldP = mul(float4(lp, 1.0f), gWorld);
     o.worldPos      = worldP.xyz;
     o.posH          = mul(worldP, gViewProj);
     o.worldNormal   = normalize(mul(ln, (float3x3)gNormalMatrix));
     o.worldTangent  = float4(normalize(mul(lt, (float3x3)gWorld)), input.tangent.w);
-    o.uv            = input.uv * abs(gTexFlags.z); // negative uvScale marks grass (see MainPS)
+    o.uv            = input.uv * abs(gTexFlags.z); // negative uvScale marks grass
     o.shadowPosNear = mul(worldP, gLightViewProjNear);
     o.shadowPosFar  = mul(worldP, gLightViewProjFar);
     return o;
@@ -120,6 +183,8 @@ float4 ShadowVS(VSInput input) : SV_POSITION
 {
     float3 lp, ln, lt;
     ApplySkinning(input, lp, ln, lt);
+    float dummyDent = 0.0f;
+    ApplyCarCrumple(lp, ln, dummyDent);
     float4 worldP = mul(float4(lp, 1.0f), gWorld);
     return mul(worldP, gLightViewProjNear);
 }
@@ -172,7 +237,7 @@ float SampleShadowCascade(Texture2D smap, float4 shadowPos, float NdotL, float b
     if (uv.x < 0.01f || uv.x > 0.99f || uv.y < 0.01f || uv.y > 0.99f || proj.z > 1.0f || proj.z < 0.0f)
         return 1.0f;
 
-    float bias = max(0.0018f * (1.0f - NdotL), 0.0005f) * biasScale;
+    float bias = max(0.0016f * (1.0f - NdotL), 0.00045f) * biasScale;
     float texel = 1.0f / 2048.0f;
     float shadow = 0.0f;
     [unroll]
@@ -202,18 +267,6 @@ float SampleCSM(float4 shadowNear, float4 shadowFar, float camDist, float NdotL)
     return SampleShadowCascade(gShadowMapFar, shadowFar, NdotL, 1.6f);
 }
 
-float3 SampleSkyColor(float3 dir)
-{
-    float dayF = gSkyParams.x;
-    float3 rawSky = pow(max(gSkyEquirect.Sample(gLinearClamp, DirToEquirectUV(dir)).rgb, 0.0001f), 2.2f);
-    float3 nightTint = float3(0.05f, 0.08f, 0.17f);
-    float3 sunsetTint = float3(1.18f, 0.72f, 0.48f);
-    float sunsetWeight = saturate(1.0f - abs(dayF - 0.35f) * 3.2f) * 0.65f;
-    float3 dayCol = lerp(rawSky, rawSky * sunsetTint, sunsetWeight);
-    return lerp(nightTint + rawSky * 0.08f, dayCol, saturate(dayF));
-}
-
-
 float Hash21(float2 p)
 {
     p = frac(p * float2(123.34f, 456.21f));
@@ -233,8 +286,53 @@ float ValueNoise2D(float2 p)
     return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
 }
 
+float FbmClouds(float2 p)
+{
+    float v = 0.0f;
+    float a = 0.52f;
+    float2x2 rot = float2x2(0.80f, -0.60f, 0.60f, 0.80f);
+    [unroll]
+    for (int i = 0; i < 4; ++i)
+    {
+        v += a * ValueNoise2D(p);
+        p = mul(p, rot) * 2.06f + float2(11.3f, 7.1f);
+        a *= 0.48f;
+    }
+    return v;
+}
+
+float3 SampleSkyColor(float3 dir)
+{
+    float dayF = saturate(gSkyParams.x);
+    float yUp = saturate(dir.y);
+    float3 rawSky = pow(max(gSkyEquirect.Sample(gLinearClamp, DirToEquirectUV(dir)).rgb, 0.0001f), 2.2f);
+
+    // Rich Rayleigh atmospheric zenith-to-horizon gradient blended with equirect HDR sky
+    float3 dayZenith  = float3(0.11f, 0.27f, 0.62f);
+    float3 dayHorizon = float3(0.46f, 0.66f, 0.88f);
+    float3 physDay = lerp(dayHorizon, dayZenith, pow(yUp, 0.52f));
+    float3 dayCol = lerp(physDay, rawSky * float3(0.92f, 0.96f, 1.04f), 0.38f);
+
+    float3 sunsetTint = float3(1.22f, 0.68f, 0.42f);
+    float sunsetWeight = saturate(gWeatherParams.x) * 0.72f;
+    dayCol = lerp(dayCol, dayCol * sunsetTint, sunsetWeight);
+
+    float3 nightZenith  = float3(0.012f, 0.020f, 0.055f);
+    float3 nightHorizon = float3(0.032f, 0.048f, 0.095f);
+    float3 nightCol = lerp(nightHorizon, nightZenith, pow(yUp, 0.65f)) + rawSky * 0.04f;
+    return lerp(nightCol, dayCol, dayF);
+}
+
 float4 MainPS(VSOutput input) : SV_TARGET
 {
+    int surfType = (int)round(gExtraFlags.y); // 0=Std, 1=Glass, 2=Water, 3=DinoSkin, 4=SatGround, 5=Facade, 6=Road
+    bool isGlass      = (surfType == 1);
+    bool isWaterSurf  = (surfType == 2);
+    bool isDinoSkin   = (surfType == 3);
+    bool isSatGround  = (surfType == 4);
+    bool isFacade     = (surfType == 5);
+    bool isRoadSurf   = (surfType == 6);
+
     float4 baseSample = float4(1.0f, 1.0f, 1.0f, 1.0f);
     if (gTexFlags.x > 0.5f)
     {
@@ -242,8 +340,7 @@ float4 MainPS(VSOutput input) : SV_TARGET
         baseSample.rgb = pow(max(baseSample.rgb, 0.0001f), 2.2f);
         if (gTexFlags.z < 0.0f)
         {
-            // Grass: break up the repeating tile by blending a rotated, rescaled second sample,
-            // plus subtle large-scale world-space brightness variation.
+            // Grass: break up repeating tile with rotated second sample + macro variation
             float2 uvB = float2(input.uv.x * 0.62f - input.uv.y * 0.78f, input.uv.x * 0.78f + input.uv.y * 0.62f) * 0.53f + float2(0.37f, 0.61f);
             float3 sampleB = pow(max(gBaseColorTex.Sample(gLinearWrap, uvB).rgb, 0.0001f), 2.2f);
             float2 wp = input.worldPos.xz;
@@ -286,99 +383,346 @@ float4 MainPS(VSOutput input) : SV_TARGET
 
     float3 camVec = gCameraPos.xyz - input.worldPos;
     float camDist = length(camVec);
+    float3 V = camVec / max(camDist, 0.0001f);
 
-    // v2.4.0 Video-level up-close world-space micro-detail for grass, asphalt, concrete & facades
-    float detailFade = saturate(1.0f - (camDist - 16.0f) / 48.0f);
-    if (detailFade > 0.01f && gExtraFlags.y < 0.5f && gTexFlags.w < 0.1f)
+    float detailFade = saturate(1.0f - (camDist - 22.0f) / 68.0f);
+    float extraEmissive = 0.0f;
+    float3 extraEmissiveCol = float3(1.0f, 0.85f, 0.58f);
+
+    // =========================================================================
+    // 1. EXPLICIT ANIMATED WATER SHADER (ONLY on StaticMatBucket::Water — NEVER on roads!)
+    // =========================================================================
+    if (isWaterSurf)
     {
         float2 wp = input.worldPos.xz;
-        if (input.worldNormal.y > 0.85f && input.worldPos.y < 0.65f)
+        float t = gCameraPos.w;
+        float2 w1 = wp * 0.65f + float2(t * 0.35f, t * 0.22f);
+        float2 w2 = wp * 1.45f + float2(-t * 0.28f, t * 0.41f);
+        float2 w3 = wp * 3.10f + float2(t * 0.55f, -t * 0.48f);
+        float h1 = sin(w1.x * 2.1f + cos(w1.y * 1.9f)) * 0.5f + cos(w2.x * 1.7f - w2.y * 2.3f) * 0.35f;
+        float h2 = (ValueNoise2D(w3) - 0.5f) * 0.65f;
+        float wx = cos(w1.x * 2.1f) * 0.22f - sin(w2.x * 1.7f) * 0.16f + h2 * 0.22f;
+        float wz = -sin(w1.y * 1.9f) * 0.22f + cos(w2.y * 2.3f) * 0.16f + (ValueNoise2D(w3 + float2(1.7f, 0.9f)) - 0.5f) * 0.22f;
+        N = normalize(float3(wx, 1.0f, wz));
+        float fresW = pow(saturate(1.0f - max(dot(N, V), 0.0f)), 4.0f);
+        float3 deepWater   = float3(0.015f, 0.075f, 0.125f);
+        float3 shallowTeal = float3(0.035f, 0.165f, 0.205f);
+        albedo = lerp(deepWater, shallowTeal, saturate(0.45f + h1 * 0.35f));
+        metallic = 0.04f;
+        roughness = 0.06f + saturate(abs(h2)) * 0.06f;
+        albedo = lerp(albedo, SampleSkyColor(reflect(-V, N)) * 0.38f, fresW * 0.42f);
+    }
+    // =========================================================================
+    // 2. ORGANIC PBR DINOSAUR SKIN, SCALES & WING MEMBRANE SHADER
+    // =========================================================================
+    else if (isDinoSkin)
+    {
+        float3 wp3 = input.worldPos;
+        // v2.5 Ultra-Detailed High-Res 3D Cellular Voronoi Reptilian Scales + Pebble Micro-Bumps + Skin Wrinkles
+        float3 p3 = wp3 * 14.5f;
+        float3 cBase = floor(p3), f3 = frac(p3);
+        float d1 = 8.0f, d2 = 8.0f;
+        [unroll] for (int ix = -1; ix <= 1; ++ix)
         {
-            float nMacro = ValueNoise2D(wp * 0.42f);
-            float nMid   = ValueNoise2D(wp * 3.8f);
-            float nFine  = ValueNoise2D(wp * 16.5f);
-            float nMicro = ValueNoise2D(wp * 42.0f);
-            bool isGrass = (albedo.g > albedo.r * 1.12f && albedo.g > albedo.b * 1.12f);
-            bool isWater = (albedo.b > albedo.r * 1.25f && albedo.b > albedo.g * 1.02f);
-            if (isGrass)
+            [unroll] for (int iz = -1; iz <= 1; ++iz)
             {
-                // Multi-octave grass blades, sun-kissed tips, soil depth & dew specular
-                float blades = saturate(nFine * 0.55f + nMicro * 0.45f);
-                float patch  = (nMacro - 0.5f) * 0.24f + (nMid - 0.5f) * 0.14f;
-                float3 lushTip  = albedo * float3(1.18f, 1.26f, 0.92f);
-                float3 soilRoot = albedo * float3(0.62f, 0.58f, 0.42f);
-                float3 grassCol = lerp(soilRoot, lushTip, blades) * (1.0f + patch);
-                albedo = lerp(albedo, grassCol, detailFade * 0.82f);
-                float gx = (ValueNoise2D(wp * 18.0f + float2(0.15f, 0.0f)) - nFine) * 1.4f;
-                float gz = (ValueNoise2D(wp * 18.0f + float2(0.0f, 0.15f)) - nFine) * 1.4f;
-                N = normalize(N + float3(gx, 0.0f, gz) * detailFade * 0.42f);
-                roughness = clamp(lerp(roughness, 0.58f + (1.0f - blades) * 0.34f, detailFade * 0.75f), 0.22f, 0.98f);
-            }
-            else if (isWater)
-            {
-                // v2.4 Realistic Animated OKC Water (Bricktown Canal, Myriad & Scissortail Ponds)
-                float t = gCameraPos.w;
-                float2 w1 = wp * 0.65f + float2(t * 0.35f, t * 0.22f);
-                float2 w2 = wp * 1.45f + float2(-t * 0.28f, t * 0.41f);
-                float2 w3 = wp * 3.10f + float2(t * 0.55f, -t * 0.48f);
-                float h1 = sin(w1.x * 2.1f + cos(w1.y * 1.9f)) * 0.5f + cos(w2.x * 1.7f - w2.y * 2.3f) * 0.35f;
-                float h2 = (ValueNoise2D(w3) - 0.5f) * 0.65f;
-                float wx = cos(w1.x * 2.1f) * 0.26f - sin(w2.x * 1.7f) * 0.20f + h2 * 0.28f;
-                float wz = -sin(w1.y * 1.9f) * 0.26f + cos(w2.y * 2.3f) * 0.20f + (ValueNoise2D(w3 + float2(1.7f, 0.9f)) - 0.5f) * 0.28f;
-                N = normalize(float3(wx, 1.0f, wz));
-                float3 Vw = normalize(camVec);
-                float fresW = pow(saturate(1.0f - max(dot(N, Vw), 0.0f)), 4.0f);
-                float3 deepWater = float3(0.02f, 0.11f, 0.18f);
-                float3 shallowTeal = float3(0.05f, 0.24f, 0.30f);
-                albedo = lerp(deepWater, shallowTeal, saturate(0.45f + h1 * 0.35f));
-                metallic = 0.05f;
-                roughness = 0.06f + saturate(abs(h2)) * 0.08f;
-                // Add crisp Fresnel sky tint directly via albedo boost for grazing angles
-                albedo = lerp(albedo, float3(0.32f, 0.52f, 0.68f), fresW * 0.48f);
-            }
-            else if (!isWater)
-            {
-                float lum = dot(albedo, float3(0.299f, 0.587f, 0.114f));
-                if (lum < 0.14f)
-                {
-                    // Asphalt aggregate grain & subtle micro-sparkle
-                    float agg = (nMicro - 0.5f) * 0.30f + (nFine - 0.5f) * 0.18f + (nMacro - 0.5f) * 0.10f;
-                    albedo = max(albedo * (1.0f + agg * detailFade), 0.004f);
-                    float ax = (ValueNoise2D(wp * 28.0f + float2(0.1f, 0.0f)) - nMicro) * 0.9f;
-                    float az = (ValueNoise2D(wp * 28.0f + float2(0.0f, 0.1f)) - nMicro) * 0.9f;
-                    N = normalize(N + float3(ax, 0.0f, az) * detailFade * 0.28f);
-                    roughness = clamp(lerp(roughness, 0.56f + nFine * 0.32f, detailFade * 0.7f), 0.35f, 0.96f);
-                }
-                else
-                {
-                    // Concrete sidewalk grain & subtle expansion joints every 2.0m
-                    float2 joint = abs(frac(wp * 0.5f) - 0.5f);
-                    float seam = smoothstep(0.475f, 0.495f, max(joint.x, joint.y));
-                    float grain = (nFine - 0.5f) * 0.14f + (nMicro - 0.5f) * 0.10f;
-                    albedo = max(albedo * (1.0f + grain * detailFade) * (1.0f - seam * 0.18f * detailFade), 0.01f);
-                    roughness = clamp(roughness + (nFine - 0.5f) * 0.12f * detailFade, 0.30f, 0.96f);
-                }
+                float3 nOff = float3(ix, 0.0f, iz);
+                float3 cId  = cBase + nOff;
+                float hA = frac(sin(dot(cId, float3(127.1f, 311.7f, 74.7f))) * 43758.5453f);
+                float hB = frac(sin(dot(cId, float3(269.5f, 183.3f, 246.1f))) * 43758.5453f);
+                float3 pt = nOff + float3(0.2f + 0.6f * hA, 0.5f, 0.2f + 0.6f * hB) - f3;
+                float dd = dot(pt, pt);
+                if (dd < d1) { d2 = d1; d1 = dd; }
+                else if (dd < d2) { d2 = dd; }
             }
         }
-        else if (abs(input.worldNormal.y) < 0.45f)
+        float vorScale   = saturate((sqrt(d2) - sqrt(d1)) * 4.2f);
+        float2 sp        = float2(wp3.x * 11.5f + wp3.z * 8.2f, wp3.y * 13.0f - wp3.z * 6.4f);
+        float scaleLarge = vorScale * 0.72f + ValueNoise2D(sp * 0.9f) * 0.28f;
+        float scaleFine  = ValueNoise2D(sp * 4.2f) * 0.65f + vorScale * 0.35f;
+        float scaleMicro = ValueNoise2D(sp * 14.0f);
+        float mottling   = ValueNoise2D(wp3.xz * 2.1f + wp3.y * 1.6f) * 0.6f + (0.5f + 0.5f * sin(wp3.x * 2.8f + wp3.z * 2.2f)) * 0.4f;
+
+        // Rich organic skin tonal depth: darker dorsal ridges, warmer earthy underbelly, subtle scale mottling
+        float underbelly = smoothstep(0.15f, -0.65f, input.worldNormal.y);
+        float dorsal     = smoothstep(0.25f, 0.90f, input.worldNormal.y);
+        float3 darkRidge = albedo * float3(0.66f, 0.68f, 0.64f);
+        float3 warmBelly = albedo * float3(1.16f, 1.10f, 0.94f) + float3(0.025f, 0.020f, 0.012f);
+        albedo = lerp(albedo, darkRidge, dorsal * 0.38f);
+        albedo = lerp(albedo, warmBelly, underbelly * 0.42f);
+        albedo *= 0.86f + 0.28f * (mottling * 0.55f + scaleLarge * 0.30f + scaleFine * 0.15f);
+
+        // Procedural reptilian scale normal bump
+        float sx = (ValueNoise2D(sp * 3.6f + float2(0.12f, 0.0f)) - scaleFine) * 1.35f
+                 + (ValueNoise2D(sp * 11.0f + float2(0.08f, 0.0f)) - scaleMicro) * 0.65f;
+        float sy = (ValueNoise2D(sp * 3.6f + float2(0.0f, 0.12f)) - scaleFine) * 1.35f
+                 + (ValueNoise2D(sp * 11.0f + float2(0.0f, 0.08f)) - scaleMicro) * 0.65f;
+        float bumpFade = saturate(1.0f - (camDist - 12.0f) / 55.0f);
+        N = normalize(N + float3(sx, sy * 0.5f, -sx * 0.6f) * (0.28f * bumpFade));
+        roughness = clamp(0.46f + (1.0f - scaleFine) * 0.26f - dorsal * 0.08f, 0.32f, 0.84f);
+        metallic = 0.02f;
+    }
+    // =========================================================================
+    // 3. CRISP ROAD ASPHALT & SATELLITE GROUND MICRO-DETAIL (ZERO CYAN!)
+    // =========================================================================
+    else if ((isSatGround || isRoadSurf) && input.worldNormal.y > 0.85f && input.worldPos.y < 0.65f)
+    {
+        float2 wp = input.worldPos.xz;
+        float nMacro = ValueNoise2D(wp * 0.36f);
+        float nMid   = ValueNoise2D(wp * 2.8f);
+        float nFine  = ValueNoise2D(wp * 14.0f);
+        float nMicro = ValueNoise2D(wp * 38.0f);
+        bool isGrass = (!isRoadSurf) && (albedo.g > albedo.r * 1.15f && albedo.g > albedo.b * 1.15f);
+        float lum = dot(albedo, float3(0.299f, 0.587f, 0.114f));
+
+        if (isGrass)
         {
-            // Subtle crisp architectural grain on close building facades
-            float2 fp = float2(input.worldPos.x + input.worldPos.z, input.worldPos.y);
-            float fg = (ValueNoise2D(fp * 6.5f) - 0.5f) * 0.10f;
-            albedo = max(albedo * (1.0f + fg * detailFade * 0.65f), 0.005f);
+            float blades = saturate(nFine * 0.55f + nMicro * 0.45f);
+            float patch  = (nMacro - 0.5f) * 0.22f + (nMid - 0.5f) * 0.12f;
+            float3 lushTip  = albedo * float3(1.14f, 1.22f, 0.86f);
+            float3 soilRoot = albedo * float3(0.56f, 0.54f, 0.38f);
+            albedo = lerp(albedo, lerp(soilRoot, lushTip, blades) * (1.0f + patch), detailFade * 0.85f);
+            float gx = (ValueNoise2D(wp * 18.0f + float2(0.15f, 0.0f)) - nFine) * 1.3f;
+            float gz = (ValueNoise2D(wp * 18.0f + float2(0.0f, 0.15f)) - nFine) * 1.3f;
+            N = normalize(N + float3(gx, 0.0f, gz) * detailFade * 0.38f);
+            roughness = clamp(lerp(roughness, 0.62f + (1.0f - blades) * 0.30f, detailFade * 0.75f), 0.28f, 0.98f);
+        }
+        else if (isRoadSurf || lum < 0.16f)
+        {
+            // Neutralize any cool-blue JPEG cast into rich dark weathered charcoal asphalt
+            float gray = dot(albedo, float3(0.32f, 0.52f, 0.16f));
+            bool isYellowPaint = (albedo.r > albedo.b * 1.45f && albedo.g > albedo.b * 1.25f && lum > 0.10f);
+            if (!isYellowPaint)
+                albedo = lerp(albedo, float3(gray, gray, gray) * float3(0.84f, 0.84f, 0.86f), 0.72f);
+
+            float agg = (nMicro - 0.5f) * 0.32f + (nFine - 0.5f) * 0.18f + (nMacro - 0.5f) * 0.12f;
+            albedo = max(albedo * (1.0f + agg * detailFade), 0.006f);
+            float ax = (ValueNoise2D(wp * 28.0f + float2(0.1f, 0.0f)) - nMicro) * 1.1f;
+            float az = (ValueNoise2D(wp * 28.0f + float2(0.0f, 0.1f)) - nMicro) * 1.1f;
+            N = normalize(N + float3(ax, 0.0f, az) * detailFade * 0.32f);
+            roughness = clamp(lerp(roughness, 0.60f + nFine * 0.30f, detailFade * 0.80f), 0.38f, 0.96f);
+        }
+        else
+        {
+            // Warm weathered concrete sidewalks with crisp 2.0m expansion joints (no chalky glare!)
+            albedo *= float3(0.82f, 0.81f, 0.78f);
+            float2 joint = abs(frac(wp * 0.5f) - 0.5f);
+            float seam = smoothstep(0.472f, 0.494f, max(joint.x, joint.y));
+            float grain = (nFine - 0.5f) * 0.16f + (nMicro - 0.5f) * 0.12f + (nMacro - 0.5f) * 0.08f;
+            albedo = max(albedo * (1.0f + grain * detailFade) * (1.0f - seam * 0.28f * detailFade), 0.01f);
+            roughness = clamp(0.76f + (nFine - 0.5f) * 0.16f * detailFade, 0.45f, 0.96f);
         }
     }
-    // v2.4: Dynamic Oklahoma Rain Wet-Road Sheen & Roughness Modulation
+    float glassPaneStrength = 0.0f; // > 0 ONLY on actual recessed window panes, NEVER on roofs or masonry!
+
+    // =========================================================================
+    // 4A. MATTE WEATHERED TAR-AND-GRAVEL / CONCRETE BUILDING ROOFTOPS (NEVER GLASS!)
+    // =========================================================================
+    if ((isFacade || isGlass) && input.worldNormal.y > 0.68f && input.worldPos.y > 3.5f)
+    {
+        float2 rp = input.worldPos.xz;
+        float gMicro = ValueNoise2D(rp * 14.0f);
+        float gFine  = ValueNoise2D(rp * 3.8f);
+        float gMacro = ValueNoise2D(rp * 0.42f);
+        float2 seamF = abs(frac(rp * 0.25f) - 0.5f);
+        float tarSeam = smoothstep(0.47f, 0.495f, max(seamF.x, seamF.y));
+
+        // Weathered gray/tan tar-and-gravel roof membrane — ZERO blue tint, ZERO mirror reflection!
+        float3 tarBase   = float3(0.22f, 0.21f, 0.20f);
+        float3 gravelTan = float3(0.33f, 0.31f, 0.28f);
+        albedo = lerp(tarBase, gravelTan, saturate(0.35f + (gMacro - 0.5f) * 0.55f + (gFine - 0.5f) * 0.30f));
+        albedo *= (0.90f + 0.20f * gMicro) * (1.0f - tarSeam * 0.26f);
+        metallic  = 0.0f;
+        roughness = clamp(0.89f + (gFine - 0.5f) * 0.08f, 0.88f, 0.98f);
+        float rx = (ValueNoise2D(rp * 14.0f + float2(0.12f, 0.0f)) - gMicro) * 0.65f;
+        float rz = (ValueNoise2D(rp * 14.0f + float2(0.0f, 0.12f)) - gMicro) * 0.65f;
+        N = normalize(N + float3(rx, 0.0f, rz) * detailFade * 0.32f);
+        glassPaneStrength = 0.0f;
+    }
+    // =========================================================================
+    // 4B. MODERN GLASS TOWERS: BOLD SPANDRELS, VERTICAL MULLIONS & RECESSED BLINDS
+    // =========================================================================
+    else if (isGlass && abs(input.worldNormal.y) <= 0.68f)
+    {
+        float along = (abs(input.worldNormal.x) > 0.5f) ? input.worldPos.z : input.worldPos.x;
+        float floorH = 3.8f;
+        float bayW   = 2.6f;
+        float fy = frac(input.worldPos.y / floorH);
+        float fx = frac(along / bayW);
+        float floorIdx = floor(input.worldPos.y / floorH);
+        float bayIdx   = floor(along / bayW);
+        float bldSeed  = floor(input.worldPos.x * 0.05f) * 19.3f + floor(input.worldPos.z * 0.05f) * 31.7f;
+
+        bool isSpandrel = (fy < 0.26f || fy > 0.92f);
+        bool isMullion  = (fx < 0.085f || fx > 0.915f);
+        if (isSpandrel || isMullion)
+        {
+            // Dark anodized aluminum mullions & heavy horizontal structural floor-slab spandrel bands
+            float frameNoise = ValueNoise2D(float2(along, input.worldPos.y) * 4.5f);
+            float3 frameCol  = isSpandrel ? float3(0.11f, 0.12f, 0.14f) : float3(0.16f, 0.17f, 0.19f);
+            albedo    = frameCol * (0.92f + 0.16f * frameNoise);
+            metallic  = 0.52f;
+            roughness = isSpandrel ? 0.52f : 0.40f;
+            glassPaneStrength = 0.0f;
+        }
+        else
+        {
+            // Individual recessed office window pane with horizontal blinds & subtle interior depth
+            float cellHash = Hash21(float2(bayIdx + bldSeed, floorIdx * 1.7f));
+            float blindDrop = 0.25f + 0.55f * frac(cellHash * 7.31f);
+            float inBlind   = step(blindDrop, fy);
+            float slat      = 0.5f + 0.5f * sin(fy * 85.0f);
+            float3 interiorDark  = lerp(float3(0.05f, 0.06f, 0.08f), float3(0.10f, 0.11f, 0.13f), cellHash);
+            float3 blindCol      = float3(0.24f, 0.25f, 0.26f) * (0.88f + 0.12f * slat);
+            float3 paneInterior  = lerp(interiorDark, blindCol, inBlind * 0.55f);
+
+            // Restrained architectural smoke-glass tint (never bright neon blue mirror!)
+            albedo    = lerp(paneInterior, float3(0.13f, 0.17f, 0.21f), 0.35f);
+            metallic  = 0.08f;
+            roughness = 0.12f;
+            glassPaneStrength = 0.58f;
+
+            // Warm lit office rooms at dusk/night
+            float nightF = saturate(gSkyParams.w);
+            float roomLit = step(0.46f, Hash21(float2(bayIdx * 3.1f + bldSeed, floorIdx * 5.7f)));
+            if (nightF > 0.05f && roomLit > 0.5f)
+            {
+                extraEmissive    = nightF * (0.45f + 0.40f * cellHash) * (1.0f - inBlind * 0.35f);
+                extraEmissiveCol = lerp(float3(1.0f, 0.84f, 0.56f), float3(0.86f, 0.92f, 1.0f), step(0.75f, cellHash));
+            }
+        }
+        alpha = 1.0f;
+    }
+    // =========================================================================
+    // 4C. MASONRY, BRICK, LIMESTONE, CONCRETE & STUCCO OKC BUILDING WALLS
+    // =========================================================================
+    else if (isFacade && abs(input.worldNormal.y) <= 0.68f)
+    {
+        float along = (abs(input.worldNormal.x) > 0.5f) ? input.worldPos.z : input.worldPos.x;
+        float2 fp   = float2(along, input.worldPos.y);
+        float bldId = Hash21(float2(floor(input.worldPos.x * 0.045f), floor(input.worldPos.z * 0.045f)));
+
+        // 6-era OKC architectural masonry tint (brick, limestone, buff concrete, terracotta, slate, warm stucco)
+        float3 eraTint = float3(0.56f, 0.53f, 0.49f);
+        if      (bldId < 0.18f) eraTint = float3(0.48f, 0.24f, 0.18f); // Historic OKC red brick
+        else if (bldId < 0.36f) eraTint = float3(0.62f, 0.57f, 0.48f); // Warm Oklahoma limestone
+        else if (bldId < 0.54f) eraTint = float3(0.50f, 0.49f, 0.47f); // Weathered gray concrete
+        else if (bldId < 0.72f) eraTint = float3(0.58f, 0.43f, 0.33f); // Bricktown terracotta
+        else if (bldId < 0.86f) eraTint = float3(0.36f, 0.37f, 0.39f); // Industrial charcoal slate
+        else                    eraTint = float3(0.64f, 0.58f, 0.50f); // Warm stucco / sandstone
+
+        float wallGrain = (ValueNoise2D(fp * 5.5f) - 0.5f) * 0.14f + (ValueNoise2D(fp * 1.1f) - 0.5f) * 0.10f;
+        float courseSeam = smoothstep(0.92f, 0.98f, frac(input.worldPos.y * 0.95f));
+        float3 wallCol = clamp(lerp(albedo, albedo * eraTint * 1.35f, 0.65f) * (1.0f + wallGrain) * (1.0f - courseSeam * 0.14f), 0.04f, 0.70f);
+
+        // Recessed individual architectural windows (ONLY on upper floors above 3.2m!)
+        float floorH = 3.8f;
+        float bayW   = 3.0f;
+        float fy = frac(input.worldPos.y / floorH);
+        float fx = frac(along / bayW);
+        bool inWin  = (input.worldPos.y > 3.2f) && (fx > 0.22f && fx < 0.78f) && (fy > 0.24f && fy < 0.78f);
+        bool inSill = (input.worldPos.y > 3.2f) && (fx > 0.18f && fx < 0.82f) && (fy >= 0.18f && fy <= 0.24f);
+
+        if (inWin)
+        {
+            bool winBar = (abs(fx - 0.50f) < 0.025f) || (abs(fy - 0.52f) < 0.025f);
+            if (winBar)
+            {
+                albedo    = float3(0.14f, 0.14f, 0.15f);
+                metallic  = 0.15f;
+                roughness = 0.68f;
+                glassPaneStrength = 0.0f;
+            }
+            else
+            {
+                float floorIdx = floor(input.worldPos.y / floorH);
+                float bayIdx   = floor(along / bayW);
+                float wHash    = Hash21(float2(bayIdx + bldId * 37.0f, floorIdx * 2.3f));
+                albedo    = lerp(float3(0.06f, 0.08f, 0.10f), float3(0.14f, 0.16f, 0.18f), wHash);
+                metallic  = 0.04f;
+                roughness = 0.16f;
+                glassPaneStrength = 0.26f; // Subtle realistic window-pane glint ONLY!
+
+                float nightF  = saturate(gSkyParams.w);
+                float roomLit = step(0.52f, Hash21(float2(bayIdx * 2.7f + bldId * 51.0f, floorIdx * 4.1f)));
+                if (nightF > 0.05f && roomLit > 0.5f)
+                {
+                    extraEmissive    = nightF * (0.50f + 0.35f * wHash);
+                    extraEmissiveCol = float3(1.0f, 0.82f, 0.52f);
+                }
+            }
+        }
+        else if (inSill)
+        {
+            // Concrete / limestone window sill ledge
+            albedo    = wallCol * 0.78f;
+            metallic  = 0.0f;
+            roughness = 0.90f;
+            glassPaneStrength = 0.0f;
+        }
+        else
+        {
+            // Solid, matte, textured masonry / concrete wall — ZERO glass shine!
+            albedo    = wallCol;
+            metallic  = 0.0f;
+            roughness = clamp(0.84f + (ValueNoise2D(fp * 2.3f) - 0.5f) * 0.14f, 0.78f, 0.95f);
+            glassPaneStrength = 0.0f;
+        }
+    }
+    // =========================================================================
+    // 4D. ROAD ASPHALT & SIDEWALK / GRASS MICRO-DETAIL
+    // =========================================================================
+    else if (input.worldNormal.y > 0.70f && !isWaterSurf && !isDinoSkin && !isSatGround)
+    {
+        float2 wp = input.worldPos.xz;
+        float nMacro = ValueNoise2D(wp * 0.35f);
+        float nFine  = ValueNoise2D(wp * 4.2f);
+        float nMicro = ValueNoise2D(wp * 22.0f);
+        if (isRoadSurf)
+        {
+            float agg = (nMicro - 0.5f) * 0.24f + (nFine - 0.5f) * 0.14f + (nMacro - 0.5f) * 0.08f;
+            albedo = max(albedo * (1.0f + agg * detailFade), 0.005f);
+            roughness = clamp(lerp(roughness, 0.68f + nFine * 0.24f, detailFade * 0.7f), 0.48f, 0.96f);
+            metallic = 0.0f;
+        }
+        else if (gTexFlags.z < 0.0f)
+        {
+            float blades = ValueNoise2D(wp * 16.0f);
+            albedo = max(albedo * (0.88f + 0.24f * blades * detailFade), 0.01f);
+            roughness = clamp(0.68f + (1.0f - blades) * 0.26f, 0.55f, 0.98f);
+        }
+    }
+
+    // =========================================================================
+    // 5. VEHICLE CRUMPLE SCRATCHED STEEL / CHARRED WRECK & WET-ROAD SHEEN
+    // =========================================================================
+    if (input.dentAmount > 0.02f)
+    {
+        float scratch = saturate(input.dentAmount * 1.4f);
+        albedo    = lerp(albedo, float3(0.32f, 0.33f, 0.35f), scratch * 0.55f);
+        metallic  = lerp(metallic, 0.65f, scratch * 0.50f);
+        roughness = lerp(roughness, 0.46f, scratch * 0.65f);
+    }
+    if (gCarDamageMeta.y > 0.02f)
+    {
+        float charW = saturate(gCarDamageMeta.y);
+        albedo    = lerp(albedo, float3(0.03f, 0.03f, 0.035f), charW * 0.85f);
+        roughness = lerp(roughness, 0.94f, charW * 0.85f);
+        metallic *= (1.0f - charW * 0.8f);
+    }
+
     float wet = saturate(gWeatherParams.y);
-    if (wet > 0.05f && input.worldNormal.y > 0.85f && input.worldPos.y < 0.35f)
+    if (wet > 0.05f && input.worldNormal.y > 0.85f && input.worldPos.y < 0.35f && !isFacade && !isGlass)
     {
         float puddle = smoothstep(0.38f, 0.68f, ValueNoise2D(input.worldPos.xz * 0.14f));
         float wetLocal = saturate(wet * (0.68f + 0.32f * puddle));
         albedo *= (1.0f - wetLocal * 0.24f);
-        roughness = lerp(roughness, 0.12f, wetLocal * 0.82f);
+        roughness = lerp(roughness, 0.14f, wetLocal * 0.78f);
     }
 
-    float3 V = camVec / max(camDist, 0.0001f);
+    // =========================================================================
+    // 6. COOK-TORRANCE PBR DIRECT SUN + CSM SHADOWS + HEMISPHERE IBL
+    // =========================================================================
     float3 L = normalize(gSunDir.xyz);
     float3 H = normalize(V + L);
 
@@ -395,36 +739,35 @@ float4 MainPS(VSOutput input) : SV_TARGET
     float3 spec = (D * G * F) / max(4.0f * NdotV * NdotL, 0.001f);
     float3 kD   = (1.0f - F) * (1.0f - metallic);
 
-    float shadow = SampleCSM(input.shadowPosNear, input.shadowPosFar, camDist, NdotL);
+    float shadow   = SampleCSM(input.shadowPosNear, input.shadowPosFar, camDist, NdotL);
     float3 radiance = gSunColor.rgb * gSunDir.w;
-    float3 Lo = (kD * albedo / PI + spec) * radiance * NdotL * shadow;
+    float3 Lo       = (kD * albedo / PI + spec) * radiance * NdotL * shadow;
 
-    // Sky hemisphere + IBL reflection
-    float3 R = reflect(-V, N);
+    float3 R       = reflect(-V, N);
     float3 skySpec = SampleSkyColor(R);
-    float dayF = gSkyParams.x;
-    float3 skyUp = lerp(float3(0.07f, 0.10f, 0.18f), float3(0.45f, 0.62f, 0.88f), dayF);
+    float  dayF    = gSkyParams.x;
+    float3 skyUp      = lerp(float3(0.07f, 0.10f, 0.18f), float3(0.45f, 0.62f, 0.88f), dayF);
     float3 groundDown = lerp(float3(0.04f, 0.05f, 0.07f), float3(0.24f, 0.22f, 0.18f), dayF);
     float3 hemiIrradiance = lerp(groundDown, skyUp, N.y * 0.5f + 0.5f) * gSkyParams.z;
 
-    float3 F_ibl = FresnelSchlickRoughness(NdotV, F0, roughness);
-    float3 kD_ibl = (1.0f - F_ibl) * (1.0f - metallic);
-    float specIblScale = (1.0f - roughness) * (1.0f - roughness);
-    float3 ambient = (kD_ibl * albedo * hemiIrradiance * 0.92f) + (F_ibl * skySpec * specIblScale * 0.55f);
+    float3 F_ibl        = FresnelSchlickRoughness(NdotV, F0, roughness);
+    float3 kD_ibl       = (1.0f - F_ibl) * (1.0f - metallic);
+    float  specIblScale = (1.0f - roughness) * (1.0f - roughness);
+    float3 ambient      = (kD_ibl * albedo * hemiIrradiance * 0.92f) + (F_ibl * skySpec * specIblScale * 0.45f);
 
-    // Solid reflective glass skyscrapers & windshields (never see-through/clear!)
-    if (gExtraFlags.y > 0.5f)
+    // Restrained Fresnel sky reflection ONLY on actual recessed glass window panes — NEVER on roofs or masonry!
+    if (glassPaneStrength > 0.01f)
     {
-        float fresnelGlass = pow(saturate(1.0f - NdotV), 2.5f);
-        ambient += skySpec * (0.22f + 0.65f * fresnelGlass);
+        float fresnelGlass = pow(saturate(1.0f - NdotV), 3.2f);
+        ambient += skySpec * (0.06f + 0.34f * fresnelGlass) * glassPaneStrength;
         alpha = 1.0f;
     }
 
     float emissive = gTexFlags.w;
     if (gExtraFlags.w > 0.5f)
-        emissive *= gSkyParams.w; // streetlights glow brightly at dusk/night
+        emissive *= gSkyParams.w;
 
-    float3 color = ambient + Lo + albedo * emissive;
+    float3 color = ambient + Lo + albedo * emissive + extraEmissiveCol * extraEmissive;
 
     // Subtle atmospheric horizon haze (max 0.34 so distant OKC skyline stays 100% solid & crisp!)
     float fogFactor = 1.0f - exp(-max(camDist - gFogColor.w, 0.0f) * gSunColor.w);
@@ -465,33 +808,27 @@ float4 SkyPS(SkyVSOut input) : SV_TARGET
     float sunDot = max(dot(dir, sunD), 0.0f);
     float yUp = saturate(dir.y);
 
-    // v2.4: True Multi-Band Oklahoma Golden-Hour Sunset & Sunrise Sky!
-    // gWeatherParams: x = sunsetW (0..1), y = wetness (0..1), z = overcast (0..1), w = lightningFlash (0..1)
     float sunsetW = saturate(gWeatherParams.x);
     if (sunsetW > 0.01f)
     {
-        float3 colHorizon = float3(1.05f, 0.42f, 0.16f); // Molten tangerine / coral horizon
-        float3 colMid     = float3(0.76f, 0.24f, 0.42f); // Warm crimson -> magenta band
-        float3 colZenith  = float3(0.11f, 0.12f, 0.32f); // Deep Oklahoma twilight indigo
+        float3 colHorizon = float3(1.05f, 0.42f, 0.16f);
+        float3 colMid     = float3(0.76f, 0.24f, 0.42f);
+        float3 colZenith  = float3(0.11f, 0.12f, 0.32f);
         float3 okSunset   = lerp(colHorizon, colMid, smoothstep(0.00f, 0.26f, yUp));
         okSunset          = lerp(okSunset, colZenith, smoothstep(0.22f, 0.72f, yUp));
-        // Wide Mie sunset glow around the sun along the horizon!
         float mieHalo = pow(sunDot, 5.0f) * pow(1.0f - yUp, 1.8f);
         okSunset += float3(1.35f, 0.68f, 0.24f) * mieHalo * 0.85f;
         sky = lerp(sky, okSunset, sunsetW * 0.82f);
     }
 
-    // Overcast & Oklahoma Storm Cloud darkening + Lightning Sky Flash!
     float stormW = saturate(max(gWeatherParams.y, gWeatherParams.z * 0.75f));
     float3 stormSky = lerp(float3(0.28f, 0.32f, 0.38f), float3(0.12f, 0.14f, 0.20f), yUp);
     sky = lerp(sky, stormSky, stormW * 0.65f);
     sky += float3(0.75f, 0.82f, 1.0f) * saturate(gWeatherParams.w) * (0.45f + 0.55f * (1.0f - yUp));
 
-    // Molten gold sun disc + HDR Mie halo for ACES bloom!
     float sunDisc = pow(sunDot, 260.0f) * 4.2f + pow(sunDot, 14.0f) * (0.38f + 0.55f * sunsetW);
     sky += gSunColor.rgb * sunDisc * gSkyParams.x * (1.0f - stormW * 0.85f);
 
-    // Horizon atmospheric blend
     float horiz = pow(1.0f - saturate(abs(dir.y)), 4.0f);
     sky = lerp(sky, gFogColor.rgb, horiz * 0.42f);
     return float4(max(sky, 0.0f), 1.0f);

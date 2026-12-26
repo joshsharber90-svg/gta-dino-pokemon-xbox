@@ -1,4 +1,4 @@
-// Post-Process Pipeline: Bloom Bright-Pass, Separable Gaussian Blur, ACES Filmic Tone Mapping + Vignette + sRGB Gamma
+// Post-Process Pipeline: Bloom Bright-Pass, Separable Gaussian Blur, Cinema ACES Filmic Tone Mapping + Vibrance + Vignette + sRGB Gamma
 
 cbuffer PostCB : register(b0)
 {
@@ -68,16 +68,21 @@ float4 CompositePS(PostVSOut input) : SV_TARGET
     float3 bloom = gBloomTex.Sample(gLinearClamp, input.uv).rgb;
     float3 color = (hdr + bloom * gBloomStrength) * gExposure;
 
-    // Subtle local contact contrast via neighborhood luminance
+    // Subtle local micro-contrast sharpening
     float3 cL = gSceneTex.Sample(gLinearClamp, input.uv + float2(-gTexelSize.x, 0)).rgb;
     float3 cR = gSceneTex.Sample(gLinearClamp, input.uv + float2( gTexelSize.x, 0)).rgb;
     float3 cU = gSceneTex.Sample(gLinearClamp, input.uv + float2(0, -gTexelSize.y)).rgb;
     float3 cD = gSceneTex.Sample(gLinearClamp, input.uv + float2(0,  gTexelSize.y)).rgb;
     float3 avgN = 0.25f * (cL + cR + cU + cD);
-    color = max(color + (hdr - avgN) * 0.08f, 0.0f);
+    color = max(color + (hdr - avgN) * 0.10f, 0.0f);
 
     // ACES Filmic Tone Mapping
     color = ACESFilm(color);
+
+    // Cinema filmic S-curve contrast & gentle vibrance (deep blacks, crisp highlights, natural color)
+    color = saturate(lerp(color, color * color * (3.0f - 2.0f * color), 0.14f));
+    float luma = dot(color, float3(0.2126f, 0.7152f, 0.0722f));
+    color = saturate(lerp(float3(luma, luma, luma), color, 1.12f));
 
     // Gentle cinematic vignette
     float2 centered = input.uv * 2.0f - 1.0f;

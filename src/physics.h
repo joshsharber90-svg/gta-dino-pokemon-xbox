@@ -1,3 +1,4 @@
+#include <string>
 #pragma once
 #include <cmath>
 #include "d3d_types.h"
@@ -30,4 +31,82 @@ namespace physics
         float invD = 1.0f / std::sqrt(distSq);
         return ((dx * fwd.x + dy * fwd.y + dz * fwd.z) * invD) >= minCos;
     }
+
+// v2.5: Deterministic Realistic Rolling Oklahoma City Terrain Elevation!
+// Leveled inside Downtown core, instanced Paycom Coliseum (x>1800) & walkable interiors (x<-1800).
+inline float GetTerrainHeight(float x, float z)
+{
+    if (x > 1600.0f || x < -1600.0f) return 0.0f; // Instanced Arena & House/Building Interiors
+    // Smooth blend out from flat Downtown core (|x|<200, |z|<200) so plazas & Paycom sit level
+    float rCore = std::sqrt(x * x + z * z);
+    float coreMask = std::clamp((rCore - 210.0f) / 140.0f, 0.0f, 1.0f);
+    // Gentle rolling Oklahoma hills (Heritage Hills north, Capitol Hill south, East/West ridges)
+    float hills =
+        std::sin(x * 0.0042f + 0.6f) * std::cos(z * 0.0038f - 0.3f) * 5.2f +
+        std::sin(x * 0.0095f - z * 0.0085f) * 2.1f +
+        std::clamp((-z - 450.0f) * 0.0065f, 0.0f, 6.0f); // North OKC / Capitol / Heritage Hills rise
+    // Oklahoma River valley dip around z = +245m
+    float dRiver = std::fabs(z - 245.0f);
+    float riverDip = -3.2f * std::exp(-(dRiver * dRiver) / (58.0f * 58.0f));
+    return hills * coreMask + riverDip * std::clamp((std::fabs(x) - 40.0f) / 80.0f, 0.25f, 1.0f);
+}
+
+// v2.5: Two-Level Surface Height supporting Elevated I-40 Crosstown Expressway (z in [112, 138])
+// + 4 Real OKC On/Off-Ramps (Western, Robinson, Shields, Bricktown/Reno)!
+inline float GetSurfaceHeight(float x, float z, float currentY)
+{
+    float gY = GetTerrainHeight(x, z);
+    if (x > 1600.0f || x < -1600.0f) return 0.0f;
+    // Elevated I-40 Crosstown Deck (z = 112..138, x = -1100..+1100, deck = gY + 7.2m)
+    float deckY = gY + 7.2f;
+    if (x >= -1100.0f && x <= 1100.0f && z >= 112.0f && z <= 138.0f)
+    {
+        if (currentY >= deckY - 2.6f) return deckY;
+    }
+    // 4 Real OKC Sloped On/Off-Ramps along I-40 (x near -360, -180, 0, +180; z = 138..180 slopes down to ground!)
+    static const float kExitX[4] = { -360.0f, -180.0f, 0.0f, 180.0f };
+    for (float ex : kExitX)
+    {
+        if (std::fabs(x - (ex + 14.0f)) <= 7.5f && z >= 136.0f && z <= 182.0f)
+        {
+            float t = std::clamp((182.0f - z) / 44.0f, 0.0f, 1.0f); // 0 at street, 1 at elevated deck
+            float rampY = gY + t * 7.2f;
+            if (currentY >= rampY - 2.4f) return rampY;
+        }
+    }
+    return gY;
+}
+
+// v2.5: Real Oklahoma City Street & District Compass Name for HUD!
+inline std::string GetOkcStreetAndDistrict(float x, float z, float y)
+{
+    if (x > 1600.0f) return "PAYCOM CENTER COLISEUM • BATTLE ARENA";
+    if (x < -1600.0f) return "INTERIOR • OKLAHOMA CITY";
+    if (z >= 110.0f && z <= 140.0f && y > GetTerrainHeight(x, z) + 4.5f)
+        return "I-40 CROSSTOWN (ELEVATED) • DOWNTOWN OKC";
+    const char* street = "N BROADWAY AVE";
+    if (z > 400.0f) street = "SE 83RD ST / I-240";
+    else if (z > 270.0f) street = "SW 29TH ST";
+    else if (z > 165.0f) street = "OKLAHOMA RIVER BLVD";
+    else if (z > 80.0f) street = "S SHIELDS BLVD";
+    else if (z > -40.0f) street = "RENO AVE";
+    else if (z > -240.0f) street = "ROBINSON AVE";
+    else if (z > -520.0f) street = "NW 10TH ST";
+    else if (z > -900.0f) street = "NW 23RD ST";
+    else street = "LINCOLN BLVD";
+
+    const char* district = "DOWNTOWN OKC";
+    if (z < -920.0f) district = "STATE CAPITOL / PASEO";
+    else if (z < -480.0f && x < -200.0f) district = "HERITAGE HILLS / MESTA PARK";
+    else if (z < -340.0f && x > 200.0f) district = "DEEP DEUCE / OU HEALTH";
+    else if (z < -300.0f) district = "AUTOMOBILE ALLEY / MIDTOWN";
+    else if (x < -620.0f) district = "WHEELER DISTRICT / FILM ROW";
+    else if (x > 620.0f) district = "INNOVATION DISTRICT / ZOO";
+    else if (x > 160.0f && z < 160.0f) district = "BRICKTOWN";
+    else if (z > 360.0f && x > -40.0f) district = "SOUTH OKC / WD DISTRIBUTING";
+    else if (z > 260.0f) district = "CAPITOL HILL / I-240";
+    else if (z > 120.0f) district = "SCISSORTAIL PARK / RIVER";
+    return std::string(street) + "  •  " + district;
+}
+
 }

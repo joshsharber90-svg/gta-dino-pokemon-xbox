@@ -7,6 +7,7 @@
 #include "input.h"
 #include <string>
 #include <vector>
+#include <random>
 
 struct EvolutionStageDef
 {
@@ -93,7 +94,20 @@ struct OwnedDino
     float attackTimer = 0.0f;
     float crashDamageCooldown = 0.0f;
     float hitFlashTimer = 0.0f;
+    float aimTimer = 0.0f;
+    int   burstLeft = 0;
+    float repositionTimer = 0.0f;
     float timeSinceLastDamage = 99.0f;
+};
+
+struct CareerStageDef
+{
+    std::string objective;
+    std::string targetType;
+    int targetCount = 1;
+    XMFLOAT3 markerPos = { 0, 0, 0 };
+    std::string speaker;
+    std::string dialogue;
 };
 
 struct CareerChapterDef
@@ -107,6 +121,7 @@ struct CareerChapterDef
     int rewardCoins = 100;
     int rewardXp = 80;
     std::string speaker;
+    std::vector<CareerStageDef> stages;
 };
 
 struct WildDino
@@ -156,6 +171,7 @@ struct Pedestrian
     PedState state = PedState::Walk;
     int   targetPlayerIdx = -1;
     float stateTimer = 0.0f;
+    float insideTimer = 0.0f;
     float attackCooldown = 0.0f;
     float hitFlashTimer = 0.0f;
     float koTimer = 0.0f;
@@ -174,6 +190,7 @@ struct EggPickup
     int speciesIdx = 0;
     XMFLOAT3 pos = { 0, 0, 0 };
     bool collected = false;
+    float respawnTimer = 0.0f;
 };
 
 struct ResourceNode
@@ -200,6 +217,14 @@ struct WoodLogPickup
     bool  isOre = false;
 };
 
+struct SkidMark
+{
+    XMFLOAT3 pos = { 0, 0.035f, 0 };
+    float yaw = 0.0f;
+    float length = 0.9f;
+    float alpha = 0.65f;
+};
+
 struct ShellCasing
 {
     XMFLOAT3 pos = { 0, 0, 0 };
@@ -208,7 +233,15 @@ struct ShellCasing
     float life = 3.2f;
 };
 
-enum class VehicleKind { Sedan = 0, PickupTruck = 1, SUV = 2, SportsCoupe = 3, BoxTruck = 4, PoliceInterceptor = 5 };
+enum class VehicleKind { Sedan = 0, PickupTruck = 1, SUV = 2, SportsCoupe = 3, MuscleCar = 4, BoxTruck = 4, PoliceInterceptor = 5 };
+
+struct CarImpact
+{
+    XMFLOAT3 localPos = { 0, 0, 0 };
+    XMFLOAT3 localDir = { 0, 0, -1 };
+    float radius = 0.85f;
+    float depth = 0.0f;
+};
 
 struct WorldVehicle
 {
@@ -227,10 +260,33 @@ struct WorldVehicle
     float maxSpeed = 13.5f;
     float steerAngle = 0.0f;
     float bodyRoll = 0.0f;
+    float bodyPitch = 0.0f;
+    float velX = 0.0f;
+    float velZ = 0.0f;
+    float lateralVel = 0.0f;
+    float slipIntensity = 0.0f;
+    float tireScreechTimer = 0.0f;
     float wheelSpin = 0.0f;
     XMFLOAT4 tint = { 0.85f, 0.22f, 0.20f, 1.0f };
     bool  isPolice = false;
     bool  parked = false;
+    // v2.5: Linear shove velocity, angular torque spin & localized pressure-point damage (0..1)
+    float shoveVelX = 0.0f;
+    float shoveVelZ = 0.0f;
+    float angVelY = 0.0f;
+    float dmgFront = 0.0f;
+    float dmgRear = 0.0f;
+    float dmgLeft = 0.0f;
+    float dmgRight = 0.0f;
+    float dmgRoof = 0.0f;
+    float impactFxTimer = 0.0f;
+    XMFLOAT3 lastImpactPos = { 0, 0, 0 };
+    CarImpact impacts[MAX_CAR_IMPACTS];
+    int   impactCount = 0;
+    float hp = 120.0f;
+    float maxHp = 120.0f;
+    float burnTimer = 0.0f;
+    bool  wrecked = false;
     float sirenPhase = 0.0f;
     int   driverPlayerIdx = -1; // -1 = NPC or empty, 0..3 = driven by player
     float hp = 160.0f;
@@ -328,6 +384,10 @@ struct PoliceUnit
     float muzzleFlashTimer = 0.0f;
     float hitFlashTimer = 0.0f;
     bool  isAiming = false;
+    bool  isPatrolling = false;
+    float aimTimer = 0.0f;
+    int   burstLeft = 0;
+    float reloadPause = 0.0f;
 };
 
 struct BloodParticle
@@ -469,7 +529,8 @@ enum class MenuMode
     WorldMap,
     Trade,
     RaceSetup,
-    HouseStorage
+    HouseStorage,
+    CarModGarage
 };
 
 enum class PromptKind
@@ -490,7 +551,11 @@ enum class PromptKind
     BuyOrOpenHouse,
     BuyDealershipCar,
     EnterDinoRace,
-    TameWildDino
+    TameWildDino,
+    ExitArena,
+    HouseSafe,
+    InteriorInteract,
+    OpenModGarage
 };
 
 struct CutsceneBeat
@@ -506,11 +571,35 @@ struct PlayerState
 {
     int playerIndex = 0;
     XMFLOAT3 pos = { 0, 0, -140.0f };
+    float velX = 0.0f;
+    float velZ = 0.0f;
     float velY = 0.0f;
     bool  grounded = true;
     bool  isFlying = false;
     float flightRoll = 0.0f;
     float flightPitch = 0.0f;
+    float turnLean = 0.0f;
+    float flapPhase = 0.0f;
+    float flapAmp = 0.0f;
+    float glideBlend = 0.0f;
+    float fallPeakY = 0.0f;
+    bool  wasAirborneOnFoot = false;
+    float arenaReentryCooldown = 0.0f;
+    bool  climbing = false;
+    XMFLOAT3 climbNormal = { 0, 0, 1 };
+    float climbTopY = 0.0f;
+    float parkourRollTimer = 0.0f;
+    float ledgeGrabTimer = 0.0f;
+    bool  swimming = false;
+    float swimPhase = 0.0f;
+    bool  worldMapFullScreen = false;
+    int   inInteriorSlot = -1; // 0..4 = Houses, 5..9 = Public OKC Buildings
+    std::string inInteriorName;
+    XMFLOAT3 interiorReturnPos = { 0.0f, 0.0f, 0.0f };
+    float doorCooldown = 0.0f;
+    float doorPushTimer = 0.0f;
+    float pursuitResistTimer = 0.0f;
+    bool  lethalAuthorized = false;
     float yaw = 3.14159f;
     float camYaw = 3.14159f;
     float camPitch = 0.22f;
@@ -711,6 +800,14 @@ struct DinoRaceState
     std::vector<AiRacer> aiRacers;
 };
 
+struct BuildingDoor
+{
+    std::string name;
+    XMFLOAT3 doorPos = { 0, 0, 0 };
+    XMFLOAT3 exitPos = { 0, 0, 0 };
+    int interiorSlot = 5; // 5=Retail, 6=OfficeLobby, 7=Diner, 8=Warehouse, 9=Garage
+};
+
 struct BuyableHouse
 {
     std::string name;
@@ -755,6 +852,11 @@ public:
     bool TryArenaPvpAttack(PlayerState& attacker, float dmg, AudioEngine& audio);
     void StartOrJoinInstancedArena(PlayerState& p, int activePlayers, AudioEngine& audio);
     void ExitInstancedArena(PlayerState& p);
+    void EnterInterior(PlayerState& p, int slot, const std::string& name, const XMFLOAT3& returnPos, AudioEngine& audio);
+    void ExitInterior(PlayerState& p, AudioEngine& audio);
+    int  DrawRandomEggSpecies();
+    void ApplyVehiclePressurePointImpact(WorldVehicle& v, const XMFLOAT3& contactWorld, const XMFLOAT2& impulseXZ, float impactSpeed, float attackerMass, AudioEngine& audio, float extraHpDamage = 0.0f);
+    bool EvaluateBulletVsOccupiedVehicle(WorldVehicle& v, const XMFLOAT3& shotOrigin, const XMFLOAT3& shotDir, float maxDist, float bulletDmg, AudioEngine& audio, bool& outHitDriver);
     void InitVehicles();
     // v2.4: Progressive accelerating coin upgrade costs, Weather, Trading, Racing, Houses, Bareback Taming & Ecosystem AI!
     int GetDinoAttrUpgradeCost(int currentLv) const
@@ -808,6 +910,7 @@ public:
     TradeSession trade;
     DinoRaceState race;
     std::vector<BuyableHouse> houses;
+    std::vector<BuildingDoor> buildingDoors;
     WeatherState weather;
     float lastTimeOfDay = 10.5f / 24.0f;
     int   lastActivePlayers = 1;
@@ -864,16 +967,24 @@ public:
 
     std::vector<CareerChapterDef> careerChapters;
     int  careerChapter = 0;
+    int  careerStage = 0;
     bool careerActive = false;
     int  careerProgress = 0;
+    const CareerStageDef* GetActiveCareerStage() const;
+    bool GetWaterSurfaceY(float x, float z, float& outWaterY) const;
 
     PlayerState players[MAX_LOCAL_PLAYERS];
     std::vector<WildDino> wildDinos;
     std::vector<Pedestrian> pedestrians;
     std::vector<EggPickup> eggs;
+    std::mt19937 eggRng;
+    std::vector<int> eggSpeciesBag;
+    bool eggRngSeeded = false;
+    float policeWaveTimer = 0.0f;
     std::vector<ResourceNode> resources;
     std::vector<DebrisChunk> debris;
     std::vector<DustPlume> dustPlumes;
+    std::vector<SkidMark> skidMarks;
     std::vector<BulletTracer> bulletTracers;
     std::vector<MuzzleFlash> muzzleFlashes;
     std::vector<ImpactSpark> impactSparks;
@@ -886,6 +997,12 @@ public:
     static constexpr float ARENA_INST_X = 2400.0f;
     static constexpr float ARENA_INST_Z = 0.0f;
     static constexpr float ARENA_INST_RADIUS = 76.0f;
+    static constexpr float HOUSE_INST_X      = -2400.0f;
+    static constexpr float HOUSE_INST_Z_STEP = 80.0f;
+    static constexpr float WORLD_MIN_X = -1150.0f;
+    static constexpr float WORLD_MAX_X =  1150.0f;
+    static constexpr float WORLD_MIN_Z = -1450.0f;
+    static constexpr float WORLD_MAX_Z =   720.0f;
     std::vector<ExplosionFx> explosions;
     std::vector<BuildingDamageSite> damageSites;
     std::vector<PoliceUnit> policeUnits;

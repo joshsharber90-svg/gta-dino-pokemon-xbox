@@ -253,7 +253,8 @@ bool HudRenderer::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Ass
     rsd.ScissorEnable = TRUE;
     device->CreateRasterizerState(&rsd, &m_rsScissor);
 
-    BuildFontTexture(device);
+    m_fontSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/ui_font.png"));
+    if (!m_fontSRV) BuildFontTexture(device);
     D3D11_SAMPLER_DESC lsd = {};
     lsd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
     lsd.AddressU = lsd.AddressV = lsd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
@@ -554,33 +555,39 @@ void HudRenderer::DrawMenuOverlay(
     float scMap = (vp.h < 600.0f) ? 1.45f : 1.95f;
     if (p.menu == MenuMode::WorldMap)
     {
-        // Full-Screen Interactive Google-Maps-Style OKC Map (single-player AND multiplayer!)
-        ViewportRect fullVp = { 0.0f, 0.0f, m_screenW, m_screenH };
-        float mw = std::min(m_screenW * 0.86f, m_screenH * 0.80f);
-        float mx = (m_screenW - mw) * 0.5f;
-        float my = (m_screenH - mw) * 0.5f + 10.0f;
+        // v2.5: Adapts cleanly to either the player's own split-screen pane OR full-screen!
+        bool isFull = (vp.w >= m_screenW * 0.95f && vp.h >= m_screenH * 0.95f);
+        float hdrH = isFull ? 32.0f : 24.0f;
+        float hdrSc = isFull ? 1.55f : 1.05f;
+        float mw = std::min(vp.w - 24.0f, vp.h - (isFull ? 96.0f : 68.0f));
+        mw = std::max(mw, 140.0f);
+        float mx = vp.x + (vp.w - mw) * 0.5f;
+        float my = vp.y + (vp.h - mw) * 0.5f + (isFull ? 8.0f : 4.0f);
         float zoom = std::clamp(p.mapZoom, 0.85f, 3.5f);
-        float span = 1500.0f / zoom;
+        float span = 2300.0f / zoom;
         float halfSpan = span * 0.5f;
-        float u0 = std::clamp((p.mapPanX - halfSpan + 750.0f) / 1500.0f, 0.0f, 1.0f);
-        float u1 = std::clamp((p.mapPanX + halfSpan + 750.0f) / 1500.0f, 0.0f, 1.0f);
-        float v0 = std::clamp((p.mapPanZ - halfSpan + 750.0f) / 1500.0f, 0.0f, 1.0f);
-        float v1 = std::clamp((p.mapPanZ + halfSpan + 750.0f) / 1500.0f, 0.0f, 1.0f);
+        float u0 = std::clamp((p.mapPanX - halfSpan + 1150.0f) / 2300.0f, 0.0f, 1.0f);
+        float u1 = std::clamp((p.mapPanX + halfSpan + 1150.0f) / 2300.0f, 0.0f, 1.0f);
+        float v0 = std::clamp((p.mapPanZ - halfSpan + 1450.0f) / 2170.0f, 0.0f, 1.0f);
+        float v1 = std::clamp((p.mapPanZ + halfSpan + 1450.0f) / 2170.0f, 0.0f, 1.0f);
 
-        DrawRect(0, 0, m_screenW, m_screenH, { 0.03f, 0.05f, 0.09f, 0.94f });
-        DrawRect(mx - 10, my - 40, mw + 20, mw + 70, { 0.06f, 0.10f, 0.16f, 0.98f });
-        DrawRect(mx - 10, my - 40, mw + 20, 32, { 0.10f, 0.24f, 0.44f, 0.98f });
-        DrawText(mx + 6, my - 32, 1.75f, "OKLAHOMA CITY INTERACTIVE MAP  [LS:PAN  LT/RT:ZOOM  A:WAYPOINT  B/VIEW:CLOSE]", { 0.98f, 0.94f, 0.58f, 1 });
-        if (m_mapSRV) DrawMapImageQuad(fullVp, mx, my, mw, mw, u0, v0, u1, v1);
-        else DrawRect(mx, my, mw, mw, { 0.90f, 0.92f, 0.94f, 1.0f });
+        DrawRect(vp.x, vp.y, vp.w, vp.h, { 0.03f, 0.05f, 0.09f, 0.94f });
+        DrawRect(mx - 8, my - hdrH - 6, mw + 16, mw + hdrH + 30, { 0.06f, 0.10f, 0.16f, 0.98f });
+        DrawRect(mx - 8, my - hdrH - 6, mw + 16, hdrH, { 0.10f, 0.24f, 0.44f, 0.98f });
+        std::string mapHdr = isFull
+            ? "OKC MAP [LS:PAN LT/RT:ZOOM A:PIN Y:PANE VIEW B/VIEW:CLOSE]"
+            : "OKC MAP [LS:PAN LT/RT:ZOOM A:PIN Y:FULL SCREEN B:CLOSE]";
+        DrawText(mx + 4, my - hdrH, hdrSc, mapHdr, { 0.98f, 0.94f, 0.58f, 1 });
+        if (m_mapSRV) DrawMapImageQuad(vp, mx, my, mw, mw, u0, v0, u1, v1);
+        else DrawRect(mx, my, mw, mw, { 0.18f, 0.22f, 0.28f, 1.0f });
 
         // Bold North (N) Compass Indicator on Full-Screen Map
         DrawRect(mx + mw - 42, my + 8, 34, 34, { 0.06f, 0.10f, 0.16f, 0.94f });
         DrawText(mx + mw - 31, my + 16, 1.9f, "N", { 1.0f, 0.88f, 0.22f, 1.0f });
 
         auto mapPt = [&](const XMFLOAT3& wp, bool& visible) -> XMFLOAT2 {
-            float wu = (wp.x + 750.0f) / 1500.0f;
-            float wv = (wp.z + 750.0f) / 1500.0f;
+            float wu = (wp.x + 1150.0f) / 2300.0f;
+            float wv = (wp.z + 1450.0f) / 2170.0f;
             float nu = (wu - u0) / std::max(0.001f, u1 - u0);
             float nv = (wv - v0) / std::max(0.001f, v1 - v0);
             visible = (nu >= 0.01f && nu <= 0.99f && nv >= 0.01f && nv <= 0.99f);
@@ -619,6 +626,18 @@ void HudRenderer::DrawMenuOverlay(
         drawLabeledPin(gp.questBoardPos[0], "QUEST BOARD", { 1.00f, 0.84f, 0.36f, 1 });
         drawLabeledPin(gp.questBoardPos[1], "QUEST BOARD", { 1.00f, 0.84f, 0.36f, 1 });
 
+        if (const CareerStageDef* st = gp.GetActiveCareerStage())
+            drawLabeledPin(st->markerPos, "STORY MISSION", { 1.00f, 0.86f, 0.18f, 1.0f });
+        drawLabeledPin({  180.0f, 0.0f, -1120.0f }, "STATE CAPITOL",   { 0.98f, 0.92f, 0.65f, 1.0f });
+        drawLabeledPin({ -860.0f, 0.0f,   220.0f }, "WHEELER WHEEL",   { 0.98f, 0.72f, 0.32f, 1.0f });
+        drawLabeledPin({ -120.0f, 0.0f,   125.0f }, "SKYDANCE / I-40", { 0.86f, 0.94f, 1.00f, 1.0f });
+        drawLabeledPin({  260.0f, 0.0f,   180.0f }, "OKC CUSTOMS",     { 1.00f, 0.62f, 0.18f, 1.0f });
+        drawLabeledPin({   90.0f, 0.0f,  -450.0f }, "BOB MOORE AUTO",  { 0.32f, 0.86f, 1.00f, 1.0f });
+        drawLabeledPin({   90.0f, 0.0f,   450.0f }, "FOWLER CDJR",     { 0.32f, 0.86f, 1.00f, 1.0f });
+        drawLabeledPin({  -90.0f, 0.0f,   450.0f }, "COAST TO COAST",  { 0.32f, 0.86f, 1.00f, 1.0f });
+        for (const auto& ov : gp.vehicles)
+            if (ov.isOwned && ov.ownerPlayerIdx == p.playerIndex)
+                drawLabeledPin(ov.pos, "MY CAR", { 0.25f, 1.00f, 0.78f, 1.0f });
         if (p.hasCustomWaypoint)
             drawLabeledPin(p.customWaypoint, "GPS WAYPOINT", { 0.84f, 0.34f, 1.00f, 1 });
 
@@ -648,8 +667,9 @@ void HudRenderer::DrawMenuOverlay(
     float py = vp.y + (vp.h - ph) * 0.5f;
     float sc = (vp.h < 600.0f) ? 1.5f : 2.0f;
 
-    DrawRect(px, py, pw, ph, { 0.06f, 0.09f, 0.14f, 0.92f });
-    DrawRect(px, py, pw, 4.0f, { 0.95f, 0.72f, 0.22f, 1.0f });
+    DrawRect(px - 1, py - 1, pw + 2, ph + 2, { 1.0f, 1.0f, 1.0f, 0.14f });
+    DrawRect(px, py, pw, ph, { 0.045f, 0.06f, 0.095f, 0.80f });
+    DrawRect(px, py, pw, 3.0f, { 0.95f, 0.74f, 0.24f, 0.95f });
 
     auto drawRow = [&](int idx, float y, const std::string& label) {
         bool sel = (idx == p.menuCursor);
@@ -815,26 +835,44 @@ void HudRenderer::DrawMenuOverlay(
     else if (p.menu == MenuMode::ArenaSetup)
     {
         const char* modeNames[3] = { "VS NPC DINOSAUR", "LOCAL PVP", "MIXED PLAYERS + NPCS" };
-        DrawText(px + 18, y, sc * 1.15f, "BATTLE ARENA - PICK MODE & FIGHT!", { 1.0f, 0.35f, 0.68f, 1 });
-        y += step * 1.35f;
-        drawRow(0, y, std::string("MODE: < ") + modeNames[p.arenaBattleType % 3] + " >"); y += step * 0.92f;
-        drawRow(1, y, "OPPONENT: < " + SafeSpecies(gp, p.arenaNpcSpeciesIdx).name + " >"); y += step * 0.92f;
-        drawRow(2, y, "NPC FIGHTERS: < " + std::to_string(p.arenaNpcCount) + " >"); y += step * 0.92f;
-        drawRow(3, y, ">>> START FIGHT! <<<"); y += step * 0.92f;
-        drawRow(4, y, "CLOSE"); y += step * 1.05f;
-        DrawText(px + 18, y, sc * 0.72f, "UP/DN: PICK | LT/RT: CHANGE | A: FIGHT! | B: CLOSE", { 0.95f, 0.92f, 0.65f, 1 });
+        const char* diffNames[4] = { "ROOKIE", "PRO", "VETERAN", "APEX CHAMPION" };
+        DrawText(px + 18, y, sc * 1.12f, "BATTLE ARENA - PICK MODE & FIGHT!", { 1.0f, 0.35f, 0.68f, 1 });
+        y += step * 1.22f;
+        drawRow(0, y, std::string("MODE: < ") + modeNames[p.arenaBattleType % 3] + " >"); y += step * 0.86f;
+        drawRow(1, y, "OPPONENT: < " + SafeSpecies(gp, p.arenaNpcSpeciesIdx).name + " >"); y += step * 0.86f;
+        drawRow(2, y, "NPC FIGHTERS: < " + std::to_string(p.arenaNpcCount) + " >"); y += step * 0.86f;
+        drawRow(3, y, std::string("DIFFICULTY: < ") + diffNames[std::clamp(p.arenaDifficulty, 0, 3)] + " >"); y += step * 0.86f;
+        drawRow(4, y, ">>> START FIGHT! <<<"); y += step * 0.86f;
+        drawRow(5, y, "CLOSE"); y += step * 0.95f;
+        DrawText(px + 18, y, sc * 0.70f, "UP/DN: PICK | LT/RT: CHANGE | A: FIGHT! | B: CLOSE", { 0.95f, 0.92f, 0.65f, 1 });
+    }
+    else if (p.menu == MenuMode::CarModGarage && p.drivingVehicleIdx >= 0 && p.drivingVehicleIdx < static_cast<int>(gp.vehicles.size()))
+    {
+        const auto& v = gp.vehicles[p.drivingVehicleIdx];
+        DrawText(px + 18, y, sc * 1.10f, "OKC CUSTOMS GARAGE  [COINS: $" + std::to_string(p.coins) + "]", { 0.98f, 0.82f, 0.28f, 1 });
+        y += step * 1.18f;
+        drawRow(0, y, v.engineTier < 3 ? ("ENGINE UPGRADE T" + std::to_string(v.engineTier + 1) + "  ($" + std::to_string((v.engineTier + 1) * 400) + ")  [+SPEED/TORQUE]") : "ENGINE UPGRADE  [MAXED T3]"); y += step * 0.88f;
+        drawRow(1, y, v.turboTier  < 3 ? ("TURBO / NITROUS T" + std::to_string(v.turboTier + 1)  + "  ($" + std::to_string((v.turboTier + 1) * 350)  + ")  [+ACCEL]")        : "TURBO / NITROUS [MAXED T3]"); y += step * 0.88f;
+        drawRow(2, y, v.armorTier  < 3 ? ("ARMOR PLATING T"  + std::to_string(v.armorTier + 1)  + "  ($" + std::to_string((v.armorTier + 1) * 400)  + ")  [+40 MAX HP]")    : "ARMOR PLATING   [MAXED T3]"); y += step * 0.88f;
+        drawRow(3, y, v.tireTier   < 3 ? ("SPORT TIRES T"    + std::to_string(v.tireTier + 1)   + "  ($" + std::to_string((v.tireTier + 1) * 300)   + ")  [+GRIP/DRIFT]")   : "SPORT TIRES     [MAXED T3]"); y += step * 0.88f;
+        drawRow(4, y, "CUSTOM METALLIC PAINT JOB  ($150)"); y += step * 0.88f;
+        drawRow(5, y, "FULL BODY & ENGINE REPAIR  ($120)  [HP:" + std::to_string((int)v.hp) + "/" + std::to_string((int)v.maxHp) + "]"); y += step * 0.88f;
+        drawRow(6, y, "EXIT GARAGE  (OR PRESS B)");
     }
     else if (p.menu == MenuMode::Pause)
     {
-        DrawText(px + 18, y, sc * 1.1f, "PAUSE MENU (V2.4.0.0 XBOX SERIES S)", { 0.95f, 0.85f, 0.45f, 1 });
-        y += step * 1.2f;
-        drawRow(0, y, "RESUME GAME"); y += step * 0.92f;
-        drawRow(1, y, "SAVE GAME NOW"); y += step * 0.92f;
-        drawRow(2, y, "CHECK WI-FI CONTENT UPDATES"); y += step * 0.92f;
-        drawRow(3, y, "DAY/NIGHT SPEED: " + std::to_string((int)daySpeed) + "X"); y += step * 0.86f;
-        drawRow(4, y, "SETTINGS (CAMERA & SOUND)"); y += step * 0.82f;
-        drawRow(5, y, "CUSTOMIZE CHARACTER (P" + std::to_string(p.playerIndex + 1) + ")"); y += step * 0.82f;
-        drawRow(6, y, "EXIT GAME (SAVE & QUIT)"); y += step * 0.92f;
+        DrawText(px + 18, y, sc * 1.08f, "PAUSE MENU (V2.5.0.0 XBOX SERIES S)", { 0.95f, 0.85f, 0.45f, 1 });
+        y += step * 1.12f;
+        int rowOff = 0;
+        drawRow(0, y, "RESUME GAME"); y += step * 0.84f;
+        if (p.inInstancedArena) { drawRow(1, y, "LEAVE BATTLE ARENA (RETURN TO OKC)"); y += step * 0.84f; rowOff = 1; }
+        else if (p.inInteriorSlot >= 0) { drawRow(1, y, "LEAVE BUILDING (RETURN TO OKC)"); y += step * 0.84f; rowOff = 1; }
+        drawRow(1 + rowOff, y, "SAVE GAME NOW"); y += step * 0.84f;
+        drawRow(2 + rowOff, y, "CHECK WI-FI CONTENT UPDATES"); y += step * 0.84f;
+        drawRow(3 + rowOff, y, "DAY/NIGHT SPEED: " + std::to_string((int)daySpeed) + "X"); y += step * 0.80f;
+        drawRow(4 + rowOff, y, "SETTINGS (CAMERA & SOUND)"); y += step * 0.78f;
+        drawRow(5 + rowOff, y, "CUSTOMIZE CHARACTER (P" + std::to_string(p.playerIndex + 1) + ")"); y += step * 0.78f;
+        drawRow(6 + rowOff, y, "EXIT GAME (SAVE & QUIT)"); y += step * 0.86f;
         DrawText(px + 18, y, sc * 0.70f, "A:JUMP B:DODGE X:USE Y:RIDE LS:SPRINT LT:AIM RT:ATK", { 0.82f, 0.88f, 0.95f, 1 });
         y += step * 0.72f;
         DrawText(px + 18, y, sc * 0.70f, "DPAD-UP:INV  DPAD-DN:CARE | " + updaterStatus, { 0.65f, 0.90f, 1.0f, 1 });
@@ -940,7 +978,8 @@ void HudRenderer::DrawPlayerViewportHud(
     const PlayerInputState& in,
     const XMMATRIX& viewProj,
     const std::string& updaterStatus,
-    float daySpeed)
+    float daySpeed,
+    int activePlayers)
 {
     m_curRangeStart = static_cast<UINT>(m_verts.size());
     float sc = (vp.h < 600.0f) ? 1.42f : 1.85f;
@@ -1198,8 +1237,69 @@ void HudRenderer::DrawPlayerViewportHud(
         DrawText(tx + 12, ty + 7, sc, p.toastText, { 0.95f, 0.98f, 1.0f, 1.0f });
     }
 
-    // Modal overlay if open (full-screen WorldMap is deferred after all split-screen HUDs for clean z-order!)
-    if (p.menu != MenuMode::None && p.menu != MenuMode::WorldMap)
+    // v2.5: Classic GTA Wanted Stars cleanly in the TOP-RIGHT corner of the player's viewport when active!
+    if (p.wantedStars > 0)
+    {
+        float starStep = 22.0f * (sc * 0.65f);
+        float sx0 = vp.x + vp.w - 14.0f - starStep * 5.0f;
+        float sy0 = vp.y + 20.0f;
+        DrawRect(sx0 - 10.0f, sy0 - 12.0f, starStep * 5.0f + 16.0f, 26.0f, { 0.04f, 0.06f, 0.10f, 0.76f });
+        for (int si = 0; si < 5; ++si)
+        {
+            bool lit = (si < p.wantedStars);
+            XMFLOAT4 sCol = lit ? XMFLOAT4{ 1.0f, 0.84f, 0.16f, 1.0f } : XMFLOAT4{ 0.28f, 0.32f, 0.40f, 0.45f };
+            DrawStar5(sx0 + si * starStep + 8.0f, sy0, 9.0f, 4.2f, sCol);
+        }
+    }
+
+    // v2.5: Real OKC Street & District Compass Pill (bottom-right sleek dark-glass badge)
+    {
+        std::string streetLbl = physics::GetOkcStreetAndDistrict(p.pos.x, p.pos.z, p.pos.y);
+        float sw = std::min(vp.w * 0.55f, static_cast<float>(streetLbl.size()) * 6.2f * sc + 20.0f);
+        float sx = vp.x + vp.w - sw - 12.0f;
+        float sy = vp.y + vp.h - 34.0f;
+        DrawRect(sx - 1, sy - 1, sw + 2, 24.0f, { 1.0f, 1.0f, 1.0f, 0.14f });
+        DrawRect(sx, sy, sw, 22.0f, { 0.045f, 0.06f, 0.095f, 0.76f });
+        DrawRect(sx, sy, 3.0f, 22.0f, { 0.28f, 0.84f, 1.0f, 0.95f });
+        DrawText(sx + 8.0f, sy + 5.0f, sc * 0.82f, streetLbl, { 0.92f, 0.96f, 1.0f, 1.0f });
+    }
+
+    // v2.5: Live Multi-Stage Career Mission HUD Banner (top-center)
+    if (p.menu == MenuMode::None)
+    {
+        if (const CareerStageDef* st = gp.GetActiveCareerStage())
+        {
+            float dxM = st->markerPos.x - p.pos.x, dzM = st->markerPos.z - p.pos.z;
+            int distM = static_cast<int>(std::sqrt(dxM * dxM + dzM * dzM));
+            std::string mLine = st->description + " (" + std::to_string(gp.careerStageProgress) + "/" + std::to_string(st->targetCount) + ") " + std::to_string(distM) + "M";
+            float mwB = std::min(vp.w - 30.0f, static_cast<float>(mLine.size()) * 6.4f * sc + 24.0f);
+            float mxB = vp.x + (vp.w - mwB) * 0.5f;
+            float myB = vp.y + 8.0f;
+            DrawRect(mxB, myB, mwB, 26.0f, { 0.05f, 0.08f, 0.14f, 0.84f });
+            DrawRect(mxB, myB, 4.0f, 26.0f, { 1.0f, 0.84f, 0.22f, 1.0f });
+            DrawText(mxB + 10.0f, myB + 6.0f, sc * 0.88f, mLine, { 0.98f, 0.92f, 0.62f, 1.0f });
+        }
+        if (p.climbing)
+        {
+            DrawRect(vp.x + vp.w * 0.5f - 110.0f, vp.y + vp.h - 80.0f, 220.0f, 24.0f, { 0.06f, 0.12f, 0.18f, 0.84f });
+            DrawText(vp.x + vp.w * 0.5f - 98.0f, vp.y + vp.h - 74.0f, sc * 0.85f, "CLIMBING  [A:KICK  B:DROP]", { 0.72f, 0.96f, 1.0f, 1.0f });
+        }
+        else if (p.swimming)
+        {
+            DrawRect(vp.x + vp.w * 0.5f - 110.0f, vp.y + vp.h - 80.0f, 220.0f, 24.0f, { 0.05f, 0.14f, 0.22f, 0.84f });
+            DrawText(vp.x + vp.w * 0.5f - 96.0f, vp.y + vp.h - 74.0f, sc * 0.85f, "SWIMMING  [LS:FAST  A:CLIMB]", { 0.55f, 0.92f, 1.0f, 1.0f });
+        }
+        else if (p.drivingVehicleIdx >= 0 && p.drivingVehicleIdx < static_cast<int>(gp.vehicles.size()) && gp.vehicles[p.drivingVehicleIdx].slipIntensity > 0.35f)
+        {
+            DrawRect(vp.x + vp.w * 0.5f - 54.0f, vp.y + vp.h - 82.0f, 108.0f, 26.0f, { 0.24f, 0.12f, 0.03f, 0.88f });
+            DrawText(vp.x + vp.w * 0.5f - 36.0f, vp.y + vp.h - 75.0f, sc * 1.05f, "DRIFT!", { 1.0f, 0.84f, 0.24f, 1.0f });
+        }
+    }
+
+    // Modal overlay: in multiplayer (activePlayers >= 2), WorldMap opens inside YOUR OWN split-screen pane by default!
+    // Press [Y] to widen to full-screen (handled by DrawFullScreenWorldMapIfOpen).
+    bool deferFullWorldMap = (p.menu == MenuMode::WorldMap && (activePlayers <= 1 || p.worldMapFullScreen));
+    if (p.menu != MenuMode::None && !deferFullWorldMap)
         DrawMenuOverlay(vp, gp, p, updaterStatus, daySpeed);
 
     // Record this player's vertex range with a scissor rect equal to their viewport,
@@ -1235,21 +1335,82 @@ void HudRenderer::DrawSplitDividers(float screenW, float screenH, int activePlay
     if (rg.count > 0) m_ranges.push_back(rg);
 }
 
+void HudRenderer::DrawThirdPlayerOverviewPanel(const ViewportRect& vp, const GameplayState& gp)
+{
+    // v2.5: Cinema-styled Live OKC Tactical Overview Panel in the 4th quadrant during 3P split-screen!
+    m_curRangeStart = static_cast<UINT>(m_verts.size());
+    DrawRect(vp.x, vp.y, vp.w, vp.h, { 0.04f, 0.06f, 0.10f, 1.0f });
+    DrawRect(vp.x, vp.y, vp.w, 30.0f, { 0.08f, 0.16f, 0.28f, 1.0f });
+    DrawText(vp.x + 14.0f, vp.y + 8.0f, 1.25f, "OKC LIVE TACTICAL OVERVIEW  (3-PLAYER CO-OP)", { 0.98f, 0.88f, 0.42f, 1.0f });
+
+    float radSz = std::min(vp.w * 0.44f, vp.h - 54.0f);
+    float rx = vp.x + 16.0f, ry = vp.y + 42.0f;
+    DrawRect(rx - 3, ry - 3, radSz + 6, radSz + 6, { 0.14f, 0.26f, 0.42f, 0.95f });
+    if (m_mapSRV) DrawMapImageQuad(vp, rx, ry, radSz, radSz, 0.0f, 0.0f, 1.0f, 1.0f);
+    else DrawRect(rx, ry, radSz, radSz, { 0.10f, 0.14f, 0.20f, 1.0f });
+
+    static const XMFLOAT4 pCols[3] = { { 0.25f, 0.95f, 0.45f, 1 }, { 0.30f, 0.72f, 1.0f, 1 }, { 1.0f, 0.42f, 0.72f, 1 } };
+    for (int i = 0; i < 3; ++i)
+    {
+        float px = rx + std::clamp((gp.players[i].pos.x + 750.0f) / 1500.0f, 0.02f, 0.98f) * radSz;
+        float py = ry + std::clamp((gp.players[i].pos.z + 750.0f) / 1500.0f, 0.02f, 0.98f) * radSz;
+        DrawRect(px - 5, py - 5, 10, 10, { 0.02f, 0.03f, 0.05f, 1.0f });
+        DrawRect(px - 3, py - 3, 6, 6, pCols[i]);
+    }
+    if (const CareerStageDef* st = gp.GetActiveCareerStage())
+    {
+        float sx = rx + std::clamp((st->markerPos.x + 750.0f) / 1500.0f, 0.02f, 0.98f) * radSz;
+        float sy = ry + std::clamp((st->markerPos.z + 750.0f) / 1500.0f, 0.02f, 0.98f) * radSz;
+        DrawRect(sx - 4, sy - 4, 8, 8, { 1.0f, 0.86f, 0.18f, 1.0f });
+    }
+
+    float cx = rx + radSz + 20.0f;
+    float cy = ry + 4.0f;
+    int hr = static_cast<int>(gp.timeOfDayHours) % 24;
+    int mn = static_cast<int>((gp.timeOfDayHours - std::floor(gp.timeOfDayHours)) * 60.0f);
+    char clk[64]; std::snprintf(clk, sizeof(clk), "TIME %02d:%02d  WEATHER: %s", hr, mn, gp.GetWeatherName());
+    DrawText(cx, cy, 1.15f, clk, { 0.85f, 0.94f, 1.0f, 1.0f }); cy += 28.0f;
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto& pl = gp.players[i];
+        DrawRect(cx, cy, vp.x + vp.w - cx - 14.0f, 44.0f, { 0.08f, 0.12f, 0.18f, 0.94f });
+        DrawRect(cx, cy, 4.0f, 44.0f, pCols[i]);
+        std::string row1 = "P" + std::to_string(i + 1) + "  $" + std::to_string(pl.coins) + "  DINOS:" + std::to_string(pl.dinos.size());
+        std::string row2 = "HP:" + std::to_string((int)pl.hp) + "  WANTED:" + std::to_string(pl.wantedStars) + "*";
+        DrawText(cx + 10.0f, cy + 6.0f,  1.10f, row1, { 0.96f, 0.98f, 1.0f, 1.0f });
+        DrawText(cx + 10.0f, cy + 24.0f, 1.00f, row2, { 0.72f, 0.84f, 0.95f, 1.0f });
+        cy += 52.0f;
+    }
+
+    HudRange rg;
+    rg.start = m_curRangeStart;
+    rg.count = static_cast<UINT>(m_verts.size()) - m_curRangeStart;
+    rg.rect = { static_cast<LONG>(vp.x), static_cast<LONG>(vp.y), static_cast<LONG>(vp.x + vp.w), static_cast<LONG>(vp.y + vp.h) };
+    rg.useScissor = true;
+    rg.useMapTex = false;
+    if (rg.count > 0) m_ranges.push_back(rg);
+    m_curRangeStart = static_cast<UINT>(m_verts.size());
+}
+
 void HudRenderer::DrawFullScreenWorldMapIfOpen(const GameplayState& gp, int activePlayers, const std::string& updaterStatus, float daySpeed)
 {
     int count = std::clamp(activePlayers, 1, static_cast<int>(MAX_LOCAL_PLAYERS));
     for (int pi = 0; pi < count; ++pi)
     {
-        if (gp.players[pi].menu == MenuMode::WorldMap)
+        if (gp.players[pi].menu == MenuMode::WorldMap && (count <= 1 || gp.players[pi].worldMapFullScreen))
         {
-            const UINT rangeStart = static_cast<UINT>(m_verts.size());
+            // CRITICAL v2.5 FIX: Sync m_curRangeStart BEFORE DrawMenuOverlay and flush ONLY the tail
+            // AFTER DrawMapImageQuad so the OKC satellite map quad is NEVER overdrawn with the font atlas!
+            m_curRangeStart = static_cast<UINT>(m_verts.size());
             ViewportRect fullVp = { 0.0f, 0.0f, m_screenW, m_screenH };
             DrawMenuOverlay(fullVp, gp, gp.players[pi], updaterStatus, daySpeed);
             HudRange rg;
-            rg.start = rangeStart;
-            rg.count = static_cast<UINT>(m_verts.size()) - rangeStart;
+            rg.start = m_curRangeStart;
+            rg.count = static_cast<UINT>(m_verts.size()) - m_curRangeStart;
             rg.useScissor = false;
+            rg.useMapTex = false;
             if (rg.count > 0) m_ranges.push_back(rg);
+            m_curRangeStart = static_cast<UINT>(m_verts.size());
             break;
         }
     }

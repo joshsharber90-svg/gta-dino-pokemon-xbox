@@ -68,6 +68,7 @@ public:
         ID3D11DeviceContext* ctx,
         ID3D11Buffer* objectCB,
         ID3D11Buffer* boneCB,
+        ID3D11Buffer* carDamageCB,
         ID3D11ShaderResourceView* fallbackWhite,
         const GameplayState& gp,
         int activePlayers,
@@ -83,6 +84,7 @@ public:
     void ResetGpuResources();
 
     const std::vector<AABB>& GetColliders() const { return m_colliders; }
+    const std::vector<BuildingDoor>& GetBuildingDoors() const { return m_buildingDoors; }
     ID3D11ShaderResourceView* GetSkySRV() const { return m_skySRV.Get(); }
     const std::vector<TrafficCar>& GetTrafficCars() const { return m_cars; }
 
@@ -121,7 +123,7 @@ private:
 
     GltfModel* GetSpeciesModel(const GameplayState& gp, int speciesIdx);
     void DrawHeldWeapon(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11ShaderResourceView* fallbackWhite, const XMMATRIX& handWorld, ToolSlot tool, bool shadowPass) const;
-    void DrawDetailedVehicle(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11ShaderResourceView* fallbackWhite, const XMFLOAT3& pos, float yaw, float wheelSpin, const XMFLOAT4& bodyColor, bool isPolice, float sirenPhase, bool shadowPass, VehicleKind kind = VehicleKind::Sedan, float speed = 0.0f, float steer = 0.0f) const;
+    void DrawDetailedVehicle(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11Buffer* boneCB, ID3D11Buffer* carDamageCB, ID3D11ShaderResourceView* fallbackWhite, const XMFLOAT3& pos, float yaw, float wheelSpin, const XMFLOAT4& bodyColor, bool isPolice, float sirenPhase, bool shadowPass, VehicleKind kind = VehicleKind::Sedan, float speed = 0.0f, float steer = 0.0f, const WorldVehicle* veh = nullptr) const;
 
     BatchedStaticMesh m_batches[static_cast<int>(StaticMatBucket::Count)];
     PbrMaterial m_materials[static_cast<int>(StaticMatBucket::Count)];
@@ -133,11 +135,13 @@ private:
 
     ComPtr<ID3D11ShaderResourceView> m_skySRV;
     std::vector<AABB> m_colliders;
+    std::vector<BuildingDoor> m_buildingDoors;
 
     // Models
     GltfModel m_playerModel;
     GltfModel m_eggModel;
     GltfModel m_saddleModel;
+    GltfModel m_carModels[6]; // 0=Sedan, 1=Pickup, 2=SUV, 3=SportsCoupe, 4=MuscleCar, 5=PoliceInterceptor
     std::unordered_map<std::string, std::unique_ptr<GltfModel>> m_dinoModels;
 
     int m_playerIdle = -1;

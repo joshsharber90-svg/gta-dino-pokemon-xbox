@@ -147,6 +147,7 @@ void CityWorld::ResetGpuResources()
     m_playerModel = GltfModel{};
     m_eggModel = GltfModel{};
     m_saddleModel = GltfModel{};
+    for (int ci = 0; ci < 6; ++ci) m_carModels[ci] = GltfModel{};
     m_dinoModels.clear();
     m_playerIdle = m_playerWalk = m_playerRun = m_playerRide = -1;
 }
@@ -170,13 +171,16 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
     loadPbrMat(StaticMatBucket::Brick,    "brick",    0.82f, 0.0f, 1.0f);
     loadPbrMat(StaticMatBucket::Grass,    "grass",    0.92f, 0.0f, -0.34f); // negative uvScale = grass: larger tiles + macro variation in pbr.hlsl
     loadPbrMat(StaticMatBucket::Bark,     "bark",     0.94f, 0.0f, 1.0f);
+    m_materials[static_cast<int>(StaticMatBucket::Asphalt)].surfaceType  = 6; // RoadAsphalt
+    m_materials[static_cast<int>(StaticMatBucket::Concrete)].surfaceType = 5; // BuildingFacade
+    m_materials[static_cast<int>(StaticMatBucket::Brick)].surfaceType    = 5; // BuildingFacade
 
     // Transparent reflective storefront/skyscraper glass
     {
         auto& m = m_materials[static_cast<int>(StaticMatBucket::Glass)];
-        m.baseColorFactor = { 0.36f, 0.50f, 0.66f, 1.0f };
-        m.metallicFactor = 0.68f;
-        m.roughnessFactor = 0.10f;
+        m.baseColorFactor = { 0.18f, 0.22f, 0.27f, 1.0f };
+        m.metallicFactor = 0.18f;
+        m.roughnessFactor = 0.22f;
         m.isTransparent = false;
         m.isGlass = true;
     }
@@ -223,9 +227,10 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
     }
     {
         auto& m = m_materials[static_cast<int>(StaticMatBucket::Water)];
-        m.baseColorFactor = { 0.14f, 0.46f, 0.62f, 0.88f };
-        m.metallicFactor = 0.22f;
-        m.roughnessFactor = 0.12f;
+        m.baseColorFactor = { 0.08f, 0.28f, 0.38f, 1.0f };
+        m.metallicFactor = 0.08f;
+        m.roughnessFactor = 0.08f;
+        m.surfaceType = 2; // Explicit Water shader ONLY on actual water meshes!
     }
     {
         auto& m = m_materials[static_cast<int>(StaticMatBucket::RedAccent)];
@@ -240,8 +245,9 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
         if (!m.baseColorSRV) m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_satellite.jpg"));
         m.baseColorFactor = { 1.0f, 1.0f, 1.0f, 1.0f };
         m.metallicFactor = 0.0f;
-        m.roughnessFactor = 0.94f;
+        m.roughnessFactor = 0.92f;
         m.uvScale = 1.0f;
+        m.surfaceType = 4; // Explicit SatelliteGround (crisp charcoal asphalt + concrete joints, ZERO cyan!)
     }
     {
         auto& m = m_materials[static_cast<int>(StaticMatBucket::StorefrontSign)];
@@ -332,7 +338,18 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
         AddBatchedBox(buckets, StaticMatBucket::Glass,      { x, 140.0f, z }, { 34.0f, 70.0f, 29.0f }, true);
         AddBatchedBox(buckets, StaticMatBucket::Glass,      { x, 206.0f, z }, { 26.0f, 66.0f, 22.0f }, true);
         AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 240.0f, z }, { 26.5f, 2.0f, 22.5f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::LampGlow,   { x, 245.0f, z }, { 22.0f, 5.5f, 18.0f }, false);
+        // Real matte tar-and-gravel roof deck + concrete parapet + HVAC + painted concrete Helipad on Devon Tower!
+        AddBatchedBox(buckets, StaticMatBucket::Asphalt,    { x, 241.15f, z }, { 24.8f, 0.30f, 20.8f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 241.65f, z + 10.8f }, { 26.5f, 1.3f, 0.8f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 241.65f, z - 10.8f }, { 26.5f, 1.3f, 0.8f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x + 12.8f, 241.65f, z }, { 0.8f, 1.3f, 22.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x - 12.8f, 241.65f, z }, { 0.8f, 1.3f, 22.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 241.36f, z }, { 12.0f, 0.16f, 12.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x - 2.2f, 241.48f, z }, { 0.9f, 0.08f, 6.2f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x + 2.2f, 241.48f, z }, { 0.9f, 0.08f, 6.2f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x,        241.48f, z }, { 4.4f, 0.08f, 0.9f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::LampPole,   { x - 8.5f, 242.1f, z - 6.5f }, { 3.2f, 1.8f, 2.6f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::LampPole,   { x + 8.5f, 242.0f, z - 6.5f }, { 2.6f, 1.6f, 2.2f }, false);
         AddStorefrontSign(buckets, { x, 13.5f, z + 23.3f }, 18.0f, 4.2f, 0, 2);
         AddStorefrontSign(buckets, { x, 13.5f, z - 23.3f }, 18.0f, 4.2f, 1, 2);
     }
@@ -530,6 +547,195 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
         AddBatchedBox(buckets, StaticMatBucket::LampPole, { ax, 36.0f, az }, { 18.0f, 7.5f, 18.0f }, false);
         AddStorefrontSign(buckets, { ax, 36.0f, az + 9.3f }, 16.0f, 5.2f, 0, 1);
         AddStorefrontSign(buckets, { ax, 36.0f, az - 9.3f }, 16.0f, 5.2f, 1, 1);
+        // v2.5: Clearly visible Glowing Gold/Emerald EXIT GATE ARCH on south rim of Coliseum!
+        float exZ = az + R - 3.5f;
+        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { ax - 5.2f, 3.6f, exZ }, { 1.2f, 7.2f, 1.4f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { ax + 5.2f, 3.6f, exZ }, { 1.2f, 7.2f, 1.4f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { ax,        7.6f, exZ }, { 12.0f, 1.3f, 1.6f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::LampGlow,   { ax,        6.7f, exZ - 0.5f }, { 9.2f, 0.55f, 0.6f }, false);
+    }
+
+    // v2.5: Tessellated Rolling OKC Terrain Expansion Skirt (North -1450, South +720, West -1150, East +1150)
+    {
+        const float cell = 90.0f;
+        for (float gx = -1125.0f; gx <= 1125.0f; gx += cell)
+        {
+            for (float gz = -1425.0f; gz <= 705.0f; gz += cell)
+            {
+                if (gx > -660.0f && gx < 660.0f && gz > -660.0f && gz < 660.0f) continue;
+                float gy = physics::GetTerrainHeight(gx, gz);
+                AddBatchedBox(buckets, StaticMatBucket::Grass, { gx, gy - 1.5f, gz }, { cell + 1.0f, 3.0f, cell + 1.0f }, false);
+            }
+        }
+    }
+
+    // v2.5: ELEVATED I-40 CROSSTOWN EXPRESSWAY (z=+125m, 7.2m elevated concrete deck, girders, bridge piers, 4 real OKC exits & gantry signs!)
+    {
+        const float i40Z = 125.0f;
+        for (float sx = -1040.0f; sx <= 1040.0f; sx += 80.0f)
+        {
+            float gy = physics::GetTerrainHeight(sx, i40Z);
+            float deckY = gy + 7.2f;
+            AddBatchedBox(buckets, StaticMatBucket::Asphalt,    { sx, deckY - 0.35f, i40Z },         { 80.4f, 0.70f, 26.0f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::Concrete,   { sx, deckY - 1.10f, i40Z },         { 80.4f, 0.85f, 23.0f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::Concrete,   { sx, deckY + 0.55f, i40Z - 12.6f }, { 80.4f, 1.10f, 0.80f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::Concrete,   { sx, deckY + 0.55f, i40Z + 12.6f }, { 80.4f, 1.10f, 0.80f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::RoadStripe, { sx, deckY + 0.03f, i40Z },         { 76.0f, 0.04f, 0.40f }, false);
+            float px = sx + 22.0f;
+            float pgy = physics::GetTerrainHeight(px, i40Z);
+            AddBatchedBox(buckets, StaticMatBucket::Concrete, { px, pgy + 3.2f, i40Z - 7.5f }, { 1.8f, 6.8f, 1.8f }, true);
+            AddBatchedBox(buckets, StaticMatBucket::Concrete, { px, pgy + 3.2f, i40Z + 7.5f }, { 1.8f, 6.8f, 1.8f }, true);
+        }
+        static const float kExitX[4] = { -360.0f, -180.0f, 0.0f, 180.0f };
+        for (float ex : kExitX)
+        {
+            float gy = physics::GetTerrainHeight(ex, i40Z + 35.0f);
+            for (int st = 0; st < 8; ++st)
+            {
+                float t = (st + 0.5f) / 8.0f;
+                float rz = 180.0f - t * 44.0f;
+                float ry = gy + t * 7.2f;
+                AddBatchedBox(buckets, StaticMatBucket::Asphalt,  { ex + 14.0f, ry - 0.30f, rz }, { 11.0f, 0.65f, 6.2f }, false);
+                AddBatchedBox(buckets, StaticMatBucket::Concrete, { ex + 14.0f, ry * 0.5f,  rz }, { 9.5f,  std::max(0.4f, ry - 0.5f), 5.0f }, false);
+            }
+            float gx = ex - 22.0f;
+            float ggy = physics::GetTerrainHeight(gx, i40Z);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx, ggy + 11.5f, i40Z - 13.5f }, { 0.45f, 9.5f, 0.45f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx, ggy + 11.5f, i40Z + 13.5f }, { 0.45f, 9.5f, 0.45f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::Foliage,  { gx, ggy + 14.8f, i40Z },         { 0.55f, 3.2f, 22.0f }, false);
+        }
+        // ICONIC OKC SKYDANCE BRIDGE spanning over elevated I-40 at x=-120m!
+        {
+            float sbx = -120.0f;
+            float sgy = physics::GetTerrainHeight(sbx, i40Z);
+            AddBatchedBox(buckets, StaticMatBucket::Concrete, { sbx, sgy + 12.2f, i40Z }, { 5.2f, 0.7f, 44.0f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampGlow, { sbx, sgy + 22.0f, i40Z - 3.0f }, { 1.2f, 20.0f, 2.2f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampGlow, { sbx, sgy + 24.0f, i40Z + 4.0f }, { 1.2f, 24.0f, 2.2f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::Concrete, { sbx, sgy + 34.0f, i40Z + 0.5f }, { 2.4f, 3.2f, 12.0f }, false);
+        }
+    }
+
+    // v2.5: ICONIC REAL OKC LANDMARKS — Oklahoma State Capitol Dome (North), Wheeler Ferris Wheel (West) & OKC Customs Mod Garage!
+    {
+        float cx = 180.0f, cz = -1120.0f, cy = physics::GetTerrainHeight(cx, cz);
+        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { cx, cy + 9.0f,  cz }, { 78.0f, 18.0f, 34.0f }, true);
+        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { cx, cy + 23.0f, cz }, { 28.0f, 12.0f, 26.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { cx, cy + 33.0f, cz }, { 18.0f, 10.0f, 18.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { cx, cy + 41.5f, cz }, { 8.5f,  7.5f,  8.5f },  false);
+        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { cx, cy + 47.0f, cz }, { 1.4f,  6.0f,  1.4f },  false);
+        m_buildingDoors.push_back({ "OKLAHOMA STATE CAPITOL", { cx, cy, cz + 18.0f }, { cx, cy, cz + 21.0f }, 6 });
+
+        float wx = -860.0f, wz = 220.0f, wy = physics::GetTerrainHeight(wx, wz);
+        AddBatchedBox(buckets, StaticMatBucket::LampPole,   { wx - 5.0f, wy + 12.0f, wz }, { 1.2f, 24.0f, 1.8f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::LampPole,   { wx + 5.0f, wy + 12.0f, wz }, { 1.2f, 24.0f, 1.8f }, false);
+        for (int sp = 0; sp < 12; ++sp)
+        {
+            float a = sp * 0.5236f;
+            AddBatchedBox(buckets, StaticMatBucket::LampGlow,   { wx, wy + 24.0f + std::sin(a) * 18.0f, wz + std::cos(a) * 18.0f }, { 2.8f, 2.2f, 2.2f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { wx, wy + 24.0f + std::sin(a) * 14.0f, wz + std::cos(a) * 14.0f }, { 0.8f, 2.5f, 2.5f }, false);
+        }
+
+        float mx = 260.0f, mz = 180.0f, my = physics::GetTerrainHeight(mx, mz);
+        AddBatchedBox(buckets, StaticMatBucket::Asphalt,    { mx, my + 0.04f, mz },        { 26.0f, 0.08f, 22.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Brick,      { mx, my + 3.4f,  mz - 7.5f }, { 22.0f, 6.8f,  7.0f },  true);
+        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { mx, my + 7.2f,  mz - 3.8f }, { 22.6f, 0.95f, 0.75f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::LampGlow,   { mx, my + 6.1f,  mz - 3.8f }, { 16.0f, 0.55f, 0.40f }, false);
+    }
+
+    // v2.5: 3 Real OKC Paved Car Dealership Lots (Bob Moore, Fowler CDJR, Coast to Coast)
+    {
+        struct DealerLot { const char* name; float x, z; };
+        static const DealerLot kDealers[3] = {
+            { "BOB MOORE AUTO GROUP",    90.0f, -450.0f },
+            { "FOWLER CDJR (I-240)",     90.0f,  450.0f },
+            { "COAST TO COAST MOTORS",  -90.0f,  450.0f }
+        };
+        for (const auto& dl : kDealers)
+        {
+            float dy = physics::GetTerrainHeight(dl.x, dl.z);
+            AddBatchedBox(buckets, StaticMatBucket::Asphalt,    { dl.x, dy + 0.04f, dl.z },        { 46.0f, 0.08f, 36.0f }, false);
+            for (int si = -2; si <= 2; ++si)
+                AddBatchedBox(buckets, StaticMatBucket::RoadStripe, { dl.x + si * 8.0f, dy + 0.09f, dl.z + (dl.z < 0 ? 8.0f : -8.0f) }, { 0.22f, 0.03f, 6.2f }, false);
+            float shZ = dl.z + (dl.z < 0 ? -10.0f : 10.0f);
+            AddBatchedBox(buckets, StaticMatBucket::Concrete,   { dl.x, dy + 3.2f, shZ },          { 26.0f, 6.4f, 10.0f }, true);
+            AddBatchedBox(buckets, StaticMatBucket::Glass,      { dl.x, dy + 2.4f, shZ + (dl.z < 0 ? 5.1f : -5.1f) }, { 22.0f, 4.2f, 0.30f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { dl.x, dy + 6.6f, shZ + (dl.z < 0 ? 5.2f : -5.2f) }, { 26.4f, 0.65f, 0.50f }, false);
+            float dFace = shZ + (dl.z < 0 ? 5.9f : -5.9f);
+            float eFace = shZ + (dl.z < 0 ? 8.2f : -8.2f);
+            m_buildingDoors.push_back({ dl.name, { dl.x, dy, dFace }, { dl.x, dy, eFace }, 9 });
+            for (float lx : { -20.0f, 20.0f })
+                for (float lz : { -15.0f, 15.0f })
+                {
+                    AddBatchedBox(buckets, StaticMatBucket::LampPole, { dl.x + lx, dy + 4.5f, dl.z + lz }, { 0.32f, 9.0f, 0.32f }, false);
+                    AddBatchedBox(buckets, StaticMatBucket::LampGlow, { dl.x + lx, dy + 9.1f, dl.z + lz }, { 1.4f, 0.35f, 0.8f }, false);
+                }
+        }
+    }
+
+    // v2.5: 10 Furnished Walkable Interiors (0..4 Houses w/ Steel Home Safe + 5..9 Public OKC Buildings!)
+    for (int slot = 0; slot < 10; ++slot)
+    {
+        const float hx = GameplayState::HOUSE_INST_X;
+        const float hz = static_cast<float>(slot) * GameplayState::HOUSE_INST_Z_STEP;
+        StaticMatBucket floorMat = (slot < 5) ? StaticMatBucket::Bark : (slot == 6 ? StaticMatBucket::ArenaStone : StaticMatBucket::Concrete);
+        StaticMatBucket accentMat = (slot % 2 == 0) ? StaticMatBucket::Brick : StaticMatBucket::ArenaStone;
+        AddBatchedBox(buckets, floorMat,                   { hx,        -0.15f, hz },        { 12.6f, 0.30f, 10.6f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,  { hx,         3.75f, hz },        { 12.6f, 0.30f, 10.6f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,  { hx,         1.80f, hz - 5.0f }, { 12.4f, 3.60f, 0.35f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,  { hx,         1.80f, hz + 5.0f }, { 12.4f, 3.60f, 0.35f }, false);
+        AddBatchedBox(buckets, accentMat,                  { hx - 6.0f,  1.80f, hz },        { 0.35f, 3.60f, 10.2f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,  { hx + 6.0f,  1.80f, hz },        { 0.35f, 3.60f, 10.2f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::LampGlow,  { hx - 2.2f,  3.52f, hz - 1.0f }, { 2.4f, 0.14f, 0.65f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::LampGlow,  { hx + 2.2f,  3.52f, hz + 1.0f }, { 2.4f, 0.14f, 0.65f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Bark,       { hx,         1.25f, hz + 4.78f }, { 1.55f, 2.50f, 0.16f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { hx + 0.56f, 1.15f, hz + 4.66f }, { 0.16f, 0.16f, 0.16f }, false);
+        if (slot < 5)
+        {
+            AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { hx + 1.2f,  0.02f, hz + 0.4f }, { 4.2f, 0.04f, 3.2f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::Brick,      { hx + 3.6f,  0.42f, hz + 0.4f }, { 1.1f, 0.84f, 3.0f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::Brick,      { hx + 4.0f,  0.92f, hz + 0.4f }, { 0.32f, 0.65f, 3.0f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::Bark,       { hx + 1.4f,  0.26f, hz + 0.4f }, { 0.95f, 0.52f, 1.75f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::Bark,       { hx + 3.5f,  0.28f, hz - 3.2f }, { 2.4f, 0.56f, 2.1f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::Concrete,   { hx + 3.5f,  0.62f, hz - 3.2f }, { 2.2f, 0.24f, 1.9f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { hx + 4.3f,  0.82f, hz - 3.2f }, { 0.55f, 0.20f, 1.6f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole,   { hx - 3.6f,  0.78f, hz - 4.15f }, { 1.35f, 1.56f, 1.05f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { hx - 3.6f,  0.92f, hz - 3.58f }, { 0.36f, 0.36f, 0.14f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { hx - 3.12f, 0.85f, hz - 3.58f }, { 0.12f, 0.48f, 0.14f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampGlow,   { hx - 3.6f,  1.66f, hz - 4.10f }, { 0.80f, 0.14f, 0.22f }, false);
+        }
+        else if (slot == 5)
+        {
+            AddBatchedBox(buckets, StaticMatBucket::Bark,       { hx,        0.52f, hz - 3.4f }, { 4.8f, 1.04f, 1.1f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { hx,        1.20f, hz - 3.4f }, { 0.65f, 0.35f, 0.55f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { hx - 3.6f, 0.90f, hz - 0.5f }, { 1.0f, 1.8f, 4.4f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { hx + 3.6f, 0.90f, hz - 0.5f }, { 1.0f, 1.8f, 4.4f }, false);
+        }
+        else if (slot == 6)
+        {
+            AddBatchedBox(buckets, StaticMatBucket::Bark,       { hx,        0.56f, hz - 3.4f }, { 5.2f, 1.12f, 1.2f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { hx - 3.8f, 1.35f, hz - 4.7f }, { 1.4f, 2.7f, 0.25f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { hx + 3.8f, 1.35f, hz - 4.7f }, { 1.4f, 2.7f, 0.25f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole,   { hx,        1.10f, hz - 3.4f }, { 0.85f, 1.2f, 0.55f }, false);
+        }
+        else if (slot == 7)
+        {
+            AddBatchedBox(buckets, StaticMatBucket::Brick,      { hx,        0.54f, hz - 3.4f }, { 5.8f, 1.08f, 1.1f }, false);
+            for (float bxO : { -3.8f, 3.8f })
+                for (float bzO : { -1.0f, 1.5f })
+                    AddBatchedBox(buckets, StaticMatBucket::Bark, { hx + bxO, 0.44f, hz + bzO }, { 1.6f, 0.88f, 1.3f }, false);
+        }
+        else if (slot == 8)
+        {
+            AddBatchedBox(buckets, StaticMatBucket::Bark,       { hx,        0.55f, hz - 3.4f }, { 1.8f, 1.1f, 1.4f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole,   { hx - 4.0f, 1.40f, hz - 1.0f }, { 1.3f, 2.8f, 5.2f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole,   { hx + 4.0f, 1.40f, hz - 1.0f }, { 1.3f, 2.8f, 5.2f }, false);
+        }
+        else
+        {
+            AddBatchedBox(buckets, StaticMatBucket::Brick,      { hx,        0.58f, hz - 3.4f }, { 2.2f, 1.16f, 0.9f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole,   { hx - 4.0f, 1.10f, hz - 1.0f }, { 1.1f, 2.2f, 3.6f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { hx + 3.4f, 0.14f, hz + 0.0f }, { 3.2f, 0.28f, 5.2f }, false);
+        }
     }
 
     // 9. REAL OKC BUILDINGS FROM assets/data/okc_layout.json (91 real buildings!)
@@ -558,11 +764,66 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
                     StaticMatBucket bMat = (matStr == "brick") ? StaticMatBucket::Brick :
                                            (matStr == "glass" ? StaticMatBucket::Glass : StaticMatBucket::Concrete);
                     AddBatchedBox(buckets, bMat, { bx, bh * 0.5f, bz }, { bw, bh, bd }, true);
-                    AddBatchedBox(buckets, StaticMatBucket::Concrete, { bx, bh + 0.45f, bz }, { bw + 0.8f, 0.9f, bd + 0.8f }, false);
-                    if (bh >= 24.0f)
-                        AddBatchedBox(buckets, StaticMatBucket::Glass, { bx, bh * 0.52f, bz }, { bw + 0.28f, bh * 0.68f, bd * 0.72f }, false);
-                    if (bh >= 16.0f)
-                        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { bx, bh + 1.8f, bz }, { bw * 0.35f, 2.2f, bd * 0.35f }, false);
+                    // Dark weathered tar/gravel roof surface + raised 4-sided architectural parapet walls!
+                    AddBatchedBox(buckets, StaticMatBucket::Asphalt,  { bx, bh + 0.15f, bz }, { bw - 1.0f, 0.30f, bd - 1.0f }, false);
+                    AddBatchedBox(buckets, StaticMatBucket::Concrete, { bx, bh + 0.65f, bz + bd * 0.5f - 0.35f }, { bw + 0.5f, 1.3f, 0.7f }, false);
+                    AddBatchedBox(buckets, StaticMatBucket::Concrete, { bx, bh + 0.65f, bz - bd * 0.5f + 0.35f }, { bw + 0.5f, 1.3f, 0.7f }, false);
+                    AddBatchedBox(buckets, StaticMatBucket::Concrete, { bx + bw * 0.5f - 0.35f, bh + 0.65f, bz }, { 0.7f, 1.3f, bd }, false);
+                    AddBatchedBox(buckets, StaticMatBucket::Concrete, { bx - bw * 0.5f + 0.35f, bh + 0.65f, bz }, { 0.7f, 1.3f, bd }, false);
+                    // Parapet stone coping cap + Rooftop HVAC units, exhaust vents & elevator penthouses!
+                    AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { bx, bh + 1.36f, bz + bd * 0.5f - 0.35f }, { bw + 0.7f, 0.18f, 0.88f }, false);
+                    AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { bx, bh + 1.36f, bz - bd * 0.5f + 0.35f }, { bw + 0.7f, 0.18f, 0.88f }, false);
+                    AddBatchedBox(buckets, StaticMatBucket::LampPole,   { bx - bw * 0.24f, bh + 0.95f, bz + bd * 0.20f }, { 2.8f, 1.4f, 2.2f }, false);
+                    AddBatchedBox(buckets, StaticMatBucket::LampPole,   { bx + bw * 0.22f, bh + 0.85f, bz - bd * 0.22f }, { 2.2f, 1.2f, 2.0f }, false);
+                    AddBatchedBox(buckets, StaticMatBucket::Concrete,   { bx - bw * 0.24f, bh + 1.80f, bz + bd * 0.20f }, { 0.8f, 0.65f, 0.8f }, false);
+                    if (bh >= 38.0f && bw >= 18.0f && bd >= 18.0f)
+                    {
+                        // Painted concrete Helipad with bold yellow 'H' on tall OKC towers!
+                        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { bx,        bh + 0.36f, bz }, { 10.5f, 0.18f, 10.5f }, false);
+                        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { bx - 2.0f, bh + 0.48f, bz }, { 0.85f, 0.06f, 5.4f }, false);
+                        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { bx + 2.0f, bh + 0.48f, bz }, { 0.85f, 0.06f, 5.4f }, false);
+                        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { bx,        bh + 0.48f, bz }, { 4.0f,  0.06f, 0.85f }, false);
+                        // Offset elevator penthouse beside the helipad
+                        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { bx + bw * 0.28f, bh + 1.85f, bz + bd * 0.26f }, { bw * 0.22f, 3.1f, bd * 0.22f }, false);
+                    }
+                    else if (bh >= 16.0f)
+                    {
+                        // Elevator penthouse + roof access door on mid-rise buildings
+                        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { bx, bh + 1.8f, bz }, { bw * 0.28f, 2.8f, bd * 0.28f }, false);
+                        AddBatchedBox(buckets, StaticMatBucket::LampPole,   { bx, bh + 1.3f, bz + bd * 0.14f + 0.06f }, { 1.1f, 2.1f, 0.12f }, false);
+                    }
+                    if (bh >= 45.0f)
+                        AddBatchedBox(buckets, StaticMatBucket::LampPole, { bx + bw * 0.12f, bh + 8.5f, bz }, { 0.28f, 12.0f, 0.28f }, false);
+                    int eraH = static_cast<int>(std::fabs(bx * 7.0f + bz * 13.0f)) % 5;
+                    if (eraH == 0 && bh >= 22.0f)
+                        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { bx, bh + 4.5f, bz }, { bw * 0.62f, 9.0f, bd * 0.62f }, false);
+                    else if (eraH == 1 && bh >= 14.0f)
+                        AddBatchedBox(buckets, StaticMatBucket::Brick, { bx, bh + 2.1f, bz + bd * 0.5f - 0.5f }, { bw * 0.55f, 3.2f, 1.0f }, false);
+                    else if (eraH == 2)
+                        AddBatchedBox(buckets, StaticMatBucket::Concrete, { bx, 3.6f, bz + bd * 0.5f + 1.2f }, { bw * 0.72f, 0.45f, 2.4f }, false);
+                    {
+                        float dZ = bz + bd * 0.5f;
+                        float backZ = bz - bd * 0.5f;
+                        AddBatchedBox(buckets, StaticMatBucket::Glass,      { bx, 1.35f, dZ + 0.12f }, { 2.1f, 2.7f, 0.26f }, false);
+                        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { bx, 2.85f, dZ + 0.55f }, { 2.8f, 0.28f, 1.1f }, false);
+                        int tmpl = (bh >= 28.0f) ? 6 : (bMat == StaticMatBucket::Brick ? 7 : ((eraH == 0) ? 5 : ((eraH == 3) ? 8 : 9)));
+                        static const char* kBldNames[5] = { "OKC RETAIL SHOP", "OKC OFFICE TOWER", "OKC DINER & CAFE", "OKC INDUSTRIAL WAREHOUSE", "OKC AUTO GARAGE" };
+                        m_buildingDoors.push_back({ kBldNames[tmpl - 5], { bx, 0.0f, dZ + 1.0f }, { bx, 0.0f, dZ + 3.2f }, tmpl });
+                        AddBatchedBox(buckets, StaticMatBucket::Bark,       { bx - bw * 0.34f, 0.42f, dZ + 2.2f }, { 1.6f, 0.48f, 0.55f }, false);
+                        AddBatchedBox(buckets, StaticMatBucket::Brick,      { bx + bw * 0.34f, 0.40f, dZ + 2.2f }, { 1.2f, 0.80f, 1.20f }, false);
+                        AddBatchedBox(buckets, StaticMatBucket::Foliage,    { bx + bw * 0.34f, 1.15f, dZ + 2.2f }, { 1.0f, 0.90f, 1.00f }, false);
+                        // Back-alley Lived-In City Clutter (dumpsters, stacked wooden pallets, trash bags, AC units, yellow bollards & delivery box trucks!)
+                        AddBatchedBox(buckets, StaticMatBucket::Foliage,    { bx - bw * 0.28f, 0.72f, backZ - 1.35f }, { 2.2f, 1.45f, 1.55f }, false);
+                        AddBatchedBox(buckets, StaticMatBucket::Bark,       { bx + bw * 0.24f, 0.45f, backZ - 1.10f }, { 1.3f, 0.90f, 1.25f }, false);
+                        AddBatchedBox(buckets, StaticMatBucket::Asphalt,    { bx - bw * 0.10f, 0.34f, backZ - 1.15f }, { 0.8f, 0.68f, 0.75f }, false);
+                        AddBatchedBox(buckets, StaticMatBucket::LampPole,   { bx + bw * 0.38f, 0.55f, backZ - 0.85f }, { 1.0f, 1.10f, 0.85f }, false);
+                        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { bx - bw * 0.44f, 0.55f, backZ - 1.90f }, { 0.22f, 1.10f, 0.22f }, false);
+                        if (eraH == 3)
+                        {
+                            AddBatchedBox(buckets, StaticMatBucket::Concrete, { bx + 1.5f, 1.75f, backZ - 4.2f }, { 2.4f, 2.5f, 5.2f }, true);
+                            AddBatchedBox(buckets, StaticMatBucket::LampPole, { bx + 1.5f, 1.15f, backZ - 7.4f }, { 2.2f, 1.8f, 1.8f }, false);
+                        }
+                    }
                     if (matStr == "brick")
                         AddBatchedBox(buckets, StaticMatBucket::RedAccent, { bx, 4.0f, bz + bd * 0.5f + 0.45f }, { bw * 0.65f, 0.35f, 1.1f }, false);
 
@@ -641,6 +902,13 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
 
     m_eggModel.Load(device, ctx, resolver.Resolve("models/dino_egg.glb"));
     m_saddleModel.Load(device, ctx, resolver.Resolve("models/saddle.glb"));
+    // v2.5: Load all 6 distinct sculpted modern 3D .glb vehicle classes (ZERO blocky cars!)
+    m_carModels[0].Load(device, ctx, resolver.Resolve("models/car_sedan.glb"));
+    m_carModels[1].Load(device, ctx, resolver.Resolve("models/car_pickup.glb"));
+    m_carModels[2].Load(device, ctx, resolver.Resolve("models/car_suv.glb"));
+    m_carModels[3].Load(device, ctx, resolver.Resolve("models/car_concept.glb"));
+    m_carModels[4].Load(device, ctx, resolver.Resolve("models/car_muscle.glb"));
+    m_carModels[5].Load(device, ctx, resolver.Resolve("models/car_police.glb"));
 
     for (const auto& sp : gp.species)
     {
@@ -844,7 +1112,7 @@ void CityWorld::DrawUnitBox(
     ocb.baseColorFactor = mat.baseColorFactor;
     ocb.pbrFactors = { mat.metallicFactor, mat.roughnessFactor, mat.normalSRV ? 1.0f : 0.0f, 0.0f };
     ocb.texFlags = { mat.baseColorSRV ? 1.0f : 0.0f, mat.roughSRV ? 1.0f : 0.0f, mat.uvScale, mat.emissiveBoost };
-    ocb.extraFlags = { mat.normalFlipY ? 1.0f : 0.0f, mat.isGlass ? 1.0f : 0.0f, mat.alphaCutoff, mat.nightEmissive ? 1.0f : 0.0f };
+    ocb.extraFlags = { mat.normalFlipY ? 1.0f : 0.0f, mat.surfaceType > 0 ? static_cast<float>(mat.surfaceType) : (mat.isGlass ? 1.0f : 0.0f), mat.alphaCutoff, mat.nightEmissive ? 1.0f : 0.0f };
     ctx->UpdateSubresource(objectCB, 0, nullptr, &ocb, 0, 0);
 
     if (!shadowPass)
@@ -1003,6 +1271,8 @@ void CityWorld::DrawHeldWeapon(
 void CityWorld::DrawDetailedVehicle(
     ID3D11DeviceContext* ctx,
     ID3D11Buffer* objectCB,
+    ID3D11Buffer* boneCB,
+    ID3D11Buffer* carDamageCB,
     ID3D11ShaderResourceView* fallbackWhite,
     const XMFLOAT3& pos,
     float yaw,
@@ -1013,48 +1283,64 @@ void CityWorld::DrawDetailedVehicle(
     bool shadowPass,
     VehicleKind kind,
     float speed,
-    float steer) const
+    float steer,
+    const WorldVehicle* veh) const
 {
-    // Subtle realistic suspension body pitch & roll while driving/turning!
-    float roll  = std::clamp(-steer * std::clamp(std::fabs(speed) / 22.0f, 0.0f, 1.0f) * 0.085f, -0.09f, 0.09f);
-    float pitch = std::clamp(-speed * 0.0018f, -0.045f, 0.045f);
-    XMMATRIX base = XMMatrixRotationZ(roll) * XMMatrixRotationX(pitch) * XMMatrixRotationY(yaw) * XMMatrixTranslation(pos.x, pos.y, pos.z);
+    (void)wheelSpin;
     if (isPolice) kind = VehicleKind::PoliceInterceptor;
-    PbrMaterial bodyMat; bodyMat.baseColorFactor = isPolice ? XMFLOAT4{ 0.10f, 0.12f, 0.16f, 1.0f } : bodyColor; bodyMat.metallicFactor = 0.55f; bodyMat.roughnessFactor = 0.28f;
-    PbrMaterial whiteMat; whiteMat.baseColorFactor = { 0.94f, 0.95f, 0.97f, 1.0f }; whiteMat.metallicFactor = 0.35f; whiteMat.roughnessFactor = 0.30f;
-    PbrMaterial glassMat; glassMat.baseColorFactor = { 0.14f, 0.22f, 0.30f, 1.0f }; glassMat.metallicFactor = 0.2f; glassMat.roughnessFactor = 0.10f;
-    PbrMaterial tireMat;  tireMat.baseColorFactor  = { 0.10f, 0.10f, 0.11f, 1.0f }; tireMat.roughnessFactor = 0.88f;
-    PbrMaterial rimMat;   rimMat.baseColorFactor   = { 0.78f, 0.80f, 0.84f, 1.0f }; rimMat.metallicFactor = 0.85f; rimMat.roughnessFactor = 0.25f;
-    PbrMaterial headMat;  headMat.baseColorFactor  = { 1.0f, 0.96f, 0.80f, 1.0f }; headMat.emissiveBoost = 2.2f;
-    PbrMaterial tailMat;  tailMat.baseColorFactor  = { 0.96f, 0.12f, 0.10f, 1.0f }; tailMat.emissiveBoost = 1.8f;
+    int modelIdx = std::clamp(static_cast<int>(kind), 0, 5);
+    const GltfModel& mdl = m_carModels[modelIdx].IsLoaded() ? m_carModels[modelIdx] : m_carModels[0];
 
-    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.92f, 0.62f, 4.45f) * XMMatrixTranslation(0, 0.62f, 0) * base, bodyMat, shadowPass);
-    if (isPolice)
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.96f, 0.56f, 1.85f) * XMMatrixTranslation(0, 0.64f, -0.05f) * base, whiteMat, shadowPass);
-    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.66f, 0.58f, 2.10f) * XMMatrixTranslation(0, 1.18f, -0.18f) * base, isPolice ? whiteMat : bodyMat, shadowPass);
-    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.58f, 0.44f, 2.16f) * XMMatrixTranslation(0, 1.17f, -0.18f) * base, glassMat, shadowPass);
-    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.88f, 0.22f, 0.10f) * XMMatrixTranslation(0, 0.58f, 2.24f) * base, tireMat, shadowPass);
-    for (float sx : { -0.68f, 0.68f })
+    // Real suspension pitch/roll + subtle road bounce!
+    float roll  = veh ? veh->bodyRoll  : std::clamp(-steer * std::clamp(std::fabs(speed) / 22.0f, 0.0f, 1.0f) * 0.085f, -0.12f, 0.12f);
+    float pitch = veh ? veh->bodyPitch : std::clamp(-speed * 0.0018f, -0.06f, 0.06f);
+    float roadBounce = (std::fabs(speed) > 1.5f) ? (std::sin(pos.x * 1.4f + pos.z * 1.4f) * 0.018f) : 0.0f;
+
+    // Upload live GPU exact-point-of-impact crumple deformation buffer (register b3)!
+    if (carDamageCB)
     {
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.36f, 0.16f, 0.08f) * XMMatrixTranslation(sx, 0.66f, 2.24f) * base, headMat, shadowPass);
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.38f, 0.16f, 0.08f) * XMMatrixTranslation(sx, 0.68f, -2.24f) * base, tailMat, shadowPass);
-    }
-    for (float wx : { -0.96f, 0.96f })
-    {
-        for (float wz : { -1.35f, 1.35f })
+        CarDamageCB cd = {};
+        if (veh && (veh->impactCount > 0 || veh->wrecked))
         {
-            XMMATRIX wm = XMMatrixRotationX(wheelSpin) * XMMatrixTranslation(wx, 0.36f, wz) * base;
-            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.28f, 0.68f, 0.68f) * wm, tireMat, shadowPass);
-            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.31f, 0.34f, 0.34f) * wm, rimMat, shadowPass);
+            int cnt = std::min(veh->impactCount, MAX_CAR_IMPACTS);
+            for (int i = 0; i < cnt; ++i)
+            {
+                cd.impactPosRad[i]   = { veh->impacts[i].localPos.x, veh->impacts[i].localPos.y, veh->impacts[i].localPos.z, veh->impacts[i].radius };
+                cd.impactDirDepth[i] = { veh->impacts[i].localDir.x, veh->impacts[i].localDir.y, veh->impacts[i].localDir.z, veh->impacts[i].depth };
+            }
+            cd.damageFlags = { static_cast<float>(cnt), veh->wrecked ? 1.0f : 0.0f, veh->halfW, veh->halfL };
         }
+        ctx->UpdateSubresource(carDamageCB, 0, nullptr, &cd, 0, 0);
     }
+
+    // Scale car_concept.glb cleanly to ~4.4m sports coupe length; our custom sculpted GLBs are native 1:1 meters!
+    XMMATRIX scaleM = XMMatrixIdentity();
+    if (modelIdx == 3 && mdl.IsLoaded())
+    {
+        float natH = std::max(mdl.GetHeight(), 0.1f);
+        float sc = 1.32f / natH;
+        scaleM = XMMatrixScaling(sc, sc, sc) * XMMatrixTranslation(0.0f, -mdl.GetMinY() * sc, 0.0f);
+    }
+    XMMATRIX base = XMMatrixRotationZ(roll) * XMMatrixRotationX(pitch) * XMMatrixRotationY(yaw) * XMMatrixTranslation(pos.x, pos.y + roadBounce, pos.z);
+    XMFLOAT4 tint = isPolice ? XMFLOAT4{ 1.0f, 1.0f, 1.0f, 1.0f } : bodyColor;
+    if (mdl.IsLoaded())
+        mdl.Draw(ctx, objectCB, boneCB, scaleM * base, fallbackWhite, shadowPass, false, tint);
+
+    // Reset CarDamageCB to 0 immediately after drawing vehicle!
+    if (carDamageCB)
+    {
+        CarDamageCB zeroCd = {};
+        ctx->UpdateSubresource(carDamageCB, 0, nullptr, &zeroCd, 0, 0);
+    }
+
+    // Dynamic flashing roof LED lightbar glow for OKC Police Cruisers!
     if (isPolice && !shadowPass)
     {
         bool flashA = (std::sin(sirenPhase) >= 0.0f);
-        PbrMaterial redL;  redL.baseColorFactor  = { 1.0f, 0.08f, 0.08f, 1.0f }; redL.emissiveBoost  = 4.5f;
-        PbrMaterial blueL; blueL.baseColorFactor = { 0.10f, 0.42f, 1.0f, 1.0f }; blueL.emissiveBoost = 4.5f;
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.56f, 0.16f, 0.28f) * XMMatrixTranslation(-0.34f, 1.54f, -0.15f) * base, flashA ? redL : blueL, false);
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.56f, 0.16f, 0.28f) * XMMatrixTranslation( 0.34f, 1.54f, -0.15f) * base, flashA ? blueL : redL, false);
+        PbrMaterial redL;  redL.baseColorFactor  = { 1.0f, 0.06f, 0.06f, 1.0f }; redL.emissiveBoost  = 5.0f;
+        PbrMaterial blueL; blueL.baseColorFactor = { 0.08f, 0.42f, 1.0f, 1.0f }; blueL.emissiveBoost = 5.0f;
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.48f, 0.11f, 0.22f) * XMMatrixTranslation(-0.32f, 1.52f, -0.15f) * base, flashA ? redL : blueL, false);
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.48f, 0.11f, 0.22f) * XMMatrixTranslation( 0.32f, 1.52f, -0.15f) * base, flashA ? blueL : redL, false);
     }
 }
 
@@ -1062,6 +1348,7 @@ void CityWorld::Draw(
     ID3D11DeviceContext* ctx,
     ID3D11Buffer* objectCB,
     ID3D11Buffer* boneCB,
+    ID3D11Buffer* carDamageCB,
     ID3D11ShaderResourceView* fallbackWhite,
     const GameplayState& gp,
     int activePlayers,
@@ -1084,7 +1371,7 @@ void CityWorld::Draw(
         ocb.baseColorFactor = batch.material.baseColorFactor;
         ocb.pbrFactors = { batch.material.metallicFactor, batch.material.roughnessFactor, batch.material.normalSRV ? 1.0f : 0.0f, 0.0f };
         ocb.texFlags = { batch.material.baseColorSRV ? 1.0f : 0.0f, batch.material.roughSRV ? 1.0f : 0.0f, batch.material.uvScale, batch.material.emissiveBoost };
-        ocb.extraFlags = { batch.material.normalFlipY ? 1.0f : 0.0f, batch.material.isGlass ? 1.0f : 0.0f, batch.material.alphaCutoff, batch.material.nightEmissive ? 1.0f : 0.0f };
+        ocb.extraFlags = { batch.material.normalFlipY ? 1.0f : 0.0f, batch.material.surfaceType > 0 ? static_cast<float>(batch.material.surfaceType) : (batch.material.isGlass ? 1.0f : 0.0f), batch.material.alphaCutoff, batch.material.nightEmissive ? 1.0f : 0.0f };
         ctx->UpdateSubresource(objectCB, 0, nullptr, &ocb, 0, 0);
 
         if (!shadowPass)
@@ -1170,7 +1457,23 @@ void CityWorld::Draw(
     if (!transparentPass)
     {
         for (const auto& v : gp.vehicles)
-            DrawDetailedVehicle(ctx, objectCB, fallbackWhite, v.pos, v.yaw, v.wheelSpin, v.tint, v.isPolice, v.sirenPhase, shadowPass, v.kind, v.speed, v.steerAngle);
+            DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, v.pos, v.yaw, v.wheelSpin, v.tint, v.isPolice, v.sirenPhase, shadowPass, v.kind, v.speed, v.steerAngle, &v);
+        // Persistent dark rubber drift/brake skidmarks on asphalt!
+        if (!shadowPass && !gp.skidMarks.empty())
+        {
+            PbrMaterial skidMat; skidMat.baseColorFactor = { 0.05f, 0.05f, 0.055f, 1.0f }; skidMat.roughnessFactor = 0.85f;
+            for (const auto& sk : gp.skidMarks)
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.30f, 0.02f, sk.length) * XMMatrixRotationY(sk.yaw) * XMMatrixTranslation(sk.pos.x, sk.pos.y, sk.pos.z), skidMat, false);
+        }
+        // Bright Gold Career GPS World Beacon Beam at active story stage waypoint!
+        if (!shadowPass)
+        {
+            if (const CareerStageDef* st = gp.GetActiveCareerStage())
+            {
+                PbrMaterial beaconMat; beaconMat.baseColorFactor = { 1.0f, 0.84f, 0.22f, 1.0f }; beaconMat.emissiveBoost = 2.8f;
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.45f, 48.0f, 0.45f) * XMMatrixTranslation(st->markerPos.x, 24.0f, st->markerPos.z), beaconMat, false);
+            }
+        }
         // Buyable House Yard Signs (Bright Gold = FOR SALE, Emerald = OWNED!)
         for (const auto& h : gp.houses)
         {
@@ -1358,7 +1661,7 @@ void CityWorld::Draw(
             if (pu.isCruiser)
             {
                 if (!transparentPass)
-                    DrawDetailedVehicle(ctx, objectCB, fallbackWhite, { pu.pos.x, 0.0f, pu.pos.z }, pu.yaw, pu.animTime * 4.0f, { 0.10f, 0.12f, 0.16f, 1.0f }, true, pu.sirenPhase, shadowPass);
+                    DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, { pu.pos.x, 0.0f, pu.pos.z }, pu.yaw, pu.animTime * 4.0f, { 0.10f, 0.12f, 0.16f, 1.0f }, true, pu.sirenPhase, shadowPass, VehicleKind::PoliceInterceptor, pu.moveSpeed, 0.0f, nullptr);
             }
             else
             {
@@ -1574,6 +1877,28 @@ void CityWorld::Draw(
                     ubp.armLEuler = { 0.90f, 0.30f, 0.0f };
                 }
             }
+            else if (p.doorPushTimer > 0.0f)
+            {
+                ubp.active = true;
+                float pushK = std::sin(std::clamp(p.doorPushTimer / 0.45f, 0.0f, 1.0f) * 3.14159f);
+                ubp.armREuler     = { 1.45f * pushK, -0.18f * pushK, 0.0f };
+                ubp.foreArmREuler = { 0.35f * pushK, 0.0f, 0.0f };
+            }
+            else if (p.climbing)
+            {
+                ubp.active = true;
+                float cyc = std::sin(p.animTime * 4.5f);
+                ubp.armREuler = { 2.2f + cyc * 0.55f, -0.15f, 0.0f }; ubp.foreArmREuler = { 0.65f, 0.0f, 0.0f };
+                ubp.armLEuler = { 2.2f - cyc * 0.55f,  0.15f, 0.0f }; ubp.foreArmLEuler = { 0.65f, 0.0f, 0.0f };
+            }
+            else if (p.swimming)
+            {
+                ubp.active = true;
+                float cyc = std::sin(p.swimPhase * 1.4f);
+                ubp.spineEuler = { 0.85f, 0.0f, 0.0f };
+                ubp.armREuler = { 1.5f + cyc * 1.1f, -0.2f, 0.35f }; ubp.foreArmREuler = { 0.4f, 0.0f, 0.0f };
+                ubp.armLEuler = { 1.5f - cyc * 1.1f,  0.2f, -0.35f }; ubp.foreArmLEuler = { 0.4f, 0.0f, 0.0f };
+            }
             else if (magIdx >= 0)
             {
                 ubp.active = true;
@@ -1722,17 +2047,22 @@ void CityWorld::Draw(
             if (d.knockedOut) continue;
             bool isThisRiddenFlyer = (static_cast<int>(di) == p.ridingDinoIdx && p.isFlying);
             bool moving = isThisRiddenFlyer || (d.moveSpeed > 0.25f);
-            int anim = moving ? mdl->FindAnimation(isThisRiddenFlyer ? "run" : "walk") : mdl->FindAnimation("idle");
-            float evalT = moving ? (d.animTime * (isThisRiddenFlyer ? 1.6f : 1.0f)) : (anim >= 0 ? d.animTime : 0.0f);
+            int anim = isThisRiddenFlyer ? mdl->FindAnimation("idle") : (moving ? mdl->FindAnimation("walk") : mdl->FindAnimation("idle"));
+            float evalT = moving ? d.animTime : (anim >= 0 ? d.animTime : 0.0f);
             if (anim < 0) anim = mdl->FindAnimation("walk");
             mdl->UpdateAnimation(anim, evalT);
+            if (isThisRiddenFlyer)
+                mdl->ApplyFlyerWingPose(p.flapPhase, p.flapAmp, p.glideBlend, p.flightRoll, p.flightPitch, d.animTime);
+            else if (sp.canFly)
+                mdl->ApplyFlyerWingPose(0.0f, 0.0f, 1.0f, 0.0f, -0.65f, d.animTime);
             float nativeH = std::max(mdl->GetHeight(), 0.1f);
             float sc = gp.GetDinoEffectiveHeight(d) / nativeH;
             XMFLOAT4 tint = { sp.tint.x, sp.tint.y, sp.tint.z, 1.0f };
             if (d.armorTier > 0) { tint.x *= 1.08f; tint.y *= 1.04f; tint.z *= 0.96f; }
-            XMMATRIX bank = isThisRiddenFlyer ? (XMMatrixRotationZ(p.flightRoll) * XMMatrixRotationX(p.flightPitch)) : XMMatrixIdentity();
+            float leanR = (static_cast<int>(di) == p.ridingDinoIdx && !isThisRiddenFlyer) ? p.turnLean : 0.0f;
+            XMMATRIX bank = isThisRiddenFlyer ? (XMMatrixRotationZ(p.flightRoll) * XMMatrixRotationX(p.flightPitch)) : XMMatrixRotationZ(leanR);
             XMMATRIX w = XMMatrixScaling(sc, sc, sc) * bank * XMMatrixRotationY(d.yaw) * XMMatrixTranslation(d.pos.x, d.pos.y, d.pos.z);
-            mdl->Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, tint);
+            mdl->Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, tint, nullptr, 3); // surfaceType=3 DinoSkin!
         }
 
         // Active Arena NPC opponents (supports 1..6 simultaneous fighters!)
@@ -1748,7 +2078,7 @@ void CityWorld::Draw(
                 float nativeH = std::max(mdl->GetHeight(), 0.1f);
                 float sc = sp.targetHeight / nativeH;
                 XMMATRIX w = XMMatrixScaling(sc, sc, sc) * XMMatrixRotationY(nf.yaw) * XMMatrixTranslation(nf.pos.x, 0.0f, nf.pos.z);
-                mdl->Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, { 1.18f, 0.76f, 0.74f, 1.0f });
+                mdl->Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, { 1.18f, 0.76f, 0.74f, 1.0f }, nullptr, 3);
             }
         }
     }

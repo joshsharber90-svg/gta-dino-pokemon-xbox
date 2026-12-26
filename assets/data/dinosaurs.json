@@ -1,5 +1,5 @@
 {
-  "version": "2.4.1",
+  "version": "2.5.0",
   "stages": [
     {
       "name": "Infant",
@@ -176,9 +176,9 @@
       "predator": false,
       "roarPitch": 1.72,
       "tint": [
-        0.85,
-        0.92,
-        1.08
+        0.76,
+        0.56,
+        0.4
       ],
       "armorTiers": [
         "None",
@@ -426,9 +426,9 @@
       "canFly": true,
       "roarPitch": 1.12,
       "tint": [
-        0.86,
-        0.68,
-        0.32
+        0.64,
+        0.52,
+        0.42
       ],
       "armorTiers": [
         "None",

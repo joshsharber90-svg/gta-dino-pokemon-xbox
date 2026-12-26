@@ -35,9 +35,11 @@ public:
         const PlayerInputState& in,
         const XMMATRIX& viewProj,
         const std::string& updaterStatus,
-        float daySpeed
+        float daySpeed,
+        int activePlayers = 1
     );
 
+    void DrawThirdPlayerOverviewPanel(const ViewportRect& vp, const GameplayState& gp);
     void DrawSplitDividers(float screenW, float screenH, int activePlayers);
     void DrawFullScreenWorldMapIfOpen(const GameplayState& gp, int activePlayers, const std::string& updaterStatus, float daySpeed);
     void EndFrame(ID3D11DeviceContext* ctx);
