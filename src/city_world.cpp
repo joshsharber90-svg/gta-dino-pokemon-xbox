@@ -580,7 +580,7 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
             AddBatchedBox(buckets, StaticMatBucket::Concrete,   { sx, deckY - 1.10f, i40Z },         { 80.4f, 0.85f, 23.0f }, false);
             AddBatchedBox(buckets, StaticMatBucket::Concrete,   { sx, deckY + 0.55f, i40Z - 12.6f }, { 80.4f, 1.10f, 0.80f }, false);
             AddBatchedBox(buckets, StaticMatBucket::Concrete,   { sx, deckY + 0.55f, i40Z + 12.6f }, { 80.4f, 1.10f, 0.80f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::RoadStripe, { sx, deckY + 0.03f, i40Z },         { 76.0f, 0.04f, 0.40f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::PaintYellow, { sx, deckY + 0.03f, i40Z },         { 76.0f, 0.04f, 0.40f }, false);
             float px = sx + 22.0f;
             float pgy = physics::GetTerrainHeight(px, i40Z);
             AddBatchedBox(buckets, StaticMatBucket::Concrete, { px, pgy + 3.2f, i40Z - 7.5f }, { 1.8f, 6.8f, 1.8f }, true);
@@ -655,7 +655,7 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
             float dy = physics::GetTerrainHeight(dl.x, dl.z);
             AddBatchedBox(buckets, StaticMatBucket::Asphalt,    { dl.x, dy + 0.04f, dl.z },        { 46.0f, 0.08f, 36.0f }, false);
             for (int si = -2; si <= 2; ++si)
-                AddBatchedBox(buckets, StaticMatBucket::RoadStripe, { dl.x + si * 8.0f, dy + 0.09f, dl.z + (dl.z < 0 ? 8.0f : -8.0f) }, { 0.22f, 0.03f, 6.2f }, false);
+                AddBatchedBox(buckets, StaticMatBucket::PaintYellow, { dl.x + si * 8.0f, dy + 0.09f, dl.z + (dl.z < 0 ? 8.0f : -8.0f) }, { 0.22f, 0.03f, 6.2f }, false);
             float shZ = dl.z + (dl.z < 0 ? -10.0f : 10.0f);
             AddBatchedBox(buckets, StaticMatBucket::Concrete,   { dl.x, dy + 3.2f, shZ },          { 26.0f, 6.4f, 10.0f }, true);
             AddBatchedBox(buckets, StaticMatBucket::Glass,      { dl.x, dy + 2.4f, shZ + (dl.z < 0 ? 5.1f : -5.1f) }, { 22.0f, 4.2f, 0.30f }, false);

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <string>
 #pragma once
 #include <cmath>

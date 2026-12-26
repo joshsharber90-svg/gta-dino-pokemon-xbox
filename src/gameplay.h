@@ -94,6 +94,7 @@ struct OwnedDino
     float attackTimer = 0.0f;
     float crashDamageCooldown = 0.0f;
     float hitFlashTimer = 0.0f;
+    float repositionTimer = 0.0f;
     float aimTimer = 0.0f;
     int   burstLeft = 0;
     float repositionTimer = 0.0f;
@@ -289,7 +290,16 @@ struct WorldVehicle
     bool  wrecked = false;
     float sirenPhase = 0.0f;
     int   driverPlayerIdx = -1; // -1 = NPC or empty, 0..3 = driven by player
-    float hp = 160.0f;
+    bool  isOwned = false;
+    int   ownerPlayerIdx = -1;
+    float ownedRespawnTimer = 0.0f;
+    bool  onFire = false;
+    float fireTimer = 0.0f;
+    int   engineTier = 0;
+    int   turboTier = 0;
+    int   armorTier = 0;
+    int   tireTier = 0;
+    int   paintIdx = 0;
     float crashCooldown = 0.0f;
     float smokeTimer = 0.0f;
     std::vector<XMFLOAT2> waypoints;
@@ -968,6 +978,7 @@ public:
     std::vector<CareerChapterDef> careerChapters;
     int  careerChapter = 0;
     int  careerStage = 0;
+    int  careerStageProgress = 0;
     bool careerActive = false;
     int  careerProgress = 0;
     const CareerStageDef* GetActiveCareerStage() const;

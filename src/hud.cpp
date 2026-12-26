@@ -1,4 +1,5 @@
 #include "hud.h"
+#include "physics.h"
 #include "gltf_model.h"
 #include <algorithm>
 #include <cmath>
@@ -1271,7 +1272,7 @@ void HudRenderer::DrawPlayerViewportHud(
         {
             float dxM = st->markerPos.x - p.pos.x, dzM = st->markerPos.z - p.pos.z;
             int distM = static_cast<int>(std::sqrt(dxM * dxM + dzM * dzM));
-            std::string mLine = st->description + " (" + std::to_string(gp.careerStageProgress) + "/" + std::to_string(st->targetCount) + ") " + std::to_string(distM) + "M";
+            std::string mLine = st->objective + " (" + std::to_string(gp.careerStageProgress) + "/" + std::to_string(st->targetCount) + ") " + std::to_string(distM) + "M";
             float mwB = std::min(vp.w - 30.0f, static_cast<float>(mLine.size()) * 6.4f * sc + 24.0f);
             float mxB = vp.x + (vp.w - mwB) * 0.5f;
             float myB = vp.y + 8.0f;
@@ -1366,9 +1367,10 @@ void HudRenderer::DrawThirdPlayerOverviewPanel(const ViewportRect& vp, const Gam
 
     float cx = rx + radSz + 20.0f;
     float cy = ry + 4.0f;
-    int hr = static_cast<int>(gp.timeOfDayHours) % 24;
-    int mn = static_cast<int>((gp.timeOfDayHours - std::floor(gp.timeOfDayHours)) * 60.0f);
-    char clk[64]; std::snprintf(clk, sizeof(clk), "TIME %02d:%02d  WEATHER: %s", hr, mn, gp.GetWeatherName());
+    float tod = std::fmod(gp.totalTime * 0.02f + 13.0f, 24.0f);
+    int hr = static_cast<int>(tod) % 24;
+    int mn = static_cast<int>((tod - std::floor(tod)) * 60.0f);
+    char clk[64]; std::snprintf(clk, sizeof(clk), "TIME %02d:%02d  WEATHER: %s", hr, mn, GameplayState::GetWeatherName(gp.weather.current));
     DrawText(cx, cy, 1.15f, clk, { 0.85f, 0.94f, 1.0f, 1.0f }); cy += 28.0f;
     for (int i = 0; i < 3; ++i)
     {
