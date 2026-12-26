@@ -57,8 +57,8 @@
         "Titan Aegis Plate"
       ],
       "canFly": false,
-      "saddleOffsetY": 5.52,
-      "saddleOffsetZ": -0.4,
+      "saddleOffsetY": 5.12,
+      "saddleOffsetZ": 0.65,
       "strideLength": 5.4
     },
     {
@@ -83,8 +83,8 @@
         "Apex Tyrant Exo-Plate"
       ],
       "canFly": false,
-      "saddleOffsetY": 4.03,
-      "saddleOffsetZ": 0.15,
+      "saddleOffsetY": 3.92,
+      "saddleOffsetZ": 1.65,
       "strideLength": 4.2
     },
     {
@@ -109,8 +109,8 @@
         "Fortress Horn Barding"
       ],
       "canFly": false,
-      "saddleOffsetY": 2.74,
-      "saddleOffsetZ": -0.35,
+      "saddleOffsetY": 2.58,
+      "saddleOffsetZ": 0.25,
       "strideLength": 3
     },
     {
@@ -135,8 +135,8 @@
         "Shadow Hunter Carbon"
       ],
       "canFly": false,
-      "saddleOffsetY": 1.28,
-      "saddleOffsetZ": -0.2,
+      "saddleOffsetY": 1.32,
+      "saddleOffsetZ": 0.72,
       "strideLength": 2.1
     },
     {
@@ -161,8 +161,8 @@
         "Thagomizer Steel Guard"
       ],
       "canFly": false,
-      "saddleOffsetY": 3.55,
-      "saddleOffsetZ": -0.5,
+      "saddleOffsetY": 3.22,
+      "saddleOffsetZ": 0.2,
       "strideLength": 2.9
     },
     {
@@ -187,8 +187,8 @@
         "Stormwing Titanium"
       ],
       "canFly": true,
-      "saddleOffsetY": 1.22,
-      "saddleOffsetZ": -0.35,
+      "saddleOffsetY": 0.64,
+      "saddleOffsetZ": -0.4,
       "strideLength": 1.8
     },
     {
@@ -213,8 +213,8 @@
         "Leviathan Scale Armor"
       ],
       "canFly": false,
-      "saddleOffsetY": 4.8,
-      "saddleOffsetZ": 0.18,
+      "saddleOffsetY": 4.66,
+      "saddleOffsetZ": 1.95,
       "strideLength": 4.6
     },
     {
@@ -240,7 +240,7 @@
       ],
       "canFly": false,
       "saddleOffsetY": 2.08,
-      "saddleOffsetZ": -0.3,
+      "saddleOffsetZ": 0.18,
       "strideLength": 2.2
     },
     {
@@ -265,8 +265,8 @@
         "Herdleader Vanguard Plate"
       ],
       "canFly": false,
-      "saddleOffsetY": 3.32,
-      "saddleOffsetZ": -0.4,
+      "saddleOffsetY": 2.94,
+      "saddleOffsetZ": 0.28,
       "strideLength": 3.2
     },
     {
@@ -275,8 +275,8 @@
       "model": "models/dilophosaurus.glb",
       "targetHeight": 2.35,
       "baseHp": 145,
-      "saddleOffsetY": 1.45,
-      "saddleOffsetZ": -0.18,
+      "saddleOffsetY": 2.12,
+      "saddleOffsetZ": 1.55,
       "saddleScale": 0.75,
       "canFly": false,
       "roarPitch": 1.38,
@@ -304,8 +304,8 @@
       "model": "models/carnotaurus.glb",
       "targetHeight": 3.35,
       "baseHp": 215,
-      "saddleOffsetY": 2.25,
-      "saddleOffsetZ": 0.14,
+      "saddleOffsetY": 3.22,
+      "saddleOffsetZ": 0.55,
       "saddleScale": 1.05,
       "canFly": false,
       "roarPitch": 0.88,
@@ -333,8 +333,8 @@
       "model": "models/pachycephalosaurus.glb",
       "targetHeight": 2.2,
       "baseHp": 185,
-      "saddleOffsetY": 1.4,
-      "saddleOffsetZ": -0.22,
+      "saddleOffsetY": 1.75,
+      "saddleOffsetZ": 1.3,
       "saddleScale": 0.8,
       "canFly": false,
       "roarPitch": 1.22,
@@ -362,8 +362,8 @@
       "model": "models/allosaurus.glb",
       "targetHeight": 3.85,
       "baseHp": 260,
-      "saddleOffsetY": 2.55,
-      "saddleOffsetZ": 0.16,
+      "saddleOffsetY": 3.48,
+      "saddleOffsetZ": 2.35,
       "saddleScale": 1.18,
       "canFly": false,
       "roarPitch": 0.78,
@@ -391,8 +391,8 @@
       "model": "models/diplodocus.glb",
       "targetHeight": 5.8,
       "baseHp": 390,
-      "saddleOffsetY": 3.35,
-      "saddleOffsetZ": -0.38,
+      "saddleOffsetY": 5.1,
+      "saddleOffsetZ": 4.35,
       "saddleScale": 1.65,
       "canFly": false,
       "roarPitch": 0.54,
@@ -420,8 +420,8 @@
       "model": "models/quetzalcoatlus.glb",
       "targetHeight": 3.4,
       "baseHp": 230,
-      "saddleOffsetY": 1.65,
-      "saddleOffsetZ": -0.32,
+      "saddleOffsetY": 0.95,
+      "saddleOffsetZ": -0.52,
       "saddleScale": 1.05,
       "canFly": true,
       "roarPitch": 1.12,

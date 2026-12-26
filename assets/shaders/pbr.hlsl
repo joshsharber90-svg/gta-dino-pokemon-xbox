@@ -463,6 +463,8 @@ float4 MainPS(VSOutput input) : SV_TARGET
         albedo = lerp(albedo, darkRidge, dorsal * 0.38f);
         albedo = lerp(albedo, warmBelly, underbelly * 0.42f);
         albedo *= 0.86f + 0.28f * (mottling * 0.55f + scaleLarge * 0.30f + scaleFine * 0.15f);
+        // Lift pitch-black skins (T-Rex, Pteranodon) so sculpted scales read at dusk/night, and de-gloss.
+        albedo = albedo * 1.38f + float3(0.035f, 0.030f, 0.024f);
 
         // Procedural reptilian scale normal bump
         float sx = (ValueNoise2D(sp * 3.6f + float2(0.12f, 0.0f)) - scaleFine) * 1.35f
@@ -471,7 +473,7 @@ float4 MainPS(VSOutput input) : SV_TARGET
                  + (ValueNoise2D(sp * 11.0f + float2(0.0f, 0.08f)) - scaleMicro) * 0.65f;
         float bumpFade = saturate(1.0f - (camDist - 12.0f) / 55.0f);
         N = normalize(N + float3(sx, sy * 0.5f, -sx * 0.6f) * (0.28f * bumpFade));
-        roughness = clamp(0.46f + (1.0f - scaleFine) * 0.26f - dorsal * 0.08f, 0.32f, 0.84f);
+        roughness = clamp(0.62f + (1.0f - scaleFine) * 0.22f - dorsal * 0.04f, 0.55f, 0.92f);
         metallic = 0.02f;
     }
     // =========================================================================
@@ -589,13 +591,13 @@ float4 MainPS(VSOutput input) : SV_TARGET
             float3 paneInterior  = lerp(interiorDark, blindCol, inBlind * 0.55f);
 
             // Restrained architectural smoke-glass tint (never bright neon blue mirror!)
-            albedo    = lerp(paneInterior, float3(0.13f, 0.17f, 0.21f), 0.35f);
+            albedo    = lerp(paneInterior, float3(0.28f, 0.36f, 0.42f), 0.55f) + float3(0.04f, 0.05f, 0.06f) * saturate(gSkyParams.x);
             metallic  = 0.08f;
             roughness = 0.12f;
             glassPaneStrength = 0.58f;
 
-            // Warm lit office rooms at dusk/night
-            float nightF = saturate(gSkyParams.w);
+            // Warm lit office rooms at dusk/night only; daylight stays reflective tinted glass.
+            float nightF = saturate(gSkyParams.w) * (1.0f - saturate(gSkyParams.x));
             float roomLit = step(0.46f, Hash21(float2(bayIdx * 3.1f + bldSeed, floorIdx * 5.7f)));
             if (nightF > 0.05f && roomLit > 0.5f)
             {
@@ -625,7 +627,7 @@ float4 MainPS(VSOutput input) : SV_TARGET
 
         float wallGrain = (ValueNoise2D(fp * 5.5f) - 0.5f) * 0.14f + (ValueNoise2D(fp * 1.1f) - 0.5f) * 0.10f;
         float courseSeam = smoothstep(0.92f, 0.98f, frac(input.worldPos.y * 0.95f));
-        float3 wallCol = clamp(lerp(albedo, albedo * eraTint * 1.35f, 0.65f) * (1.0f + wallGrain) * (1.0f - courseSeam * 0.14f), 0.04f, 0.70f);
+        float3 wallCol = clamp(lerp(albedo, albedo * eraTint * 1.85f, 0.78f) * (1.0f + wallGrain) * (1.0f - courseSeam * 0.14f) + eraTint * 0.10f, 0.10f, 0.82f);
 
         // Recessed individual architectural windows (ONLY on upper floors above 3.2m!)
         float floorH = 3.8f;
@@ -655,7 +657,7 @@ float4 MainPS(VSOutput input) : SV_TARGET
                 roughness = 0.16f;
                 glassPaneStrength = 0.26f; // Subtle realistic window-pane glint ONLY!
 
-                float nightF  = saturate(gSkyParams.w);
+                float nightF  = saturate(gSkyParams.w) * (1.0f - saturate(gSkyParams.x));
                 float roomLit = step(0.52f, Hash21(float2(bayIdx * 2.7f + bldId * 51.0f, floorIdx * 4.1f)));
                 if (nightF > 0.05f && roomLit > 0.5f)
                 {

@@ -1,5 +1,5 @@
 {
-  "version": "3.0.0",
+  "version": "3.1.0",
   "walkSpeed": 4.8,
   "sprintSpeed": 7.8,
   "dinoRideSpeed": 7.5,
@@ -12,8 +12,8 @@
   "wildDinoCount": 6,
   "predatorAggroRange": 21,
   "predatorChaseSpeed": 12.5,
-  "trafficCount": 12,
-  "pedestrianCount": 64,
+  "trafficCount": 36,
+  "pedestrianCount": 160,
   "dayLengthSeconds": 3600,
   "dinoCrashMinSpeed": 7.5,
   "buildingMaxHp": 100,

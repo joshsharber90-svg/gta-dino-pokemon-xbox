@@ -655,6 +655,46 @@ void GltfModel::ApplyDinoAmbientPose(float timeSec, float seed, bool isHerbivore
 }
 
 
+
+void GltfModel::ApplyFlyerGroundPose(bool moving, float flapPhase, float timeSec)
+{
+    // Grounded flyer: folded/perched idle, or a shallow flap while walking/taking off.
+    // Downstroke is clamped so wing tips stay above the pavement.
+    auto toLower = [](std::string r) {
+        for (char& c : r) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        return r;
+    };
+    auto addRot = [](GltfNode& n, float rx, float ry, float rz) {
+        if (std::fabs(rx) + std::fabs(ry) + std::fabs(rz) < 1e-5f) return;
+        XMVECTOR qCur = XMLoadFloat4(&n.animR);
+        XMVECTOR qAdd = XMQuaternionRotationRollPitchYaw(rx, ry, rz);
+        XMStoreFloat4(&n.animR, XMQuaternionNormalize(XMQuaternionMultiply(qAdd, qCur)));
+    };
+    float flap = moving ? std::sin(flapPhase) : 0.0f;
+    float fold = moving ? 0.35f : 1.05f;
+    float stroke = moving ? std::clamp(flap * 0.28f, -0.08f, 0.32f) : 0.22f;
+    (void)timeSec;
+    for (auto& n : m_nodes)
+    {
+        const std::string nm = toLower(n.name);
+        if (nm == "wing_l" || nm == "wingl_in")
+            addRot(n, 0.0f, fold, -stroke);
+        else if (nm == "fore_l" || nm == "wingl_out")
+            addRot(n, 0.0f, fold * 0.7f, -stroke * 0.5f);
+        else if (nm == "finger_l")
+            addRot(n, 0.0f, fold * 0.45f, 0.0f);
+        else if (nm == "wing_r" || nm == "wingr_in")
+            addRot(n, 0.0f, -fold, stroke);
+        else if (nm == "fore_r" || nm == "wingr_out")
+            addRot(n, 0.0f, -fold * 0.7f, stroke * 0.5f);
+        else if (nm == "finger_r")
+            addRot(n, 0.0f, -fold * 0.45f, 0.0f);
+        else if (nm == "pteranodon" || nm == "torso")
+            addRot(n, moving ? -0.08f : -0.18f, 0.0f, 0.0f);
+    }
+    ComputeWorldMatrices();
+}
+
 void GltfModel::ApplyFlyerWingPose(float flapPhase, float flapAmp, float glideBlend, float bankRoll, float pitch, float timeSec)
 {
     // v3.0.0 audit fix: drives the artist rig bones Wing_L/Fore_L/Finger_L and Wing_R/Fore_R/Finger_R
@@ -768,6 +808,7 @@ void GltfModel::ApplyUpperBodyPose(const UpperBodyPose& pose)
     addDelta("rightforearm", "forearmr", pose.foreArmREuler);
     addDelta("leftarm", "upperarml", pose.armLEuler);
     addDelta("leftforearm", "forearml", pose.foreArmLEuler);
+    addDelta("righthand", nullptr, pose.handREuler);
     ComputeWorldMatrices();
 }
 
@@ -927,6 +968,14 @@ void GltfModel::ComputeBounds()
     m_radius = std::max(0.1f, std::sqrt(rx * rx + rz * rz));
 }
 
+bool GltfModel::LoadVehicle(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::string& path)
+{
+    m_isVehicleRig = true;
+    bool ok = Load(device, ctx, path);
+    m_isVehicleRig = false;
+    return ok;
+}
+
 void GltfModel::BuildBatches(ID3D11Device* device)
 {
     m_batches.clear();
@@ -944,8 +993,78 @@ void GltfModel::BuildBatches(ID3D11Device* device)
 
     const bool animated = !m_animations.empty();
     if (animated && m_nodes.size() > static_cast<size_t>(MAX_BONES)) return; // cannot address nodes as bones
+    const bool useVehRig = m_isVehicleRig && !animated;
     const bool bakeStatic = !animated;
-    m_batchesUseNodePalette = animated;
+    m_batchesUseNodePalette = animated || useVehRig;
+    m_vehRigReady = useVehRig;
+
+    auto toLowerStr = [](const std::string& s) {
+        std::string r = s;
+        for (char& c : r) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        return r;
+    };
+    auto fullNodeName = [&](int ni) {
+        std::string acc;
+        int cur = ni;
+        for (int depth = 0; depth < 4 && cur >= 0 && cur < static_cast<int>(m_nodes.size()); ++depth)
+        {
+            acc += " " + m_nodes[cur].name;
+            cur = m_nodes[cur].parent;
+        }
+        return acc;
+    };
+    auto isWheelNodeName = [&](const std::string& nm) {
+        std::string l = toLowerStr(nm);
+        return l.find("wheel") != std::string::npos || l.find("tire") != std::string::npos ||
+               l.find("tyre") != std::string::npos || l.find("_rim") != std::string::npos ||
+               l.find("rim_") != std::string::npos || l.find("roda") != std::string::npos;
+    };
+    auto isDoorFLNodeName = [&](const std::string& nm) {
+        std::string l = toLowerStr(nm);
+        return l.find("door_fl") != std::string::npos || l.find("door_lf") != std::string::npos ||
+               l.find("door_fr") != std::string::npos || l.find("door_rf") != std::string::npos ||
+               l.find("door.l") != std::string::npos || l.find("front_left_door") != std::string::npos;
+    };
+
+    // Precompute baked model-space AABB and check if the model already has named wheel/door nodes
+    XMFLOAT3 vMn = { 1e9f, 1e9f, 1e9f }, vMx = { -1e9f, -1e9f, -1e9f };
+    bool modelHasNamedWheels = false;
+    bool modelHasNamedDoorFL = false;
+    if (useVehRig)
+    {
+        for (size_t ni = 0; ni < m_nodes.size(); ++ni)
+        {
+            const GltfNode& node = m_nodes[ni];
+            if (node.meshIndex < 0 || node.meshIndex >= static_cast<int>(m_cpuMeshes.size()) || node.skinIndex >= 0) continue;
+            const std::string fName = fullNodeName(static_cast<int>(ni));
+            if (isWheelNodeName(fName)) modelHasNamedWheels = true;
+            if (isDoorFLNodeName(fName)) modelHasNamedDoorFL = true;
+            XMMATRIX nw = XMLoadFloat4x4(&node.worldMatrix);
+            for (const auto& prim : m_cpuMeshes[node.meshIndex])
+            {
+                for (const auto& src : prim.verts)
+                {
+                    XMFLOAT3 p;
+                    XMStoreFloat3(&p, XMVector3TransformCoord(XMLoadFloat3(&src.pos), nw));
+                    vMn.x = std::min(vMn.x, p.x); vMx.x = std::max(vMx.x, p.x);
+                    vMn.y = std::min(vMn.y, p.y); vMx.y = std::max(vMx.y, p.y);
+                    vMn.z = std::min(vMn.z, p.z); vMx.z = std::max(vMx.z, p.z);
+                }
+            }
+        }
+    }
+    const float vehW = std::max(0.2f, vMx.x - vMn.x);
+    const float vehH = std::max(0.2f, vMx.y - vMn.y);
+    const float vehL = std::max(0.2f, vMx.z - vMn.z);
+    const float vehCX = 0.5f * (vMn.x + vMx.x);
+    const float vehCZ = 0.5f * (vMn.z + vMx.z);
+    const float estWheelR = std::clamp(vehH * 0.21f, 0.28f, 0.42f);
+    const float estFrontZ = vehCZ + vehL * 0.29f;
+    const float estRearZ  = vehCZ - vehL * 0.29f;
+    XMFLOAT3 pivSum[6] = {};
+    uint32_t pivCnt[6] = {};
+    float doorFrontZ = vehCZ + vehL * 0.24f;
+    float doorMaxZ = -1e9f;
 
     std::vector<BatchGroup> groups;
     std::vector<PbrVertex> shadowVerts;
@@ -1001,7 +1120,45 @@ void GltfModel::BuildBatches(ID3D11Device* device)
                     XMFLOAT3 t;
                     XMStoreFloat3(&t, XMVector3Normalize(XMVector3TransformNormal(XMLoadFloat4(&src.tangent), nodeWorld)));
                     v.tangent = { t.x, t.y, t.z, src.tangent.w };
-                    for (int k = 0; k < 4; ++k) { v.joints[k] = 0; v.weights[k] = 0.0f; }
+                    if (useVehRig)
+                    {
+                        uint32_t boneIdx = 0;
+                        const std::string fName = fullNodeName(static_cast<int>(ni));
+                        const bool namedWheel = isWheelNodeName(fName);
+                        const bool namedDoorFL = isDoorFLNodeName(fName);
+                        const float dx = v.pos.x - vehCX;
+                        const float dz = v.pos.z - vehCZ;
+                        const float dyF = v.pos.y - (vMn.y + estWheelR);
+                        const float dFront = std::sqrt(dyF * dyF + (v.pos.z - estFrontZ) * (v.pos.z - estFrontZ));
+                        const float dRear  = std::sqrt(dyF * dyF + (v.pos.z - estRearZ) * (v.pos.z - estRearZ));
+                        const bool inTightWheelCyl = (!modelHasNamedWheels) && (std::fabs(dx) > vehW * 0.34f) &&
+                                                     (v.pos.y < vMn.y + estWheelR * 1.92f) &&
+                                                     (dFront < estWheelR * 0.96f || dRear < estWheelR * 0.96f);
+                        if (namedWheel || inTightWheelCyl)
+                        {
+                            if (dx < 0.0f && dz >= 0.0f) boneIdx = 1;      // FL
+                            else if (dx >= 0.0f && dz >= 0.0f) boneIdx = 2; // FR
+                            else if (dx < 0.0f && dz < 0.0f) boneIdx = 3;   // RL
+                            else boneIdx = 4;                               // RR
+                        }
+                        else if (namedDoorFL && v.pos.x < vehCX)
+                        {
+                            boneIdx = 5; // Driver-side (-X) named front door (zero body tearing!)
+                            doorMaxZ = std::max(doorMaxZ, v.pos.z);
+                        }
+                        v.joints[0] = boneIdx;
+                        v.joints[1] = v.joints[2] = v.joints[3] = 0;
+                        v.weights[0] = 1.0f;
+                        v.weights[1] = v.weights[2] = v.weights[3] = 0.0f;
+                        pivSum[boneIdx].x += v.pos.x;
+                        pivSum[boneIdx].y += v.pos.y;
+                        pivSum[boneIdx].z += v.pos.z;
+                        pivCnt[boneIdx] += 1;
+                    }
+                    else
+                    {
+                        for (int k = 0; k < 4; ++k) { v.joints[k] = 0; v.weights[k] = 0.0f; }
+                    }
                 }
                 else
                 {
@@ -1039,6 +1196,26 @@ void GltfModel::BuildBatches(ID3D11Device* device)
     {
         if (CreateVBIB(device, shadowVerts, shadowIndices, m_shadowVB, m_shadowIB))
             m_shadowIndexCount = static_cast<uint32_t>(shadowIndices.size());
+    }
+
+    if (useVehRig)
+    {
+        m_vehPivots[0] = { vehCX, vMn.y, vehCZ };
+        for (int bi = 1; bi <= 4; ++bi)
+        {
+            if (pivCnt[bi] > 0)
+            {
+                float inv = 1.0f / static_cast<float>(pivCnt[bi]);
+                m_vehPivots[bi] = { pivSum[bi].x * inv, pivSum[bi].y * inv, pivSum[bi].z * inv };
+            }
+            else
+            {
+                float sx = (bi == 1 || bi == 3) ? -vehW * 0.42f : vehW * 0.42f;
+                float sz = (bi == 1 || bi == 2) ?  vehL * 0.30f : -vehL * 0.30f;
+                m_vehPivots[bi] = { vehCX + sx, vMn.y + 0.34f, vehCZ + sz };
+            }
+        }
+        m_vehPivots[5] = { vMn.x + 0.04f, vMn.y + vehH * 0.46f, (doorMaxZ > -1e8f) ? doorMaxZ : doorFrontZ };
     }
 
     m_batched = !m_batches.empty();
@@ -1224,11 +1401,74 @@ void GltfModel::Draw(
         return;
     }
 
+    if (m_vehRigReady)
+        UploadVehiclePalette(ctx, boneCB, 0.0f, 0.0f, 0.0f);
+    else if (m_batchesUseNodePalette)
+        UploadNodePalette(ctx, boneCB);
+    DrawBatchesOnly(ctx, objectCB, rootWorld, fallbackWhite, shadowPass, transparentPass, tintMul, surfaceTypeOverride);
+}
+
+void GltfModel::UploadVehiclePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB, float wheelSpin, float steerAngle, float driverDoorAngle) const
+{
+    BoneCB bcb = {};
+    XMStoreFloat4x4(&bcb.bones[0], XMMatrixIdentity());
+    auto makeWheelMat = [](const XMFLOAT3& p, float spin, float steer) {
+        return XMMatrixTranslation(-p.x, -p.y, -p.z)
+             * XMMatrixRotationX(spin)
+             * XMMatrixRotationY(steer)
+             * XMMatrixTranslation(p.x, p.y, p.z);
+    };
+    XMStoreFloat4x4(&bcb.bones[1], makeWheelMat(m_vehPivots[1], wheelSpin, steerAngle));
+    XMStoreFloat4x4(&bcb.bones[2], makeWheelMat(m_vehPivots[2], wheelSpin, steerAngle));
+    XMStoreFloat4x4(&bcb.bones[3], makeWheelMat(m_vehPivots[3], wheelSpin, 0.0f));
+    XMStoreFloat4x4(&bcb.bones[4], makeWheelMat(m_vehPivots[4], wheelSpin, 0.0f));
+    const XMFLOAT3& dh = m_vehPivots[5];
+    XMMATRIX doorM = XMMatrixTranslation(-dh.x, -dh.y, -dh.z)
+                   * XMMatrixRotationY(-driverDoorAngle)
+                   * XMMatrixTranslation(dh.x, dh.y, dh.z);
+    XMStoreFloat4x4(&bcb.bones[5], doorM);
+    for (size_t i = 6; i < MAX_BONES; ++i)
+        XMStoreFloat4x4(&bcb.bones[i], XMMatrixIdentity());
+    ctx->UpdateSubresource(boneCB, 0, nullptr, &bcb, 0, 0);
+}
+
+void GltfModel::DrawVehicle(
+    ID3D11DeviceContext* ctx,
+    ID3D11Buffer* objectCB,
+    ID3D11Buffer* boneCB,
+    const XMMATRIX& rootWorld,
+    ID3D11ShaderResourceView* fallbackWhite,
+    bool shadowPass,
+    bool transparentPass,
+    const XMFLOAT4& tintMul,
+    float wheelSpin,
+    float steerAngle,
+    float driverDoorAngle) const
+{
+    if (!m_batched)
+    {
+        DrawLegacy(ctx, objectCB, boneCB, rootWorld, fallbackWhite, shadowPass, transparentPass, tintMul, nullptr, 0);
+        return;
+    }
+    if (m_vehRigReady)
+        UploadVehiclePalette(ctx, boneCB, wheelSpin, steerAngle, driverDoorAngle);
+    else if (m_batchesUseNodePalette)
+        UploadNodePalette(ctx, boneCB);
+    DrawBatchesOnly(ctx, objectCB, rootWorld, fallbackWhite, shadowPass, transparentPass, tintMul, 0);
+}
+
+void GltfModel::DrawBatchesOnly(
+    ID3D11DeviceContext* ctx,
+    ID3D11Buffer* objectCB,
+    const XMMATRIX& rootWorld,
+    ID3D11ShaderResourceView* fallbackWhite,
+    bool shadowPass,
+    bool transparentPass,
+    const XMFLOAT4& tintMul,
+    uint8_t surfaceTypeOverride) const
+{
     UINT stride = sizeof(PbrVertex);
     UINT offset = 0;
-
-    if (m_batchesUseNodePalette)
-        UploadNodePalette(ctx, boneCB);
 
     auto fillCommon = [&](ObjectCB& ocb) {
         XMStoreFloat4x4(&ocb.world, rootWorld);

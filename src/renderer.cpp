@@ -548,9 +548,25 @@ HRESULT Renderer::RenderFrame(
         float camDist = 7.4f;
         XMFLOAT3 target = { p.pos.x, p.pos.y + riderHeight, p.pos.z };
         XMFLOAT3 desiredCam = target;
+        float rawSpeedMps = p.moveSpeed;
+        if (p.drivingVehicleIdx >= 0 && p.drivingVehicleIdx < static_cast<int>(gp.vehicles.size()))
+        {
+            const auto& dv = gp.vehicles[p.drivingVehicleIdx];
+            rawSpeedMps = std::sqrt(dv.velX * dv.velX + dv.velZ * dv.velZ);
+        }
+        else if (mounted)
+        {
+            rawSpeedMps = std::max(p.moveSpeed, p.dinos[p.ridingDinoIdx].moveSpeed);
+        }
+        m_smoothSpeed[pi] += (rawSpeedMps - m_smoothSpeed[pi]) * 0.14f;
+        float spdMps = m_smoothSpeed[pi];
+        float speedFovDeg = 56.0f + std::clamp(spdMps * 0.42f, 0.0f, 26.0f);
+        float speedPullback = std::clamp(std::max(0.0f, spdMps - 2.5f) * 0.055f, 0.0f, 3.2f);
         bool aimingNow = pin.holdLT && (p.drivingVehicleIdx < 0) && !p.climbing && !p.swimming;
         float aimFovDeg = (p.equippedTool == ToolSlot::SniperRifle) ? 24.0f : gp.cfg.aimFov;
-        float fov = aimingNow ? XMConvertToRadians(aimFovDeg) : XMConvertToRadians(58.0f);
+        float targetFovDeg = aimingNow ? aimFovDeg : speedFovDeg;
+        m_smoothFov[pi] += (targetFovDeg - m_smoothFov[pi]) * 0.18f;
+        float fov = XMConvertToRadians(m_smoothFov[pi]);
 
         if (p.inCutscene && p.cutsceneBeatIdx >= 0 && p.cutsceneBeatIdx < static_cast<int>(p.cutsceneBeats.size()))
         {
@@ -577,11 +593,17 @@ HRESULT Renderer::RenderFrame(
                 riderHeight = (seat.y - p.pos.y) + 1.55f;
                 target = { seat.x, seat.y + 1.45f, seat.z };
                 float baseRide = std::clamp(8.4f + (seat.y - p.pos.y) * 1.25f, 9.2f, 18.0f);
-                camDist = isFP ? 0.20f : (aimingNow ? baseRide * 0.60f : baseRide * kRideScale[cm]);
+                camDist = isFP ? 0.20f : (aimingNow ? baseRide * 0.60f : (baseRide * kRideScale[cm] + speedPullback * 0.85f));
+            }
+            else if (p.drivingVehicleIdx >= 0)
+            {
+                float baseCarDist = (cm == 0) ? 7.2f : ((cm == 1) ? 10.2f : 5.0f);
+                camDist = isFP ? 0.20f : (baseCarDist + speedPullback);
+                target = { p.pos.x, p.pos.y + 1.55f, p.pos.z };
             }
             else
             {
-                camDist = isFP ? 0.20f : (aimingNow ? 3.2f : kFootDist[cm]);
+                camDist = isFP ? 0.20f : (aimingNow ? 3.2f : (kFootDist[cm] + speedPullback * 0.55f));
             }
             if (isFP)
             {
@@ -613,7 +635,7 @@ HRESULT Renderer::RenderFrame(
         }
         else
         {
-            float alphaP = 0.26f;
+            float alphaP = (p.drivingVehicleIdx >= 0 && spdMps > 22.0f) ? 0.18f : 0.26f;
             float alphaT = 0.34f;
             m_smoothCamPos[pi].x += (rawCamPos.x - m_smoothCamPos[pi].x) * alphaP;
             m_smoothCamPos[pi].y += (rawCamPos.y - m_smoothCamPos[pi].y) * alphaP;
@@ -624,6 +646,12 @@ HRESULT Renderer::RenderFrame(
         }
         XMFLOAT3 camPos = physics::ClampCameraAgainstAABBs(m_smoothTarget[pi], m_smoothCamPos[pi], world.GetColliders());
         target = m_smoothTarget[pi];
+        if (p.drivingVehicleIdx >= 0 && spdMps > 27.0f && !isFirstPerson)
+        {
+            float vib = std::clamp((spdMps - 27.0f) / 36.0f, 0.0f, 1.0f) * 0.032f;
+            camPos.x += std::sin(totalTime * 53.0f) * vib;
+            camPos.y += std::cos(totalTime * 67.0f) * vib * 0.75f;
+        }
         if (p.cameraShakeTimer > 0.0f)
         {
             float amp = p.cameraShakeTimer * 0.85f;

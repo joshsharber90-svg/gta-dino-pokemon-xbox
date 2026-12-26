@@ -5,6 +5,37 @@
 #include <chrono>
 #include <cmath>
 
+namespace {
+// Same support the player stands on, plus low walkable platforms/terraces (tops within 3.2 m of terrain)
+// so pedestrians are not left at y=0 underneath raised plazas. Tall building roofs are ignored.
+float HumanSupportY(const XMFLOAT3& pos, float radius, const std::vector<AABB>& colliders)
+{
+    float surf = physics::GetSurfaceHeight(pos.x, pos.z, pos.y);
+    float roof = physics::GetRoofSupportY(pos, radius, std::max(pos.y, surf), colliders);
+    float best = std::max(surf, roof);
+    float terrain = physics::GetTerrainHeight(pos.x, pos.z);
+    float pad = std::max(0.15f, radius * 0.65f);
+    for (const auto& b : colliders)
+    {
+        if (b.maxPt.y <= best + 0.01f) continue;
+        if (b.maxPt.y > terrain + 3.2f) continue;
+        if (b.maxPt.y < terrain + 0.04f) continue;
+        if (pos.x + pad >= b.minPt.x && pos.x - pad <= b.maxPt.x &&
+            pos.z + pad >= b.minPt.z && pos.z - pad <= b.maxPt.z)
+            best = b.maxPt.y;
+    }
+    return best;
+}
+}
+
+static SfxId GetSpeciesRoarSfx(const DinoSpeciesDef& sp)
+{
+    if (sp.canFly) return SfxId::DinoScreechFlyer;
+    if (sp.id == "velociraptor" || sp.id == "dilophosaurus") return SfxId::DinoChirpRaptor;
+    if (!sp.isPredator) return SfxId::DinoBellowHerbivore;
+    return SfxId::DinoRoarLarge;
+}
+
 static float WrapAngle(float a)
 {
     while (a > 3.14159265f) a -= 6.2831853f;
@@ -59,8 +90,8 @@ bool GameplayState::LoadData(const AssetResolver& resolver)
         cfg.wildDinoCount      = std::clamp(root.Get("wildDinoCount").AsInt(6), 1, 20);
         cfg.predatorAggroRange = std::clamp(root.Get("predatorAggroRange").AsFloat(34.0f), 10.0f, 90.0f);
         cfg.predatorChaseSpeed = std::clamp(root.Get("predatorChaseSpeed").AsFloat(11.2f), 4.0f, 24.0f);
-        cfg.trafficCount       = std::clamp(root.Get("trafficCount").AsInt(12), 0, 20);
-        cfg.pedestrianCount    = std::clamp(root.Get("pedestrianCount").AsInt(64), 0, 100);
+        cfg.trafficCount       = std::clamp(root.Get("trafficCount").AsInt(36), 0, 48);
+        cfg.pedestrianCount    = std::clamp(root.Get("pedestrianCount").AsInt(160), 0, 200);
         cfg.dayLengthSeconds   = std::clamp(root.Get("dayLengthSeconds").AsFloat(600.0f), 60.0f, 3600.0f);
         cfg.dinoCrashMinSpeed  = std::clamp(root.Get("dinoCrashMinSpeed").AsFloat(7.5f), 1.0f, 30.0f);
         cfg.buildingMaxHp      = std::clamp(root.Get("buildingMaxHp").AsFloat(100.0f), 20.0f, 500.0f);
@@ -317,14 +348,14 @@ void GameplayState::InitVehicles()
         { {  546,  540 }, { -546,  540 }, { -546, -540 }, {  546, -540 } },
         { {    0, -540 }, {    0,  540 }, {  180,  540 }, {  180, -540 } },
     };
-    int count = std::clamp(cfg.trafficCount, 8, 20);
+    int count = std::clamp(cfg.trafficCount, 8, 48);
     for (int i = 0; i < count; ++i)
     {
         WorldVehicle v;
         v.waypoints = routes[i % routes.size()];
         v.nextWp = (i / routes.size()) % v.waypoints.size();
         size_t prev = (v.nextWp + v.waypoints.size() - 1) % v.waypoints.size();
-        float t = 0.2f + 0.15f * static_cast<float>(i % 4);
+        float t = 0.12f + 0.14f * static_cast<float>(i % 6);
         v.pos = {
             v.waypoints[prev].x + (v.waypoints[v.nextWp].x - v.waypoints[prev].x) * t,
             0.0f,
@@ -1221,6 +1252,30 @@ XMFLOAT3 GameplayState::GetDinoSaddleWorldPos(const OwnedDino& d) const
     };
 }
 
+XMFLOAT3 GameplayState::GetDinoSaddleWorldPos(const OwnedDino& d, float bankRoll, float bankPitch, float liftY) const
+{
+    XMFLOAT3 base = GetDinoSaddleWorldPos(d);
+    // Local saddle offset relative to the dinosaur origin, then banked with the body.
+    float lx = 0.0f;
+    float ly = (base.y - d.pos.y) + liftY;
+    float lz = (base.x - d.pos.x) * std::sin(d.yaw) + (base.z - d.pos.z) * std::cos(d.yaw);
+    // Roll about Z, then pitch about X (matches XMMatrixRotationZ * XMMatrixRotationX).
+    float cr = std::cos(bankRoll), sr = std::sin(bankRoll);
+    float rx = lx * cr - ly * sr;
+    float ry = lx * sr + ly * cr;
+    float rz = lz;
+    float cp = std::cos(bankPitch), sp = std::sin(bankPitch);
+    float px = rx;
+    float py = ry * cp - rz * sp;
+    float pz = ry * sp + rz * cp;
+    float cy = std::cos(d.yaw), syw = std::sin(d.yaw);
+    return {
+        d.pos.x + px * cy + pz * syw,
+        d.pos.y + py,
+        d.pos.z - px * syw + pz * cy
+    };
+}
+
 int GameplayState::GetWeaponMagIndex(ToolSlot s)
 {
     switch (s)
@@ -1853,7 +1908,7 @@ void GameplayState::InitPedestrians()
         {   10.0f, -385.0f }, // Automobile Alley
         {   40.0f,  375.0f }, // 807 SE 83rd St (WD Distributing)
     };
-    const int nPeds = std::clamp(cfg.pedestrianCount, 24, 96);
+    const int nPeds = std::clamp(cfg.pedestrianCount, 24, 200);
     for (int i = 0; i < nPeds; ++i)
     {
         const XMFLOAT2& dc = kDistricts[i % 8];
@@ -2972,6 +3027,8 @@ void GameplayState::UpdateWorldGameplay(
             }
         }
         physics::ResolveCircleVsAABBs(ped.pos, 0.55f, colliders);
+        if (ped.insideTimer <= 0.0f)
+            ped.pos.y = HumanSupportY(ped.pos, 0.45f, colliders);
     }
 
     // 4c. Size- & Speed-Proportional Dinosaur Trampling
@@ -4591,14 +4648,16 @@ void GameplayState::HandleMenuInput(
 // GTA-style Y button: Mount / Dismount nearest rideable owned dinosaur!
 void GameplayState::HandleMountToggle(PlayerState& p, AudioEngine& audio)
 {
+    if (p.carAnimPhase != 0) return; // Finish the current door entry/exit animation first.
     if (p.drivingVehicleIdx >= 0 && p.drivingVehicleIdx < static_cast<int>(vehicles.size()))
     {
         auto& v = vehicles[p.drivingVehicleIdx];
-        v.driverPlayerIdx = -1; v.parked = true;
-        float rightX = std::cos(v.yaw), rightZ = -std::sin(v.yaw);
-        float exX = v.pos.x - rightX * 2.1f, exZ = v.pos.z - rightZ * 2.1f;
-        float exY = physics::GetSurfaceHeight(exX, exZ, v.pos.y);
-        p.pos = { exX, exY, exZ };
+        // v3.1.0: animated exit — door opens, driver steps out, door closes (no teleport).
+        p.carAnimVehicleIdx = p.drivingVehicleIdx;
+        p.carAnimPhase = 2;
+        p.carAnimTimer = 0.0f;
+        audio.Play(SfxId::CarDoorOpen, 0.85f, 1.0f);
+        p.carDoorCloseSfxDone = false;
         p.drivingVehicleIdx = -1;
         p.isFlying = false; p.flightRoll = 0.0f; p.flightPitch = 0.0f; p.glideBlend = 0.0f; p.flapAmp = 0.0f;
         p.velY = 0.0f; p.grounded = true; p.climbing = false; p.swimming = false;
@@ -4655,7 +4714,12 @@ void GameplayState::HandleMountToggle(PlayerState& p, AudioEngine& audio)
         {
             auto& v = vehicles[bestCar];
             v.driverPlayerIdx = p.playerIndex; v.parked = false;
-            p.drivingVehicleIdx = bestCar; p.pos = v.pos; p.yaw = v.yaw;
+            // v3.1.0: animated entry — walk to the driver door, open it, step in, door closes.
+            p.carAnimVehicleIdx = bestCar;
+            p.carAnimPhase = 1;
+            p.carAnimTimer = 0.0f;
+            p.carDoorCloseSfxDone = false;
+            audio.Play(SfxId::CarDoorOpen, 0.85f, 1.0f);
             if (v.ownedByPlayer)
             {
                 p.toastText = "Driving your vehicle! [RT] Gas [LT] Brake [A] Drift [B] Horn [Y] Exit";
@@ -4917,9 +4981,11 @@ void GameplayState::HandleContextAction(PlayerState& p, AudioEngine& audio)
                     v.ownedByPlayer = true;
                     v.driverPlayerIdx = p.playerIndex;
                     v.parked = false;
-                    p.drivingVehicleIdx = p.promptTargetIdx;
-                    p.pos = v.pos;
-                    p.yaw = v.yaw;
+                    p.carAnimVehicleIdx = p.promptTargetIdx;
+                    p.carAnimPhase = 1;
+                    p.carAnimTimer = 0.0f;
+                    p.carDoorCloseSfxDone = false;
+                    audio.Play(SfxId::CarDoorOpen, 0.85f, 1.0f);
                     p.toastText = hasHome
                         ? "BOUGHT PERSONAL CAR (CLEAN TITLE)! Marked on map & respawns repaired at home!"
                         : "BOUGHT PERSONAL CAR (CLEAN TITLE)! Tip: Buy a house for free home respawn!";
@@ -5845,28 +5911,127 @@ void GameplayState::UpdatePlayer(
             return;
     }
 
+    // v3.1.0: Smooth animated car door entry/exit (no instant teleport!)
+    if (p.carAnimPhase != 0)
+    {
+        if (p.carAnimVehicleIdx < 0 || p.carAnimVehicleIdx >= static_cast<int>(vehicles.size()) || vehicles[p.carAnimVehicleIdx].wrecked)
+        {
+            p.carAnimPhase = 0; p.carAnimVehicleIdx = -1;
+        }
+        else
+        {
+            auto& v = vehicles[p.carAnimVehicleIdx];
+            v.velX *= std::exp(-6.0f * dt); v.velZ *= std::exp(-6.0f * dt); v.speed *= std::exp(-6.0f * dt);
+            float fx = std::sin(v.yaw), fz = std::cos(v.yaw);
+            float rx = std::cos(v.yaw), rz = -std::sin(v.yaw);
+            XMFLOAT3 doorOut = { v.pos.x - rx * (v.halfW + 0.72f) + fx * 0.14f, v.pos.y, v.pos.z - rz * (v.halfW + 0.72f) + fz * 0.14f };
+            XMFLOAT3 seatIn  = { v.pos.x - rx * (v.halfW * 0.42f) + fx * 0.08f, v.pos.y + 0.08f, v.pos.z - rz * (v.halfW * 0.42f) + fz * 0.08f };
+            doorOut.y = physics::GetSurfaceHeight(doorOut.x, doorOut.z, v.pos.y);
+
+            p.carAnimTimer += dt;
+            if (p.carAnimPhase == 1)
+            {
+                const float T = 0.76f;
+                float t = p.carAnimTimer;
+                if (t < 0.28f)
+                {
+                    float u = std::clamp(t / 0.28f, 0.0f, 1.0f);
+                    p.pos.x += (doorOut.x - p.pos.x) * std::min(1.0f, 12.0f * dt);
+                    p.pos.z += (doorOut.z - p.pos.z) * std::min(1.0f, 12.0f * dt);
+                    p.pos.y = doorOut.y;
+                    p.yaw = v.yaw + 1.57079f;
+                    v.driverDoorAngle = u * 1.08f;
+                    p.isMoving = true; p.moveSpeed = 2.4f; p.animTime += dt * 1.15f;
+                }
+                else if (t < 0.58f)
+                {
+                    float u = std::clamp((t - 0.28f) / 0.30f, 0.0f, 1.0f);
+                    float sm = u * u * (3.0f - 2.0f * u);
+                    p.pos.x = doorOut.x + (seatIn.x - doorOut.x) * sm;
+                    p.pos.y = doorOut.y + (seatIn.y - doorOut.y) * sm;
+                    p.pos.z = doorOut.z + (seatIn.z - doorOut.z) * sm;
+                    p.yaw = v.yaw + (1.0f - sm) * 1.57079f;
+                    v.driverDoorAngle = 1.08f;
+                    p.isMoving = true; p.moveSpeed = 1.8f; p.animTime += dt;
+                }
+                else
+                {
+                    float u = std::clamp((t - 0.58f) / (T - 0.58f), 0.0f, 1.0f);
+                    p.pos = seatIn; p.yaw = v.yaw;
+                    v.driverDoorAngle = (1.0f - u) * 1.08f;
+                    p.isMoving = false; p.moveSpeed = 0.0f;
+                    if (!p.carDoorCloseSfxDone && u > 0.35f) { p.carDoorCloseSfxDone = true; audio.Play(SfxId::CarDoorClose, 0.85f, 1.0f); }
+                }
+                if (t >= T)
+                {
+                    v.driverDoorAngle = 0.0f;
+                    p.drivingVehicleIdx = p.carAnimVehicleIdx;
+                    p.carAnimPhase = 0; p.carAnimVehicleIdx = -1;
+                    p.pos = v.pos; p.yaw = v.yaw;
+                }
+            }
+            else
+            {
+                const float T = 0.70f;
+                float t = p.carAnimTimer;
+                if (t < 0.22f)
+                {
+                    float u = std::clamp(t / 0.22f, 0.0f, 1.0f);
+                    p.pos = seatIn; p.yaw = v.yaw;
+                    v.driverDoorAngle = u * 1.08f;
+                    p.isMoving = false; p.moveSpeed = 0.0f;
+                }
+                else if (t < 0.50f)
+                {
+                    float u = std::clamp((t - 0.22f) / 0.28f, 0.0f, 1.0f);
+                    float sm = u * u * (3.0f - 2.0f * u);
+                    p.pos.x = seatIn.x + (doorOut.x - seatIn.x) * sm;
+                    p.pos.y = seatIn.y + (doorOut.y - seatIn.y) * sm;
+                    p.pos.z = seatIn.z + (doorOut.z - seatIn.z) * sm;
+                    p.yaw = v.yaw - sm * 1.57079f;
+                    v.driverDoorAngle = 1.08f;
+                    p.isMoving = true; p.moveSpeed = 2.0f; p.animTime += dt;
+                }
+                else
+                {
+                    float u = std::clamp((t - 0.50f) / (T - 0.50f), 0.0f, 1.0f);
+                    p.pos = doorOut;
+                    v.driverDoorAngle = (1.0f - u) * 1.08f;
+                    p.isMoving = false; p.moveSpeed = 0.0f;
+                    if (!p.carDoorCloseSfxDone && u > 0.35f) { p.carDoorCloseSfxDone = true; audio.Play(SfxId::CarDoorClose, 0.85f, 1.0f); }
+                }
+                if (t >= T)
+                {
+                    v.driverDoorAngle = 0.0f;
+                    v.driverPlayerIdx = -1; v.parked = true;
+                    p.carAnimPhase = 0; p.carAnimVehicleIdx = -1;
+                    p.pos = doorOut; p.grounded = true; p.velY = 0.0f;
+                }
+            }
+            return;
+        }
+    }
+
     if (p.drivingVehicleIdx >= 0 && p.drivingVehicleIdx < static_cast<int>(vehicles.size()))
     {
         if (in.btnY) { HandleMountToggle(p, audio); return; }
         auto& v = vehicles[p.drivingVehicleIdx];
         if (v.wrecked) { p.drivingVehicleIdx = -1; v.driverPlayerIdx = -1; return; }
+        v.driverDoorAngle *= std::exp(-12.0f * dt);
 
-        // v3.0 realistic per-class vehicle dynamics (docs/realistic_physics_calibration.md)
         const VehTune& tune = GetVehTune(v.kind, v.isPolice);
         float hpRatio = v.hp / std::max(1.0f, v.maxHp);
         float sputterMul = (hpRatio < 0.35f) ? (0.62f + 0.18f * std::sin(totalTime * 19.0f)) : 1.0f;
-        float vehMaxSpd = ((v.maxSpeed  > 5.0f) ? v.maxSpeed  : 27.0f) * (hpRatio < 0.35f ? 0.68f : 1.0f);
-        // Engine/turbo upgrades still help: scale launch accel by upgrade ratio over the class baseline.
+        float vehMaxSpd = ((v.maxSpeed > 5.0f) ? v.maxSpeed : 27.0f) * (hpRatio < 0.35f ? 0.68f : 1.0f);
         float a0 = tune.a0 * sputterMul * (1.0f + 0.15f * static_cast<float>(std::clamp(v.turboTier, 0, 3))) * (1.0f + 0.06f * static_cast<float>(std::clamp(v.engineTier, 0, 3)));
 
         bool handbrake = in.holdA || in.btnRB;
-        if (in.btnB) audio.Play(SfxId::UiClick, 0.85f, 0.52f); // horn
+        if (in.btnB) audio.Play(SfxId::CarHorn, 0.85f, 1.0f);
 
         float throttle = in.holdRT ? std::max(0.35f, in.triggerRT) : 0.0f;
         float brakePedal = in.holdLT ? std::max(0.35f, in.triggerLT) : 0.0f;
-        float muSurface = 1.0f - 0.35f * std::clamp(weather.wetness, 0.0f, 1.0f);
+        float muSurface = 1.0f - 0.28f * std::clamp(weather.wetness, 0.0f, 1.0f);
 
-        // Decompose true world velocity (velX, velZ) into forward & lateral components!
         float fx = std::sin(v.yaw), fz = std::cos(v.yaw);
         float rx = std::cos(v.yaw), rz = -std::sin(v.yaw);
         float fwdVel = v.velX * fx + v.velZ * fz;
@@ -5877,15 +6042,13 @@ void GameplayState::UpdatePlayer(
         const float mKg = tune.massKg;
         float sgn = (fwdVel >= 0.0f) ? 1.0f : -1.0f;
 
-        // Longitudinal: power-limited drive force, aero drag, rolling resistance, grade, class braking.
-        // Power-curve reference speed = real class top speed; the street cap (vehMaxSpd) is applied separately below.
         float vTop = std::max(tune.topSpeed, vehMaxSpd + 4.0f);
         float Fdrive = 0.0f;
         if (throttle > 0.0f && !v.rolledOver)
         {
             float ratio = std::clamp(fwdVel / vTop, 0.0f, 1.0f);
-            Fdrive = throttle * mKg * a0 * std::clamp(1.0f - ratio * ratio, 0.05f, 1.0f);
-            float tractionMax = muSurface * tune.driveFront * mKg * 9.81f * 1.15f;
+            Fdrive = throttle * mKg * a0 * std::clamp(1.0f - ratio * ratio, 0.06f, 1.0f);
+            float tractionMax = muSurface * tune.driveFront * mKg * 9.81f * 1.25f;
             Fdrive = std::min(Fdrive, tractionMax);
         }
         float Fdrag = 0.5f * 1.225f * tune.cdA * fwdVel * std::fabs(fwdVel);
@@ -5897,33 +6060,32 @@ void GameplayState::UpdatePlayer(
             if (fwdVel > 0.3f) Fbrake = brakePedal * mKg * tune.brakeDecel * muSurface;
             else { reversing = true; }
         }
-        if (handbrake && std::fabs(fwdVel) > 0.3f) Fbrake += mKg * tune.brakeDecel * 0.35f * muSurface;
-        // Grade along heading (I-40 ramps, hills)
+        if (handbrake && std::fabs(fwdVel) > 0.3f) Fbrake += mKg * tune.brakeDecel * 0.42f * muSurface;
+
         float hAhead = physics::GetSurfaceHeight(v.pos.x + fx * 1.2f, v.pos.z + fz * 1.2f, v.pos.y);
         float hBehind = physics::GetSurfaceHeight(v.pos.x - fx * 1.2f, v.pos.z - fz * 1.2f, v.pos.y);
         float slope = std::clamp((hAhead - hBehind) / 2.4f, -0.35f, 0.35f);
         float Fgrade = mKg * 9.81f * slope;
 
         float Flong = Fdrive - Fdrag - Froll - Fbrake * sgn - Fgrade;
-        if (v.airborne) Flong = -Fdrag * 0.3f; // no tire forces in the air
+        if (v.airborne) Flong = -Fdrag * 0.3f;
         fwdVel += (Flong / mKg) * dt;
         if (reversing && !v.rolledOver)
-            fwdVel = std::max(-11.5f, fwdVel - 2.0f * brakePedal * dt * 1.6f);
+            fwdVel = std::max(-12.5f, fwdVel - 5.2f * brakePedal * dt);
         if (throttle <= 0.0f && brakePedal <= 0.0f && std::fabs(fwdVel) < 0.25f && std::fabs(slope) < 0.01f) fwdVel = 0.0f;
-        // Keep existing street caps, but never cap a class below ~63 mph so its real 0-60 time is reachable.
         float speedCap = std::max(vehMaxSpd, 28.0f * (hpRatio < 0.35f ? 0.68f : 1.0f));
         if (fwdVel > speedCap) fwdVel = speedCap;
         if (v.rolledOver) { fwdVel *= std::max(0.0f, 1.0f - 2.5f * dt); throttle = 0.0f; }
 
         float speedMag = std::sqrt(fwdVel * fwdVel + latVel * latVel);
 
-        // Speed-sensitive steering lock: full lock parked, limited so commanded lat accel <= ~1.1x peak
-        float lockLow = 0.58f;
-        float lockSpeed = std::atan(1.1f * tune.peakLatG * 9.81f * tune.wheelbase / std::max(fwdVel * fwdVel, 1.0f));
-        float steerMax = std::min(lockLow, lockSpeed + 0.06f);
+        // Tighter, crisper low-speed turning lock (0.72 rad = ~41 deg)
+        float lockLow = 0.72f;
+        float lockSpeed = std::atan(1.25f * tune.peakLatG * 9.81f * tune.wheelbase / std::max(fwdVel * fwdVel, 1.0f));
+        float steerMax = std::min(lockLow, lockSpeed + 0.09f);
         float steerCmd = std::clamp(in.moveX, -1.0f, 1.0f);
         float steerTarget = steerCmd * steerMax * (fwdVel >= -0.2f ? 1.0f : -1.0f);
-        float steerStep = 2.6f * dt;
+        float steerStep = 5.8f * dt;
         v.steerFiltered += std::clamp(steerTarget - v.steerFiltered, -steerStep, steerStep);
         float steer = v.steerFiltered;
         v.steerAngle = steer;
@@ -5931,50 +6093,52 @@ void GameplayState::UpdatePlayer(
         float lf = tune.wheelbase * 0.48f, lr = tune.wheelbase * 0.52f;
         float yawRate = v.yawRate;
         float latAccelNow = 0.0f;
-        if (std::fabs(fwdVel) > 2.0f && !v.airborne && !v.rolledOver)
+        bool allowDrift = (handbrake && speedMag > 9.0f) || (speedMag > 18.0f && std::fabs(steerCmd) > 0.85f && throttle > 0.55f);
+
+        if (std::fabs(fwdVel) <= 8.5f || v.airborne || v.rolledOver)
         {
-            float vSafe = std::max(std::fabs(fwdVel), 1.5f);
-            float slipF = std::atan2(latVel + yawRate * lf, vSafe) - steer;
-            float slipR = std::atan2(latVel - yawRate * lr, vSafe);
-            // Longitudinal load transfer (+ accel moves load rearward)
-            float axEst = v.longAccelSm;
-            float hCG = 0.36f + (tune.ssf < 1.25f ? 0.32f : 0.18f);
-            float dFz = mKg * axEst * hCG / tune.wheelbase;
-            float FzF = std::max(0.15f * mKg * 9.81f, mKg * 9.81f * (lr / tune.wheelbase) - dFz);
-            float FzR = std::max(0.15f * mKg * 9.81f, mKg * 9.81f * (lf / tune.wheelbase) + dFz);
-            float muPeak = tune.peakLatG * muSurface * (1.0f + 0.06f * static_cast<float>(v.tireTier));
-            float FyF = -PacejkaLat(slipF, muPeak * FzF, 10.0f, 1.30f, 0.97f);
-            float FyR = -PacejkaLat(slipR, muPeak * FzR, 10.5f, 1.30f, 0.97f);
-            // Friction circle: drive/brake use reduces lateral capacity
-            float fxF = (Fdrive * (tune.driveFront >= 1.0f ? 0.5f : (tune.driveFront >= 0.6f ? 1.0f : 0.0f)) - Fbrake * 0.62f) ;
-            float fxR = (Fdrive * (tune.driveFront >= 1.0f ? 0.5f : (tune.driveFront >= 0.6f ? 0.0f : 1.0f)) - Fbrake * 0.38f);
-            float capF = std::max(1.0f, muPeak * FzF), capR = std::max(1.0f, muPeak * FzR);
-            FyF *= std::sqrt(std::max(0.08f, 1.0f - std::min(0.92f, (fxF / capF) * (fxF / capF))));
-            FyR *= std::sqrt(std::max(0.08f, 1.0f - std::min(0.92f, (fxR / capR) * (fxR / capR))));
-            if (handbrake) FyR *= 0.35f; // rear locked -> little lateral force, tail steps out
-            float cs = std::cos(steer);
-            float Iz = mKg * (tune.wheelbase * 0.5f) * (tune.wheelbase * 0.5f);
-            float ay = (FyF * cs + FyR) / mKg;
-            latAccelNow = ay;
-            latVel += (ay - yawRate * fwdVel) * dt;
-            yawRate += ((lf * FyF * cs - lr * FyR) / Iz) * dt;
-            yawRate = std::clamp(yawRate, -3.2f, 3.2f);
-            // Bent wheel pulls the car toward the bent side
-            float bend = (v.wheelBend[0] + v.wheelBend[2]) - (v.wheelBend[1] + v.wheelBend[3]);
-            yawRate += bend * fwdVel * 0.15f;
+            float effWB = tune.wheelbase * 0.78f;
+            float kin = (!v.airborne && !v.rolledOver) ? (fwdVel / effWB * std::tan(steer)) : 0.0f;
+            yawRate += (kin - yawRate) * std::min(1.0f, 16.0f * dt);
+            latVel *= std::exp(-15.0f * dt);
+            latAccelNow = yawRate * fwdVel;
+            if (v.rolledOver) { yawRate *= std::max(0.0f, 1.0f - 3.0f * dt); }
         }
         else
         {
-            // Low-speed kinematic steering + lateral velocity bleed-off
-            float kin = fwdVel / tune.wheelbase * std::tan(steer);
-            yawRate += (kin - yawRate) * std::min(1.0f, 10.0f * dt);
-            latVel *= std::exp(-6.0f * dt);
-            if (v.rolledOver) { yawRate *= std::max(0.0f, 1.0f - 3.0f * dt); }
+            const int kSub = 4;
+            const float subDt = dt / static_cast<float>(kSub);
+            float muPeak = tune.peakLatG * muSurface * (1.0f + 0.06f * static_cast<float>(v.tireTier)) * (allowDrift ? 1.05f : 1.38f);
+            float Iz = mKg * (tune.wheelbase * 0.46f) * (tune.wheelbase * 0.46f);
+            float cs = std::cos(steer);
+            for (int si = 0; si < kSub; ++si)
+            {
+                float vSafe = std::max(std::fabs(fwdVel), 3.0f);
+                float slipF = std::atan2(latVel + yawRate * lf, vSafe) - steer;
+                float slipR = std::atan2(latVel - yawRate * lr, vSafe);
+                float axEst = v.longAccelSm;
+                float hCG = 0.36f + (tune.ssf < 1.25f ? 0.28f : 0.16f);
+                float dFz = mKg * axEst * hCG / tune.wheelbase;
+                float FzF = std::max(0.18f * mKg * 9.81f, mKg * 9.81f * (lr / tune.wheelbase) - dFz);
+                float FzR = std::max(0.18f * mKg * 9.81f, mKg * 9.81f * (lf / tune.wheelbase) + dFz);
+                float FyF = -PacejkaLat(slipF, muPeak * FzF, 9.5f, 1.28f, 0.97f);
+                float FyR = -PacejkaLat(slipR, muPeak * FzR, 10.5f, 1.28f, 0.97f);
+                if (handbrake && speedMag > 9.0f) FyR *= 0.40f;
+                else if (allowDrift) FyR *= 0.72f;
+                float ay = (FyF * cs + FyR) / mKg;
+                latAccelNow = ay;
+                latVel += (ay - yawRate * fwdVel) * subDt;
+                yawRate += ((lf * FyF * cs - lr * FyR) / Iz) * subDt;
+                yawRate = std::clamp(yawRate, -3.2f, 3.2f);
+                float latDamp = allowDrift ? 1.8f : 8.5f;
+                latVel *= std::exp(-latDamp * subDt);
+                float bend = (v.wheelBend[0] + v.wheelBend[2]) - (v.wheelBend[1] + v.wheelBend[3]);
+                yawRate += bend * fwdVel * 0.12f * subDt;
+            }
         }
         v.yawRate = yawRate;
         v.yaw += yawRate * dt;
 
-        // Recompute basis after yaw turn
         fx = std::sin(v.yaw); fz = std::cos(v.yaw);
         rx = std::cos(v.yaw); rz = -std::sin(v.yaw);
         v.velX = fx * fwdVel + rx * latVel;
@@ -5982,57 +6146,79 @@ void GameplayState::UpdatePlayer(
         v.speed = fwdVel;
         v.lateralVel = latVel;
 
-        // Body roll proportional to lateral G; brake dive / throttle squat per class
+        float speedMph = std::sqrt(v.velX * v.velX + v.velZ * v.velZ) * 2.23694f;
+        float targetRpm = 850.0f;
+        if (fwdVel < -0.5f)
+        {
+            v.currentGear = -1;
+            targetRpm = 1200.0f + speedMph * 175.0f;
+        }
+        else if (speedMph < 1.2f && throttle < 0.05f)
+        {
+            v.currentGear = 0;
+            targetRpm = 850.0f;
+        }
+        else
+        {
+            static const float kGearMax[6] = { 24.0f, 46.0f, 72.0f, 100.0f, 130.0f, 175.0f };
+            static const float kGearMin[6] = {  0.0f, 18.0f, 38.0f,  62.0f,  88.0f, 118.0f };
+            int g = 1;
+            for (int gi = 0; gi < 6; ++gi) { if (speedMph <= kGearMax[gi]) { g = gi + 1; break; } g = 6; }
+            v.currentGear = g;
+            float gLo = kGearMin[g - 1], gHi = kGearMax[g - 1];
+            float gFrac = std::clamp((speedMph - gLo) / std::max(1.0f, gHi - gLo), 0.0f, 1.0f);
+            targetRpm = 1350.0f + gFrac * 5350.0f + throttle * 480.0f;
+        }
+        v.engineRpm += (std::clamp(targetRpm, 820.0f, 7400.0f) - v.engineRpm) * std::min(1.0f, 9.0f * dt);
+
         float longAccel = (fwdVel - prevFwd) / std::max(dt, 0.005f);
         v.longAccelSm += (longAccel - v.longAccelSm) * std::min(1.0f, 8.0f * dt);
         v.latAccel += (latAccelNow - v.latAccel) * std::min(1.0f, 10.0f * dt);
         float latG = v.latAccel / 9.81f;
-        float targetRoll  = std::clamp(-latG * tune.rollGrad * kDeg2Rad, -0.16f, 0.16f);
+        float targetRoll  = std::clamp(-latG * tune.rollGrad * kDeg2Rad, -0.15f, 0.15f);
         float longG = v.longAccelSm / 9.81f;
-        float targetPitch = std::clamp(-longG * tune.rollGrad * 0.9f * kDeg2Rad * 0.75f, -0.10f, 0.10f) + v.terrainPitch;
+        float targetPitch = std::clamp(-longG * tune.rollGrad * 0.85f * kDeg2Rad * 0.75f, -0.09f, 0.09f) + v.terrainPitch;
         v.bodyRoll  += (targetRoll  - v.bodyRoll)  * std::min(1.0f, 9.0f * dt);
         v.bodyPitch += (targetPitch - v.bodyPitch) * std::min(1.0f, 9.5f * dt);
 
-        // Slip intensity from rear slip angle (peak grip ~8 deg) drives smoke, skidmarks & screech
-        float vSafeS = std::max(std::fabs(fwdVel), 1.5f);
+        float vSafeS = std::max(std::fabs(fwdVel), 2.5f);
         float slipRdeg = std::fabs(std::atan2(latVel - yawRate * lr, vSafeS)) / kDeg2Rad;
-        bool hardBrake = in.holdLT && fwdVel > 9.0f;
+        bool hardBrake = in.holdLT && fwdVel > 10.0f;
         bool burnout   = in.holdRT && handbrake && speedMag < 8.0f;
-        bool launchSpin = in.holdRT && fwdVel < 12.0f && tune.driveFront < 0.6f && a0 > 5.5f;
-        float slipRaw = std::clamp((slipRdeg - 7.0f) / 14.0f, 0.0f, 1.0f);
-        if (hardBrake || burnout || launchSpin) slipRaw = std::max(slipRaw, 0.72f);
-        if (speedMag < 2.0f && !burnout) slipRaw = 0.0f;
+        float slipRaw = (allowDrift || hardBrake) ? std::clamp((slipRdeg - 9.0f) / 15.0f, 0.0f, 1.0f) : 0.0f;
+        if (hardBrake || burnout) slipRaw = std::max(slipRaw, 0.72f);
+        if (speedMag < 3.5f && !burnout) slipRaw = 0.0f;
         v.slipIntensity = slipRaw;
 
         if (v.slipIntensity > 0.25f)
         {
-            // Spawn expanding white/gray tire smoke + dark rubber skidmarks under BOTH rear wheels!
             float rearOff = -v.halfL * 0.62f;
-            float sideOff =  v.halfW * 0.88f;
-            for (float side : { -1.0f, 1.0f })
+            for (int side = -1; side <= 1; side += 2)
             {
-                float wx = v.pos.x + fx * rearOff + rx * (side * sideOff);
-                float wz = v.pos.z + fz * rearOff + rz * (side * sideOff);
-                if (std::fmod(totalTime + (side > 0 ? 0.04f : 0.0f), 0.06f) < dt)
+                XMFLOAT3 wp = {
+                    v.pos.x + fx * rearOff + rx * (v.halfW * 0.82f * side),
+                    v.pos.y + 0.10f,
+                    v.pos.z + fz * rearOff + rz * (v.halfW * 0.82f * side)
+                };
+                float skidSurfY = physics::GetSurfaceHeight(wp.x, wp.z, v.pos.y);
+                if (std::fmod(totalTime * 22.0f + side, 1.0f) < dt * 22.0f)
+                    dustPlumes.push_back({ { wp.x, skidSurfY + 0.28f, wp.z }, { -v.velX * 0.08f, 0.95f + v.slipIntensity * 0.8f, -v.velZ * 0.08f }, 0.58f + v.slipIntensity * 0.65f, 1.15f });
+                if (std::fmod(totalTime * 28.0f + side, 1.0f) < dt * 28.0f)
                 {
-                    float skidSurfY = physics::GetSurfaceHeight(wx, wz, v.pos.y);
-                    dustPlumes.push_back({ { wx, skidSurfY + 0.28f, wz }, { -v.velX * 0.08f, 0.95f + v.slipIntensity * 0.8f, -v.velZ * 0.08f }, 0.58f + v.slipIntensity * 0.65f, 1.15f });
                     float velYaw = std::atan2(v.velX, v.velZ);
-                    if (skidMarks.size() >= 240) skidMarks.erase(skidMarks.begin());
-                    skidMarks.push_back({ { wx, skidSurfY + 0.035f, wz }, velYaw, std::clamp(speedMag * dt * 2.2f, 0.55f, 1.85f), std::clamp(0.35f + v.slipIntensity * 0.45f, 0.35f, 0.80f) });
+                    if (skidMarks.size() >= 420) skidMarks.erase(skidMarks.begin());
+                    skidMarks.push_back({ { wp.x, skidSurfY + 0.035f, wp.z }, velYaw, std::clamp(speedMag * dt * 2.2f, 0.55f, 1.85f), std::clamp(0.35f + v.slipIntensity * 0.45f, 0.35f, 0.80f) });
                 }
             }
-            if (v.tireScreechTimer <= 0.0f)
-            {
-                v.tireScreechTimer = 0.22f;
-                audio.Play(SfxId::Footstep, std::clamp(0.28f + v.slipIntensity * 0.35f, 0.2f, 0.65f), 2.15f + v.slipIntensity * 0.35f);
-            }
         }
+
+        float rpmNorm = std::clamp((v.engineRpm - 850.0f) / 6200.0f, 0.0f, 1.0f);
+        audio.UpdateVehicleAudio(true, rpmNorm, throttle, v.slipIntensity, speedMag);
 
         XMFLOAT3 oldV = v.pos;
         v.pos.x = std::clamp(v.pos.x + v.velX * dt, -cfg.cityGridHalfExtent + 6.0f, cfg.cityGridHalfExtent - 6.0f);
         v.pos.z = std::clamp(v.pos.z + v.velZ * dt, -cfg.cityGridHalfExtent + 6.0f, cfg.cityGridHalfExtent - 6.0f);
-        v.wheelSpin += fwdVel * dt * 1.8f;
+        v.wheelSpin += (fwdVel / 0.34f) * dt;
 
         XMFLOAT3 hitNrm{};
         if (physics::ResolveSweptCircleVsAABBs(oldV, v.pos, 1.75f, colliders, &hitNrm))
@@ -6046,6 +6232,7 @@ void GameplayState::UpdatePlayer(
                 v.crashCooldown = 0.5f; v.smokeTimer = 5.0f;
                 p.cameraShakeTimer = std::max(p.cameraShakeTimer, std::min(0.5f, 0.22f + closing * 0.012f));
                 XMFLOAT3 hitPt = { v.pos.x - hitNrm.x * 1.6f, 0.85f, v.pos.z - hitNrm.z * 1.6f };
+                audio.Play(SfxId::CarCrash, std::clamp(0.45f + closing * 0.035f, 0.45f, 1.0f), 0.92f + (closing > 14.0f ? -0.10f : 0.05f));
                 ApplyVehiclePressurePointImpact(v, hitPt, { hitNrm.x * closing * 0.45f, hitNrm.z * closing * 0.45f }, closing, 2.2f, audio);
                 if (closing > 7.5f)
                     TriggerBuildingImpact(hitPt, hitNrm, closing > 16.0f ? 1.05f : 0.65f, &p, audio, 1.1f);
@@ -6074,11 +6261,55 @@ void GameplayState::UpdatePlayer(
         return;
     }
 
+    if (p.playerIndex == 0)
+        audio.UpdateVehicleAudio(false, 0.0f, 0.0f, 0.0f, 0.0f);
+
+    p.dinoVocalTimer -= dt;
+    if (p.dinoVocalTimer <= 0.0f && !species.empty())
+    {
+        p.dinoVocalTimer = 7.5f + std::fmod(totalTime * 3.7f + p.playerIndex * 2.1f, 6.5f);
+        if (p.ridingDinoIdx >= 0 && p.ridingDinoIdx < static_cast<int>(p.dinos.size()))
+        {
+            const auto& sp = species[std::clamp(p.dinos[p.ridingDinoIdx].speciesIdx, 0, static_cast<int>(species.size()) - 1)];
+            audio.Play(GetSpeciesRoarSfx(sp), 0.72f, std::clamp(sp.roarPitch, 0.55f, 1.85f));
+        }
+        else if (p.playerIndex == 0)
+        {
+            float bestD = 65.0f;
+            int bestSp = -1;
+            for (const auto& wd : wildDinos)
+            {
+                if (wd.tamed || wd.respawnTimer > 0.0f) continue;
+                float d = physics::Dist2D(p.pos, wd.pos);
+                if (d < bestD) { bestD = d; bestSp = wd.speciesIdx; }
+            }
+            for (const auto& od : p.dinos)
+            {
+                if (od.isEgg || od.knockedOut) continue;
+                float d = physics::Dist2D(p.pos, od.pos);
+                if (d < bestD) { bestD = d; bestSp = od.speciesIdx; }
+            }
+            if (bestSp >= 0 && bestSp < static_cast<int>(species.size()))
+            {
+                const auto& sp = species[bestSp];
+                float vol = std::clamp(0.70f * (1.0f - bestD / 72.0f), 0.16f, 0.70f);
+                audio.Play(GetSpeciesRoarSfx(sp), vol, std::clamp(sp.roarPitch, 0.55f, 1.85f));
+            }
+        }
+    }
+
     bool ridingFlyer = false;
     if (p.ridingDinoIdx >= 0 && p.ridingDinoIdx < static_cast<int>(p.dinos.size()))
     {
         int rSp = std::clamp(p.dinos[p.ridingDinoIdx].speciesIdx, 0, static_cast<int>(species.size()) - 1);
         ridingFlyer = species[rSp].canFly;
+        if (ridingFlyer && p.isFlying && p.flapAmp > 0.35f)
+        {
+            float curSin = std::sin(p.flapPhase);
+            if (p.lastFlapSin >= 0.0f && curSin < 0.0f)
+                audio.Play(SfxId::DinoWingFlap, 0.52f * p.flapAmp, 0.92f + (species[rSp].targetHeight > 2.8f ? -0.14f : 0.08f));
+            p.lastFlapSin = curSin;
+        }
     }
 
     float colRadSupport = (p.ridingDinoIdx >= 0 && p.ridingDinoIdx < static_cast<int>(p.dinos.size()))
@@ -6114,11 +6345,13 @@ void GameplayState::UpdatePlayer(
             p.velY = 0.0f;
             p.isFlying = false;
             p.grounded = true;
-            p.flightRoll = 0.0f;
-            p.flightPitch = 0.0f;
         }
-        float targetRoll = p.isFlying ? std::clamp(-in.moveX * 0.56f, -0.56f, 0.56f) : 0.0f;
+        // Bank into turns on the ground and in flight; pitch follows climbs/dives while airborne.
+        float targetRoll = std::clamp(-in.moveX * (p.isFlying ? 0.56f : 0.38f), -0.56f, 0.56f);
+        if (!p.isMoving) targetRoll = 0.0f;
         p.flightRoll += (targetRoll - p.flightRoll) * std::min(1.0f, 5.5f * dt);
+        if (!p.isFlying)
+            p.flightPitch += (0.0f - p.flightPitch) * std::min(1.0f, 4.0f * dt);
         if (p.isFlying)
         {
             bool climbingOrBoosting = in.holdA || in.sprinting || (p.velY > 1.2f);
@@ -6130,15 +6363,26 @@ void GameplayState::UpdatePlayer(
             p.flapAmp    += (targetAmp - p.flapAmp) * std::min(1.0f, 5.0f * dt);
             p.flapPhase  += flapFreq * dt;
         }
-        else { p.glideBlend = 0.0f; p.flapAmp = 0.0f; }
+        else
+        {
+            // Grounded ridden flyer stays animated: flap while moving/taking off, folded perch when idle.
+            float targetAmp = p.isMoving ? 0.72f : 0.0f;
+            float targetGlide = p.isMoving ? 0.15f : 1.0f;
+            p.flapAmp += (targetAmp - p.flapAmp) * std::min(1.0f, 5.0f * dt);
+            p.glideBlend += (targetGlide - p.glideBlend) * std::min(1.0f, 4.0f * dt);
+            p.flapPhase += (p.isMoving ? 5.2f : 1.2f) * dt;
+        }
         p.climbing = false; p.swimming = false;
         p.wasAirborneOnFoot = false; p.fallPeakY = p.pos.y;
     }
     else
     {
         p.isFlying = false;
-        p.flightRoll = 0.0f;
-        p.flightPitch = 0.0f;
+        // Ground mounts bank smoothly into turns instead of snapping upright.
+        bool ridingGround = (p.ridingDinoIdx >= 0 && p.ridingDinoIdx < static_cast<int>(p.dinos.size()));
+        float groundRoll = (ridingGround && p.isMoving) ? std::clamp(-in.moveX * 0.34f, -0.34f, 0.34f) : 0.0f;
+        p.flightRoll += (groundRoll - p.flightRoll) * std::min(1.0f, 5.0f * dt);
+        p.flightPitch += (0.0f - p.flightPitch) * std::min(1.0f, 4.0f * dt);
         p.glideBlend = 0.0f;
         p.flapAmp = 0.0f;
 
@@ -6432,13 +6676,28 @@ void GameplayState::UpdatePlayer(
         float targetLean = std::clamp(-diff * (actualSpeed / std::max(speed, 1.0f)) * 0.24f, -0.22f, 0.22f);
         p.turnLean += (targetLean - p.turnLean) * std::min(1.0f, 7.0f * dt);
 
-        float stride = riding ? GetDinoStrideLength(p.dinos[p.ridingDinoIdx].speciesIdx, p.dinos[p.ridingDinoIdx].stage) : 1.55f;
-        p.animTime += step / std::max(0.6f, stride);
+        if (riding)
+        {
+            float stride = GetDinoStrideLength(p.dinos[p.ridingDinoIdx].speciesIdx, p.dinos[p.ridingDinoIdx].stage);
+            p.animTime += step / std::max(0.6f, stride);
+        }
+        else
+        {
+            // animTime is clip seconds. One cycle is two steps.
+            // Run clip 0.700s, ~1.5m/step => 3.0m/cycle, but sprint 7.8 m/s would be ~2.6 cycles/s.
+            // Use a 3.7m run cycle so sprint lands near 2.1 cycles/s, inside 1.6-2.2.
+            // Walk clip 1.033s, cycle ~1.9m (about 0.95m/step).
+            const bool sprinting = p.isSprinting || actualSpeed > 6.2f;
+            const float clipDur = sprinting ? 0.700f : 1.033f;
+            const float cycleDist = sprinting ? 3.70f : 1.90f;
+            p.animTime += dt * clipDur * (actualSpeed / cycleDist);
+        }
 
         p.footstepTimer -= dt;
         if (p.footstepTimer <= 0.0f && p.grounded)
         {
-            p.footstepTimer = std::clamp(stride / std::max(actualSpeed * 2.0f, 1.0f), 0.18f, 0.55f);
+            float stride = riding ? GetDinoStrideLength(p.dinos[p.ridingDinoIdx].speciesIdx, p.dinos[p.ridingDinoIdx].stage) : ((p.isSprinting || actualSpeed > 6.2f) ? 1.85f : 0.95f);
+        p.footstepTimer = std::clamp(stride / std::max(actualSpeed * 2.0f, 1.0f), 0.18f, 0.55f);
             audio.Play(riding ? SfxId::DinoStomp : SfxId::Footstep, riding ? 0.45f : 0.35f, canSprint ? 1.12f : 0.96f);
         }
     }

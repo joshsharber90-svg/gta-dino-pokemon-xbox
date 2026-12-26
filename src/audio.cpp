@@ -51,8 +51,12 @@ bool AudioEngine::Init()
             m_voices[i] = nullptr;
     }
 
+    if (FAILED(m_xaudio->CreateSourceVoice(&m_engineVoice, &wf))) m_engineVoice = nullptr;
+    if (FAILED(m_xaudio->CreateSourceVoice(&m_screechVoice, &wf))) m_screechVoice = nullptr;
+
     SynthesizeAll();
     m_ready = true;
+    SubmitLoopVoices();
     return true;
 }
 
@@ -62,6 +66,8 @@ void AudioEngine::Shutdown()
     {
         if (m_voices[i]) { m_voices[i]->DestroyVoice(); m_voices[i] = nullptr; }
     }
+    if (m_engineVoice) { m_engineVoice->Stop(0); m_engineVoice->DestroyVoice(); m_engineVoice = nullptr; }
+    if (m_screechVoice) { m_screechVoice->Stop(0); m_screechVoice->DestroyVoice(); m_screechVoice = nullptr; }
     if (m_master) { m_master->DestroyVoice(); m_master = nullptr; }
     m_xaudio.Reset();
     m_ready = false;
@@ -233,6 +239,150 @@ void AudioEngine::SynthesizeAll()
         float metal2 = std::sin(TWO_PI * 1120.0f * t) * 0.55f + noise() * 0.45f;
         return std::tanh((metal1 * c1 + metal2 * c2) * 1.8f) * 0.75f;
     });
+
+    // CarEngineLoop: warm multi-harmonic V8 idle/rev loop (exact integer cycles in 1.0s)
+    makeBuf(SfxId::CarEngineLoop, 1.0f, [](float t, float /*u*/, auto& noise) {
+        float w = TWO_PI * 56.0f * t;
+        float s = 0.48f * std::sin(w) + 0.34f * std::sin(2.0f * w + 0.3f)
+                + 0.22f * std::sin(3.0f * w + 0.7f) + 0.14f * std::sin(4.0f * w)
+                + 0.16f * std::sin(0.5f * w);
+        float lope = 0.88f + 0.12f * std::sin(TWO_PI * 4.0f * t);
+        return std::tanh((s * lope + noise() * 0.10f) * 1.4f) * 0.76f;
+    });
+
+    // TireScreechLoop: resonant rubber squeal loop
+    makeBuf(SfxId::TireScreechLoop, 0.8f, [](float t, float /*u*/, auto& noise) {
+        float sq = 0.42f * std::sin(TWO_PI * 1180.0f * t) + 0.26f * std::sin(TWO_PI * 2310.0f * t);
+        float mod = 0.82f + 0.18f * std::sin(TWO_PI * 5.0f * t);
+        return std::tanh((sq + noise() * 0.35f) * mod * 1.4f) * 0.65f;
+    });
+
+    // CarHorn: dual-tone 400Hz + 502Hz automotive horn
+    makeBuf(SfxId::CarHorn, 0.40f, [](float t, float u, auto& /*noise*/) {
+        float env = std::min(1.0f, u / 0.05f) * std::min(1.0f, (1.0f - u) / 0.09f);
+        float s = 0.55f * std::sin(TWO_PI * 400.0f * t) + 0.28f * std::sin(TWO_PI * 800.0f * t)
+                + 0.55f * std::sin(TWO_PI * 502.0f * t) + 0.28f * std::sin(TWO_PI * 1004.0f * t);
+        return std::tanh(s * 0.95f) * env * 0.80f;
+    });
+
+    // CarDoorOpen: metallic latch click + seal release
+    makeBuf(SfxId::CarDoorOpen, 0.26f, [](float t, float u, auto& noise) {
+        float c1 = std::exp(-u * 34.0f) * (std::sin(TWO_PI * 1600.0f * t) * 0.5f + noise() * 0.6f);
+        float whoosh = std::sin(3.14159f * u) * noise() * 0.22f;
+        return std::tanh((c1 + whoosh) * 1.5f) * 0.78f;
+    });
+
+    // CarDoorClose: solid damped automotive door thud
+    makeBuf(SfxId::CarDoorClose, 0.22f, [](float t, float u, auto& noise) {
+        float env = std::exp(-u * 14.0f);
+        float thud = std::sin(TWO_PI * (95.0f - 45.0f * u) * t) * 0.92f + noise() * 0.35f;
+        return std::tanh(thud * 1.7f) * env * 0.88f;
+    });
+
+    // CarCrash: metallic crumple impact + bass boom
+    makeBuf(SfxId::CarCrash, 0.52f, [](float t, float u, auto& noise) {
+        float boom = std::exp(-u * 7.5f) * std::sin(TWO_PI * (110.0f - 60.0f * u) * t) * 0.95f;
+        float crunch = std::exp(-u * 5.2f) * noise() * 0.85f;
+        return std::tanh((boom + crunch) * 1.9f) * 0.92f;
+    });
+
+    // DinoRoarLarge: deep Jurassic T-Rex / Spino / Allo roar
+    makeBuf(SfxId::DinoRoarLarge, 1.25f, [](float t, float u, auto& noise) {
+        float env = std::min(1.0f, u / 0.10f) * std::exp(-std::max(0.0f, u - 0.28f) * 2.8f);
+        float f = 132.0f - 58.0f * u + 16.0f * std::sin(TWO_PI * 17.0f * t);
+        float growl = 0.55f * std::sin(TWO_PI * f * t) + 0.32f * std::sin(TWO_PI * f * 2.0f * t) + 0.20f * std::sin(TWO_PI * f * 0.5f * t);
+        return std::tanh((growl + noise() * 0.38f) * 1.9f) * env * 0.90f;
+    });
+
+    // DinoChirpRaptor: sharp barking predatory chirp
+    makeBuf(SfxId::DinoChirpRaptor, 0.44f, [](float t, float u, auto& noise) {
+        float e1 = (u < 0.42f) ? std::sin(3.14159f * (u / 0.42f)) : 0.0f;
+        float e2 = (u >= 0.48f && u <= 0.98f) ? std::sin(3.14159f * ((u - 0.48f) / 0.50f)) : 0.0f;
+        float env = std::max(e1, e2 * 0.9f);
+        float f = 540.0f + 340.0f * std::sin(3.14159f * u);
+        return std::tanh((0.60f * std::sin(TWO_PI * f * t) + 0.28f * std::sin(TWO_PI * f * 2.0f * t) + noise() * 0.30f) * 1.6f) * env * 0.84f;
+    });
+
+    // DinoBellowHerbivore: deep resonant sauropod/herbivore bellow
+    makeBuf(SfxId::DinoBellowHerbivore, 1.35f, [](float t, float u, auto& noise) {
+        float env = std::min(1.0f, u / 0.16f) * std::exp(-std::max(0.0f, u - 0.35f) * 2.4f);
+        float f = 104.0f + 34.0f * std::sin(3.14159f * u) - 24.0f * u;
+        return std::tanh((0.62f * std::sin(TWO_PI * f * t) + 0.32f * std::sin(TWO_PI * f * 2.0f * t) + noise() * 0.14f) * 1.35f) * env * 0.86f;
+    });
+
+    // DinoScreechFlyer: piercing Pteranodon / Quetzalcoatlus screech
+    makeBuf(SfxId::DinoScreechFlyer, 0.80f, [](float t, float u, auto& noise) {
+        float env = std::min(1.0f, u / 0.06f) * std::exp(-std::max(0.0f, u - 0.25f) * 3.1f);
+        float f = 1460.0f - 500.0f * u + 85.0f * std::sin(TWO_PI * 29.0f * t);
+        return std::tanh((0.52f * std::sin(TWO_PI * f * t) + 0.24f * std::sin(TWO_PI * f * 2.0f * t) + noise() * 0.34f) * 1.5f) * env * 0.78f;
+    });
+
+    // DinoWingFlap: leathery air whoosh
+    makeBuf(SfxId::DinoWingFlap, 0.32f, [](float t, float u, auto& noise) {
+        float env = std::sin(3.14159f * u);
+        float thump = std::sin(TWO_PI * (70.0f - 30.0f * u) * t) * 0.45f * std::exp(-u * 6.0f);
+        return std::tanh((thump + noise() * 0.55f) * 1.45f) * env * 0.80f;
+    });
+}
+
+void AudioEngine::SubmitLoopVoices()
+{
+    if (!m_ready) return;
+    auto submitLoop = [&](IXAudio2SourceVoice* v, SfxId id) {
+        if (!v) return;
+        const auto& buf = m_buffers[static_cast<int>(id)].samples;
+        if (buf.empty()) return;
+        v->Stop(0);
+        v->FlushSourceBuffers();
+        v->SetVolume(0.0f);
+        v->SetFrequencyRatio(1.0f);
+        XAUDIO2_BUFFER xb = {};
+        xb.AudioBytes = static_cast<UINT32>(buf.size() * sizeof(int16_t));
+        xb.pAudioData = reinterpret_cast<const BYTE*>(buf.data());
+        xb.LoopCount = XAUDIO2_LOOP_INFINITE;
+        if (SUCCEEDED(v->SubmitSourceBuffer(&xb)))
+            v->Start(0);
+    };
+    submitLoop(m_engineVoice, SfxId::CarEngineLoop);
+    submitLoop(m_screechVoice, SfxId::TireScreechLoop);
+}
+
+void AudioEngine::UpdateVehicleAudio(bool active, float rpmNorm, float throttle, float slipIntensity, float speedMps)
+{
+    if (!m_ready) return;
+    float targetEngVol = 0.0f;
+    float targetEngPitch = 0.72f;
+    float targetScrVol = 0.0f;
+    float targetScrPitch = 1.0f;
+
+    if (active)
+    {
+        float r = std::clamp(rpmNorm, 0.0f, 1.0f);
+        float th = std::clamp(throttle, 0.0f, 1.0f);
+        targetEngVol = std::clamp(0.32f + th * 0.36f + r * 0.22f, 0.28f, 0.90f);
+        targetEngPitch = std::clamp(0.62f + r * 1.28f + th * 0.08f, 0.55f, 1.98f);
+
+        if (slipIntensity > 0.26f && speedMps > 3.5f)
+        {
+            float s = std::clamp((slipIntensity - 0.26f) / 0.74f, 0.0f, 1.0f);
+            targetScrVol = s * 0.52f;
+            targetScrPitch = std::clamp(0.88f + s * 0.26f + std::min(speedMps * 0.004f, 0.18f), 0.75f, 1.45f);
+        }
+    }
+
+    m_engineVolSmooth += (targetEngVol - m_engineVolSmooth) * 0.22f;
+    m_screechVolSmooth += (targetScrVol - m_screechVolSmooth) * 0.28f;
+
+    if (m_engineVoice)
+    {
+        m_engineVoice->SetVolume(m_engineVolSmooth);
+        m_engineVoice->SetFrequencyRatio(targetEngPitch);
+    }
+    if (m_screechVoice)
+    {
+        m_screechVoice->SetVolume(m_screechVolSmooth);
+        m_screechVoice->SetFrequencyRatio(targetScrPitch);
+    }
 }
 
 void AudioEngine::Play(SfxId id, float volume, float pitch)
@@ -335,21 +485,37 @@ static bool LoadWavPcm16Mono(const std::string& path, std::vector<int16_t>& outS
 
 void AudioEngine::LoadOverrides(const AssetResolver& resolver)
 {
-    static const char* kNames[static_cast<int>(SfxId::Count)] = {
+    static const char* kBundled[static_cast<int>(SfxId::Count)] = {
+        "audio/footstep.wav", "audio/dino_roar_large.wav", "audio/egg_hatch.wav",
+        "audio/tree_chop.wav", "audio/mineral_strike.wav", "audio/lasso_throw.wav",
+        "audio/battle_hit.wav", "audio/coin_reward.wav", "audio/ui_click.wav",
+        "audio/gun_pistol.wav", "audio/gun_shotgun.wav", "audio/gun_rifle.wav",
+        "audio/gun_sniper.wav", "audio/rocket_launch.wav", "audio/explosion.wav",
+        "audio/police_siren.wav", "audio/dino_stomp.wav", "audio/melee_swing.wav", "audio/reload_click.wav",
+        "audio/car_engine_loop.wav", "audio/tire_screech_loop.wav", "audio/car_horn.wav",
+        "audio/car_door_open.wav", "audio/car_door_close.wav", "audio/car_crash.wav",
+        "audio/dino_roar_large.wav", "audio/dino_chirp_raptor.wav", "audio/dino_bellow_herbivore.wav",
+        "audio/dino_screech_flyer.wav", "audio/dino_wing_flap.wav"
+    };
+    static const char* kOverrides[static_cast<int>(SfxId::Count)] = {
         "sfx/footstep.wav", "sfx/dino_roar.wav", "sfx/egg_hatch.wav",
         "sfx/tree_chop.wav", "sfx/mineral_strike.wav", "sfx/lasso_throw.wav",
         "sfx/battle_hit.wav", "sfx/coin_reward.wav", "sfx/ui_click.wav",
         "sfx/gun_pistol.wav", "sfx/gun_shotgun.wav", "sfx/gun_rifle.wav",
         "sfx/gun_sniper.wav", "sfx/rocket_launch.wav", "sfx/explosion.wav",
-        "sfx/police_siren.wav", "sfx/dino_stomp.wav", "sfx/melee_swing.wav", "sfx/reload_click.wav"
+        "sfx/police_siren.wav", "sfx/dino_stomp.wav", "sfx/melee_swing.wav", "sfx/reload_click.wav",
+        "sfx/car_engine_loop.wav", "sfx/tire_screech_loop.wav", "sfx/car_horn.wav",
+        "sfx/car_door_open.wav", "sfx/car_door_close.wav", "sfx/car_crash.wav",
+        "sfx/dino_roar_large.wav", "sfx/dino_chirp_raptor.wav", "sfx/dino_bellow_herbivore.wav",
+        "sfx/dino_screech_flyer.wav", "sfx/dino_wing_flap.wav"
     };
     for (int i = 0; i < static_cast<int>(SfxId::Count); ++i)
     {
-        if (resolver.HasOverride(kNames[i]))
-        {
-            std::vector<int16_t> loaded;
-            if (LoadWavPcm16Mono(resolver.Resolve(kNames[i]), loaded))
-                m_buffers[i].samples = std::move(loaded);
-        }
+        std::vector<int16_t> loaded;
+        if (resolver.HasOverride(kOverrides[i]) && LoadWavPcm16Mono(resolver.Resolve(kOverrides[i]), loaded))
+            m_buffers[i].samples = std::move(loaded);
+        else if (LoadWavPcm16Mono(resolver.Resolve(kBundled[i]), loaded))
+            m_buffers[i].samples = std::move(loaded);
     }
+    SubmitLoopVoices();
 }

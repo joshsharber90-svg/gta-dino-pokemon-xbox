@@ -17,7 +17,7 @@ for root, dirs, fnames in os.walk(assets_dir):
         data = open(full, "rb").read()
         files.append({
             "path": rel,
-            "version": "3.0.0",
+            "version": "3.1.0",
             "sha256": hashlib.sha256(data).hexdigest(),
             "size": len(data),
             "bytes": len(data),
@@ -26,10 +26,10 @@ for root, dirs, fnames in os.walk(assets_dir):
 files.sort(key=lambda x: x["path"])
 manifest = {
     "schemaVersion": 1,
-    "contentVersion": "3.0.0",
-    "minEngineVersion": "3.0.0.0",
+    "contentVersion": "3.1.0",
+    "minEngineVersion": "3.1.0.0",
     "baseUrl": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/",
-    "notes": "v3.0.0 Full-Game Photorealism Overhaul + Game Reviewer audit fixes (PBR human/cars/nest, real satellite ground, 64/64 off-road egg spots, schema 300 save, dino debris hazards).",
+    "notes": "v3.1.0 Combined OKC & driving overhaul: real OpenStreetMap OKC buildings and WD lot, all-15 dino saddle placement, animated car door entry, rolling/steering wheels, grip-first steering, live MPH/gear/RPM HUD, speed-proportional camera, car and dinosaur audio, denser traffic and pedestrians.",
     "files": files,
 }
 with open("content-manifest.json", "w", encoding="utf-8") as f:

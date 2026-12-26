@@ -79,16 +79,19 @@ struct UpperBodyPose
     XMFLOAT3 foreArmREuler = { 0.0f, 0.0f, 0.0f };
     XMFLOAT3 armLEuler     = { 0.0f, 0.0f, 0.0f };
     XMFLOAT3 foreArmLEuler = { 0.0f, 0.0f, 0.0f };
+    XMFLOAT3 handREuler    = { 0.0f, 0.0f, 0.0f };
 };
 
 class GltfModel
 {
 public:
     bool Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::string& path);
+    bool LoadVehicle(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::string& path);
     int FindAnimation(const std::string& substr) const;
     void UpdateAnimation(int animIndex, float timeSec);
     void ApplyUpperBodyPose(const UpperBodyPose& pose);
     void ApplyDinoAmbientPose(float timeSec, float seed, bool isHerbivore, bool isFlyer, bool isMoving, float speed);
+    void ApplyFlyerGroundPose(bool moving, float flapPhase, float timeSec);
     void ApplyFlyerWingPose(float flapPhase, float flapAmp, float glideBlend, float bankRoll, float pitch, float timeSec);
     XMMATRIX GetJointWorldMatrix(const char* nameSubstr) const;
     XMMATRIX GetRightHandWorldMatrix(const XMMATRIX& modelRootWorld) const;
@@ -104,6 +107,19 @@ public:
         const XMFLOAT4& tintMul = { 1.0f, 1.0f, 1.0f, 1.0f },
         const HumanAppearance* appearance = nullptr,
         uint8_t surfaceTypeOverride = 0
+    ) const;
+    void DrawVehicle(
+        ID3D11DeviceContext* ctx,
+        ID3D11Buffer* objectCB,
+        ID3D11Buffer* boneCB,
+        const XMMATRIX& rootWorld,
+        ID3D11ShaderResourceView* fallbackWhite,
+        bool shadowPass,
+        bool transparentPass,
+        const XMFLOAT4& tintMul,
+        float wheelSpin,
+        float steerAngle,
+        float driverDoorAngle
     ) const;
 
     float GetMinY() const { return m_minY; }
@@ -133,6 +149,16 @@ private:
         const HumanAppearance* appearance,
         uint8_t surfaceTypeOverride = 0) const;
     void UploadNodePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB) const;
+    void UploadVehiclePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB, float wheelSpin, float steerAngle, float driverDoorAngle) const;
+    void DrawBatchesOnly(
+        ID3D11DeviceContext* ctx,
+        ID3D11Buffer* objectCB,
+        const XMMATRIX& rootWorld,
+        ID3D11ShaderResourceView* fallbackWhite,
+        bool shadowPass,
+        bool transparentPass,
+        const XMFLOAT4& tintMul,
+        uint8_t surfaceTypeOverride) const;
 
     std::vector<PbrMaterial> m_materials;
     std::vector<GltfMesh> m_meshes;
@@ -158,6 +184,9 @@ private:
     bool m_batched = false;                    // batches valid (unskinned models)
     bool m_batchesUseNodePalette = false;      // animated rigid nodes -> node matrices as bones
     bool m_anySkin = false;
+    bool m_isVehicleRig = false;
+    bool m_vehRigReady = false;
+    XMFLOAT3 m_vehPivots[6] = {};
 
     uint32_t m_sourcePrimCount = 0;
     uint32_t m_opaqueBatchCount = 0;

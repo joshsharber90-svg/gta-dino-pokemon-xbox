@@ -26,6 +26,11 @@ enum class StaticMatBucket
     RedAccent,
     SatelliteGround,
     StorefrontSign,
+    RoadLabel,
+    MetalWarehouse,
+    Limestone,
+    ResidentialSiding,
+    DarkBronzeTower,
     Count
 };
 

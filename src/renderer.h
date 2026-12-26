@@ -94,6 +94,8 @@ private:
     XMFLOAT3 m_smoothCamPos[4] = {};
     XMFLOAT3 m_smoothTarget[4] = {};
     bool     m_camInit[4] = {};
+    float    m_smoothFov[4] = { 56.0f, 56.0f, 56.0f, 56.0f };
+    float    m_smoothSpeed[4] = {};
 
     // States & samplers
     ComPtr<ID3D11SamplerState> m_linearWrap;

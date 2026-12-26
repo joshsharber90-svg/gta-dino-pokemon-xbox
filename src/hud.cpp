@@ -546,7 +546,10 @@ void HudRenderer::DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, c
     int hr12 = (hr24 % 12 == 0) ? 12 : (hr24 % 12);
     char clkBuf[48];
     std::snprintf(clkBuf, sizeof(clkBuf), "%d:%02d %s - %s", hr12, mn, (hr24 < 12 ? "AM" : "PM"), GameplayState::GetWeatherName(gp.weather.kind));
-    DrawText(mx + 2, my + mapSize + 3, 1.15f, clkBuf, { 0.98f, 0.92f, 0.62f, 0.96f });
+    // Keep the clock on its own line under the minimap so it never overlaps incident text.
+    float clockY = my + mapSize + (gp.incident.active ? 22.0f : 4.0f);
+    DrawRect(mx, clockY - 1.0f, mapSize, 16.0f, { 0.04f, 0.05f, 0.08f, 0.72f });
+    DrawText(mx + 2, clockY, 1.15f, clkBuf, { 0.98f, 0.92f, 0.62f, 0.96f });
 }
 
 void HudRenderer::DrawMenuOverlay(
@@ -877,7 +880,7 @@ void HudRenderer::DrawMenuOverlay(
     }
     else if (p.menu == MenuMode::Pause)
     {
-        DrawText(px + 18, y, sc * 1.08f, "PAUSE MENU (V3.0.0.0 XBOX SERIES S)", { 0.95f, 0.85f, 0.45f, 1 });
+        DrawText(px + 18, y, sc * 1.08f, "PAUSE MENU (V3.1.0.0 XBOX SERIES S)", { 0.95f, 0.85f, 0.45f, 1 });
         y += step * 1.12f;
         int rowOff = 0;
         drawRow(0, y, "RESUME GAME"); y += step * 0.84f;
@@ -1230,10 +1233,33 @@ void HudRenderer::DrawPlayerViewportHud(
             DrawRect(vp.x + vp.w * 0.5f - 110.0f, vp.y + vp.h - 80.0f, 220.0f, 24.0f, { 0.05f, 0.14f, 0.22f, 0.84f });
             DrawText(vp.x + vp.w * 0.5f - 96.0f, vp.y + vp.h - 74.0f, sc * 0.85f, "SWIMMING  [LS:FAST  A:CLIMB]", { 0.55f, 0.92f, 1.0f, 1.0f });
         }
-        else if (p.drivingVehicleIdx >= 0 && p.drivingVehicleIdx < static_cast<int>(gp.vehicles.size()) && gp.vehicles[p.drivingVehicleIdx].slipIntensity > 0.35f)
+        else if (p.drivingVehicleIdx >= 0 && p.drivingVehicleIdx < static_cast<int>(gp.vehicles.size()))
         {
-            DrawRect(vp.x + vp.w * 0.5f - 54.0f, vp.y + vp.h - 82.0f, 108.0f, 26.0f, { 0.24f, 0.12f, 0.03f, 0.88f });
-            DrawText(vp.x + vp.w * 0.5f - 36.0f, vp.y + vp.h - 75.0f, sc * 1.05f, "DRIFT!", { 1.0f, 0.84f, 0.24f, 1.0f });
+            const auto& dv = gp.vehicles[p.drivingVehicleIdx];
+            float liveSpdMps = std::sqrt(dv.velX * dv.velX + dv.velZ * dv.velZ);
+            int mph = static_cast<int>(std::lround(liveSpdMps * 2.23694f));
+            const char* gearStr = (dv.currentGear < 0) ? "R" : (dv.currentGear == 0 ? "N" : nullptr);
+            std::string gTxt = gearStr ? std::string("GEAR: ") + gearStr : ("GEAR: " + std::to_string(std::clamp(dv.currentGear, 1, 6)));
+            std::string mTxt = std::to_string(mph) + " MPH";
+            float spW = 196.0f * sc, spH = 54.0f * sc;
+            float spX = vp.x + vp.w - spW - 12.0f;
+            float spY = vp.y + vp.h - 38.0f - spH - 6.0f;
+            DrawRect(spX - 1.0f, spY - 1.0f, spW + 2.0f, spH + 2.0f, { 1.0f, 1.0f, 1.0f, 0.18f });
+            DrawRect(spX, spY, spW, spH, { 0.04f, 0.055f, 0.09f, 0.86f });
+            DrawRect(spX, spY, 4.0f, spH, dv.slipIntensity > 0.35f ? XMFLOAT4{ 1.0f, 0.72f, 0.18f, 1.0f } : XMFLOAT4{ 0.28f, 0.84f, 1.0f, 1.0f });
+            DrawText(spX + 10.0f, spY + 8.0f * sc, sc * 0.92f, gTxt, { 0.78f, 0.88f, 0.98f, 1.0f });
+            DrawText(spX + 94.0f * sc, spY + 6.0f * sc, sc * 1.25f, mTxt, { 0.98f, 0.99f, 1.0f, 1.0f });
+            float rpmFrac = std::clamp((dv.engineRpm - 850.0f) / 6200.0f, 0.0f, 1.0f);
+            float barX = spX + 10.0f, barY = spY + spH - 14.0f * sc, barW = spW - 20.0f, barH = 7.0f * sc;
+            DrawRect(barX, barY, barW, barH, { 0.14f, 0.18f, 0.24f, 0.92f });
+            XMFLOAT4 rpmCol = (rpmFrac > 0.84f) ? XMFLOAT4{ 0.98f, 0.22f, 0.18f, 1.0f }
+                            : (rpmFrac > 0.62f ? XMFLOAT4{ 1.0f, 0.76f, 0.16f, 1.0f } : XMFLOAT4{ 0.22f, 0.86f, 1.0f, 1.0f });
+            DrawRect(barX, barY, barW * rpmFrac, barH, rpmCol);
+            if (dv.slipIntensity > 0.35f)
+            {
+                DrawRect(vp.x + vp.w * 0.5f - 54.0f, vp.y + vp.h - 82.0f, 108.0f, 26.0f, { 0.24f, 0.12f, 0.03f, 0.88f });
+                DrawText(vp.x + vp.w * 0.5f - 36.0f, vp.y + vp.h - 75.0f, sc * 1.05f, "DRIFT!", { 1.0f, 0.84f, 0.24f, 1.0f });
+            }
         }
     }
 

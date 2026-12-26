@@ -28,6 +28,18 @@ enum class SfxId
     DinoStomp,
     MeleeSwing,
     ReloadClick,
+    // v3.1.0: Car & Species-Appropriate Dinosaur Audio
+    CarEngineLoop,
+    TireScreechLoop,
+    CarHorn,
+    CarDoorOpen,
+    CarDoorClose,
+    CarCrash,
+    DinoRoarLarge,
+    DinoChirpRaptor,
+    DinoBellowHerbivore,
+    DinoScreechFlyer,
+    DinoWingFlap,
     Count
 };
 
@@ -40,6 +52,7 @@ public:
     void SetMasterVolume(float vol);
     float GetMasterVolume() const { return m_masterVolume; }
     void Play(SfxId id, float volume = 0.7f, float pitch = 1.0f);
+    void UpdateVehicleAudio(bool active, float rpmNorm, float throttle, float slipIntensity, float speedMps);
 
 private:
     struct SoundBuffer
@@ -48,14 +61,19 @@ private:
     };
 
     void SynthesizeAll();
+    void SubmitLoopVoices();
 
     Microsoft::WRL::ComPtr<IXAudio2> m_xaudio;
     IXAudio2MasteringVoice* m_master = nullptr;
     static constexpr int VOICE_POOL_SIZE = 24;
     IXAudio2SourceVoice* m_voices[VOICE_POOL_SIZE] = {};
+    IXAudio2SourceVoice* m_engineVoice = nullptr;
+    IXAudio2SourceVoice* m_screechVoice = nullptr;
     int m_nextVoice = 0;
     bool m_ready = false;
     float m_masterVolume = 1.0f;
+    float m_engineVolSmooth = 0.0f;
+    float m_screechVolSmooth = 0.0f;
 
     SoundBuffer m_buffers[static_cast<int>(SfxId::Count)];
 };

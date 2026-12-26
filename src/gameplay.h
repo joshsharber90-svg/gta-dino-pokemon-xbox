@@ -325,6 +325,10 @@ struct WorldVehicle
     bool  rideInit = false;
     bool  airborne = false;
     float terrainPitch = 0.0f;
+    // v3.1.0: articulated driver door & live automatic transmission state
+    float driverDoorAngle = 0.0f;  // 0 = closed, ~1.08 rad = open
+    float engineRpm = 850.0f;      // live RPM (850..7200)
+    int   currentGear = 0;         // -1=R, 0=N, 1..6
     float rollOver = 0.0f;         // rollover angle about longitudinal axis (rad)
     float rollOverVel = 0.0f;
     float rollOverDir = 1.0f;
@@ -565,8 +569,8 @@ struct GameConfig
     int   wildDinoCount = 8;
     float predatorAggroRange = 34.0f;
     float predatorChaseSpeed = 10.5f;
-    int   trafficCount = 14;
-    int   pedestrianCount = 64;
+    int   trafficCount = 36;
+    int   pedestrianCount = 160;
     float dayLengthSeconds = 3600.0f;
     float dinoCrashMinSpeed = 6.5f;
     float buildingMaxHp = 100.0f;
@@ -757,6 +761,13 @@ struct PlayerState
     int activeDinoIdx = 0;
     int ridingDinoIdx = -1;
     int drivingVehicleIdx = -1;
+    // v3.1.0: animated car door entry/exit (no instant teleport) + dino vocalization timers
+    int   carAnimVehicleIdx = -1;
+    int   carAnimPhase = 0;        // 0=none, 1=entering, 2=exiting
+    float carAnimTimer = 0.0f;
+    bool  carDoorCloseSfxDone = false;
+    float dinoVocalTimer = 4.0f;
+    float lastFlapSin = 0.0f;
 
     // v2.4 Physical swing / punch combo & true reticle-ray aiming state
     float swingAnimTimer = 0.0f;
@@ -1018,6 +1029,8 @@ public:
     float GetDinoBodyRadius(int speciesIdx, int stage) const;
     float GetDinoStrideLength(int speciesIdx, int stage) const;
     XMFLOAT3 GetDinoSaddleWorldPos(const OwnedDino& d) const;
+    // Saddle point transformed by the ridden dinosaur's bank (roll) and pitch, plus optional ground lift.
+    XMFLOAT3 GetDinoSaddleWorldPos(const OwnedDino& d, float bankRoll, float bankPitch, float liftY) const;
     void  TriggerBuildingImpact(const XMFLOAT3& impactPos, const XMFLOAT3& pushNormal, float intensity, PlayerState* shaker, AudioEngine& audio, float hitHeight = 2.6f);
     void  AddWantedHeat(PlayerState& p, float heat, AudioEngine& audio);
     int   ComputeStarsFromHeat(float heat) const;

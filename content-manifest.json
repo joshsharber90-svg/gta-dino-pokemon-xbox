@@ -1,468 +1,552 @@
 {
   "schemaVersion": 1,
-  "contentVersion": "3.0.0",
-  "minEngineVersion": "3.0.0.0",
+  "contentVersion": "3.1.0",
+  "minEngineVersion": "3.1.0.0",
   "baseUrl": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/",
-  "notes": "v3.0.0 Full-Game Photorealism Overhaul + Game Reviewer audit fixes (PBR human/cars/nest, real satellite ground, 64/64 off-road egg spots, schema 300 save, dino debris hazards).",
+  "notes": "v3.1.0 Combined OKC & driving overhaul: real OpenStreetMap OKC buildings and WD lot, all-15 dino saddle placement, animated car door entry, rolling/steering wheels, grip-first steering, live MPH/gear/RPM HUD, speed-proportional camera, car and dinosaur audio, denser traffic and pedestrians.",
   "files": [
     {
+      "path": "audio/car_crash.wav",
+      "version": "3.1.0",
+      "sha256": "cdb5a988275065164ef45e3c8f24f2997b70720682e9845cb7ba95185d3f98f2",
+      "size": 25622,
+      "bytes": 25622
+    },
+    {
+      "path": "audio/car_door_close.wav",
+      "version": "3.1.0",
+      "sha256": "d8262259e372721b15fdd4e7484b41a8f4aab1b33f1508d672e04533abd69dea",
+      "size": 10628,
+      "bytes": 10628
+    },
+    {
+      "path": "audio/car_door_open.wav",
+      "version": "3.1.0",
+      "sha256": "7fe9bf9879e606933878e93c11ce10ac4a91e65ae472adc734d23acf0b3c5b14",
+      "size": 12392,
+      "bytes": 12392
+    },
+    {
+      "path": "audio/car_engine_loop.wav",
+      "version": "3.1.0",
+      "sha256": "7bc17d299c4631d839424b7ca0fc72ea1694616d4c79733f6ad9f911d18ba4f4",
+      "size": 88244,
+      "bytes": 88244
+    },
+    {
+      "path": "audio/car_horn.wav",
+      "version": "3.1.0",
+      "sha256": "6e9c7fdd1693fa38abfc1cc409699c828e70ea468eb6664542a027a53bbe1172",
+      "size": 18566,
+      "bytes": 18566
+    },
+    {
+      "path": "audio/dino_bellow_herbivore.wav",
+      "version": "3.1.0",
+      "sha256": "5ddb71194376a2921ff44fa0796c8a70d3b6d3610a50c2f5dac28fb365761e5a",
+      "size": 66194,
+      "bytes": 66194
+    },
+    {
+      "path": "audio/dino_chirp_raptor.wav",
+      "version": "3.1.0",
+      "sha256": "672a943a7a38ee44e88088be06dde4038b7bad6c43d92a14052237e5e9677372",
+      "size": 20330,
+      "bytes": 20330
+    },
+    {
+      "path": "audio/dino_roar_large.wav",
+      "version": "3.1.0",
+      "sha256": "d82cf81537f0a14932180d9e87d4a0be05e5453a52b036076d2cf08e5aac7470",
+      "size": 59578,
+      "bytes": 59578
+    },
+    {
+      "path": "audio/dino_screech_flyer.wav",
+      "version": "3.1.0",
+      "sha256": "3d1ae7d5fc50c1aca1612fb1ca7f03cc6f9c9a7d53969adc4a16b1fead2e632c",
+      "size": 37528,
+      "bytes": 37528
+    },
+    {
+      "path": "audio/dino_wing_flap.wav",
+      "version": "3.1.0",
+      "sha256": "da4d5e795ce6f0eb84cca74c3dda52ce9303982c89971c885ee586b3715a2587",
+      "size": 15038,
+      "bytes": 15038
+    },
+    {
+      "path": "audio/tire_screech_loop.wav",
+      "version": "3.1.0",
+      "sha256": "27a83f6de9b6f4728aa2fd24096337ff22d300518b000f6b3178b42aab43c69e",
+      "size": 52164,
+      "bytes": 52164
+    },
+    {
       "path": "data/dinosaurs.json",
-      "version": "3.0.0",
-      "sha256": "2862cef75807181a9001ff4ffa4f244d799c0e90fa7cd3765702a0a630b95956",
-      "size": 9538,
-      "bytes": 9538
+      "version": "3.1.0",
+      "sha256": "1c6312f310021fb0b04101ab2fdd387d9e06f4a0434c212299573560b95372cc",
+      "size": 9532,
+      "bytes": 9532
     },
     {
       "path": "data/game_config.json",
-      "version": "3.0.0",
-      "sha256": "6b88566c8737dcb409e7e3915e2b02c4e1a24cf989ce125425a73973681130b7",
-      "size": 1290,
-      "bytes": 1290
+      "version": "3.1.0",
+      "sha256": "da96a2239d1613ab2e0b011beb190d0227d9d65bf02b5543860d98d2fbe79d51",
+      "size": 1291,
+      "bytes": 1291
     },
     {
       "path": "data/okc_layout.json",
-      "version": "3.0.0",
-      "sha256": "c444cd059cda423fae5ef0892f196d142d3f0e1bededda0a845fcc3b79eb4a06",
-      "size": 47788,
-      "bytes": 47788
+      "version": "3.1.0",
+      "sha256": "7a3c3c273a38b5f4f986d39232284677ab05ae2cc4a0ef4cb5cd73ffe7b4363f",
+      "size": 81842,
+      "bytes": 81842
     },
     {
       "path": "data/quests.json",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "ed8241c645d28b2fb6a72beea0c42a51f04e97b4221a7e6d2da44e91306fd1d0",
       "size": 9405,
       "bytes": 9405
     },
     {
       "path": "data/shops.json",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "c89dda167fab1e93ded5394f12683dbfc9283f885c734d2afd1e416bbbbd58aa",
       "size": 3773,
       "bytes": 3773
     },
     {
       "path": "models/allosaurus.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "ccf5760be5e2b4dab7ff26491c46145df5c80f82f2b8be8498b318faf2dad91c",
       "size": 1060684,
       "bytes": 1060684
     },
     {
       "path": "models/bench.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "1a09dc2e5e4a8fc319636262a19fc0f2db3fac2d64e9f010fbff9e4bb39b2fb8",
       "size": 621108,
       "bytes": 621108
     },
     {
       "path": "models/brachiosaurus.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "353ea4af569bcfc35a8fe0b0dd85b0b6c7e1d5a7917b583c03c4ccdaee08b983",
       "size": 2223472,
       "bytes": 2223472
     },
     {
       "path": "models/bush.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "430393f560d097981516dd95e0119e5b133efaa194339543208daf88060db115",
       "size": 185044,
       "bytes": 185044
     },
     {
       "path": "models/car_concept.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "62b888baa890399d604988c0a215f049f1b2f9fcb7187513268791f6106946ec",
       "size": 3827324,
       "bytes": 3827324
     },
     {
       "path": "models/car_hatchback.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "e2e8b4a35d212d5467567906c68bc696f56b0527c7d5e5b6e25241a521945c0a",
       "size": 859260,
       "bytes": 859260
     },
     {
       "path": "models/car_minivan.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "e12d8750b147c395a39963cd53747e991f60dd173ab559268ae732c837b64cc9",
       "size": 847572,
       "bytes": 847572
     },
     {
       "path": "models/car_muscle.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "1c3dbea37d2b83221b97dce3aef4ba42c4d73a06d2efb3f14f90b897bef73ede",
       "size": 2892072,
       "bytes": 2892072
     },
     {
       "path": "models/car_offroad.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "0da53376ca1ff190d866a2647229260af571a324dc98786e6b7a052032a78320",
       "size": 629620,
       "bytes": 629620
     },
     {
       "path": "models/car_pickup.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "a2fcb7c79cf7d3140ab6020c1a65bb4c788aac247934a0953eec31e03a6e473f",
       "size": 4575180,
       "bytes": 4575180
     },
     {
       "path": "models/car_police.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "171478eeff81e55453000a039166b822984c0b24be026e0c8bbb78921098a64f",
       "size": 895468,
       "bytes": 895468
     },
     {
       "path": "models/car_sedan.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "2e44a54e9c7e9adb505d738be1052e07704e66323b9a5c618b60395285138c0e",
       "size": 864896,
       "bytes": 864896
     },
     {
       "path": "models/car_streetcoupe.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "ee88b107517d0012a4b7ae1b51ae322737ac740320fab428e247e82f723e7600",
       "size": 2187204,
       "bytes": 2187204
     },
     {
       "path": "models/car_suv.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "a9c1da0afe8c112563c50796a121ae47333382e4e6109cb2f594b0f2c3bffa16",
       "size": 918320,
       "bytes": 918320
     },
     {
       "path": "models/car_van.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "8e7b174613186d149adbee29fe9ad059c4573d6ef0bda72e7f39aa9a9830374b",
       "size": 896528,
       "bytes": 896528
     },
     {
       "path": "models/car_wagon.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "f557464675965421aad78a00f611419774d485a7fcaab199e5e0fa117feb01ea",
       "size": 843948,
       "bytes": 843948
     },
     {
       "path": "models/carnotaurus.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "2ac9aef08b0290d57625b6ec2d232284b775f380c621ba8777ff930db5a7bd8f",
       "size": 4175332,
       "bytes": 4175332
     },
     {
       "path": "models/dilophosaurus.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "9c8ed7e06520f8a7746bc92c7d0114b437dcbb85d2c6eebf679563292706dc69",
       "size": 1022796,
       "bytes": 1022796
     },
     {
       "path": "models/dino_egg.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "02dc7bcb0ab5bfccf7b403fb1298f7f78fce7a536b30d8edd492282f62ac7f40",
       "size": 1278232,
       "bytes": 1278232
     },
     {
       "path": "models/diplodocus.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "04e753a915fdd63b3f6c66bd07b004b899f25805402ce5319940549b826e8ac6",
       "size": 941760,
       "bytes": 941760
     },
     {
       "path": "models/hvac_unit.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "397ad53265d00aa5fee9e56957ff4cc6d56f0e03eda4a240199fa55127a78f45",
       "size": 697632,
       "bytes": 697632
     },
     {
       "path": "models/hydrant.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "e69497e61a74f3a2e0332f3f2235cdb2ab8e417b577779c6e377b7df5e6be23c",
       "size": 806608,
       "bytes": 806608
     },
     {
       "path": "models/pachycephalosaurus.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "104b487a5e6b45ce03725aa4e514506aa978339092e4ac04d3818fc963850d37",
       "size": 957852,
       "bytes": 957852
     },
     {
       "path": "models/pteranodon.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "8f31b9172b37f1eafdedb832da54c3ae58f91bff488f52b5dee30a04632d44c9",
       "size": 716156,
       "bytes": 716156
     },
     {
       "path": "models/quetzalcoatlus.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "117282d7a9ecf4c2642661970ca8a73409217dd318e116291998e0e3e50cab9e",
       "size": 716160,
       "bytes": 716160
     },
     {
       "path": "models/saddle.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "38dc3a00ecae140ce67a38317e6ecf4d5ea6563e37c09916bf0dced55c87bc33",
       "size": 132800,
       "bytes": 132800
     },
     {
       "path": "models/soldier.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "8fa2f41d98eb22ffe04c065d51cb38d062392e5457a8ebbc897194c542558037",
       "size": 1262336,
       "bytes": 1262336
     },
     {
       "path": "models/stegosaurus.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "12358c6a1a2b0ae1431cbb39b3e8cb43ee102660689417a96bcaeed7d0656a4c",
       "size": 1932040,
       "bytes": 1932040
     },
     {
       "path": "models/streetlamp.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "6751532f1c79c8dd63902d0c0af23c608e315ea8ce8dd181e53baa9a6878b683",
       "size": 419240,
       "bytes": 419240
     },
     {
       "path": "models/trashcan.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "7766618241fcc976f896ed78648a5c51ee63c6e4395ef745b6e63e75ffa76cc3",
       "size": 426284,
       "bytes": 426284
     },
     {
       "path": "models/tree_oak.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "057cc695ce8501678fd06666f3f4faa73cd18bd953225b6b272d6ea351f43335",
       "size": 2849440,
       "bytes": 2849440
     },
     {
       "path": "models/tree_pine.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "17ca319ccb13611f99b1cbdfb0427c2e097f584adaed3a1b5913f7f450242af3",
       "size": 3065260,
       "bytes": 3065260
     },
     {
       "path": "models/trex.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "d4dae16142f5134c0c871aad3f969fed5c0a5009143dd54ff47c1fc11d3c1f6d",
       "size": 4916164,
       "bytes": 4916164
     },
     {
       "path": "models/triceratops.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "40ac345a250ce2e85c553b3552029e0b5f86151773a478a57d62416666da8b0f",
       "size": 2334012,
       "bytes": 2334012
     },
     {
       "path": "models/velociraptor.glb",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "b25e0ba8e923bcb249abfdf80bae91f460158aadca79e00dc1909d5c13671d7c",
       "size": 1470760,
       "bytes": 1470760
     },
     {
       "path": "shaders/hud.hlsl",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "654eaff0f5c1c13360ca8b53a65d89c51d6d8e06124be021f67a0536bd3177d8",
       "size": 893,
       "bytes": 893
     },
     {
       "path": "shaders/pbr.hlsl",
-      "version": "3.0.0",
-      "sha256": "162c8972ce0cde56069ef8450544b8d5de78784550ea5cf2927f62657355f126",
-      "size": 38038,
-      "bytes": 38038
+      "version": "3.1.0",
+      "sha256": "ef7c684fb1d4eb50c1c701f5154d3178fe953d372d10841f7906dd89703be229",
+      "size": 38398,
+      "bytes": 38398
     },
     {
       "path": "shaders/post.hlsl",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "5b76e9b6a4066a593b723eb629e477350b24195d9fad85c95552f48975b3d78b",
       "size": 3274,
       "bytes": 3274
     },
     {
       "path": "textures/asphalt_diff.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "2b71a6bf1ee4e7034f93f74528cd9175eec1dcd3ec02110bdfd5d9cc5ebfcf3e",
       "size": 329562,
       "bytes": 329562
     },
     {
       "path": "textures/asphalt_nor.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "f7789f4988d91d7e6a5f9195bab2d424db427adcd29f998d04d3317d2e866393",
       "size": 876840,
       "bytes": 876840
     },
     {
       "path": "textures/asphalt_rough.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "3dd5b1b928abda1997ead67f677e973549cff663e3ecb7ad74f204bd4d70cae8",
       "size": 75934,
       "bytes": 75934
     },
     {
       "path": "textures/bark_diff.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "ed4afc4dc44a58201239e726385afa29bf70f2a18e31560dbba16a3c00f18c51",
       "size": 577272,
       "bytes": 577272
     },
     {
       "path": "textures/bark_nor.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "e82a1a8781235b98a891907e9631baa339e29485aae0511bcf84d9f61bd7892c",
       "size": 945592,
       "bytes": 945592
     },
     {
       "path": "textures/bark_rough.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "382a480401e1a10c2c923e5e25415157cffe1e0f3cd5f352bbddd8f31c55a06e",
       "size": 161642,
       "bytes": 161642
     },
     {
       "path": "textures/brick_diff.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "0bf808de80424e1138bfe4905199c13167844593a5fd52f92a9d0e44aa71a2de",
       "size": 541915,
       "bytes": 541915
     },
     {
       "path": "textures/brick_nor.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "ae5e4f7820e4a9e5bec183a22ecdb8b024902811845c9a03e1a7b351df2a5402",
       "size": 680526,
       "bytes": 680526
     },
     {
       "path": "textures/brick_rough.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "f0341bce80b04a044e6641b8774478e6d296095c9077bbfd08ff3d8afc6f9b0a",
       "size": 242353,
       "bytes": 242353
     },
     {
       "path": "textures/concrete_diff.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "82cae6bf55c8409025f901998387679a6de3aa8cb7d287fb966f44896fd391d3",
       "size": 422527,
       "bytes": 422527
     },
     {
       "path": "textures/concrete_nor.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "5b07a64419194cee4b1d39ccafed876e4a68f2ef90fd4002861d7b55c8fe5b5b",
       "size": 436027,
       "bytes": 436027
     },
     {
       "path": "textures/concrete_rough.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "3983acf51d41f0ac4460126b176aa6dc465b4582160d38a5d6cdace9887cd751",
       "size": 331215,
       "bytes": 331215
     },
     {
       "path": "textures/contact_shadow.png",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "471d8f2293563f79422e182d30b60ea91f3b84aead7f5a92224155e296e88ce3",
       "size": 8526,
       "bytes": 8526
     },
     {
       "path": "textures/grass_diff.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "0d8b3bdcd5fe3495fcdc9934daa3e4adfa3777712ac62f5053dfa89632c6889e",
       "size": 571833,
       "bytes": 571833
     },
     {
       "path": "textures/grass_nor.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "88b926c128eaef67d0ca1dff5740ab589e706f9b65fca915c180f6a6854db22e",
       "size": 795783,
       "bytes": 795783
     },
     {
       "path": "textures/grass_rough.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "b835e6c800c69ce954c1e8e0a1ceb27d332dc33a09ecb9d5a4f39c988ec8f9bd",
       "size": 316814,
       "bytes": 316814
     },
     {
       "path": "textures/okc_ground.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "8d5dd9cdd775b04d4bae8aac3dde47cfa45bce1c12e30068bd0b1a6495c1d7b4",
       "size": 272537,
       "bytes": 272537
     },
     {
       "path": "textures/okc_roadmap.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "bf84bd7607ca2a7900d42f1929dbc7c644ae32829a95cce12ee138becdc21e1b",
       "size": 1371128,
       "bytes": 1371128
     },
     {
       "path": "textures/okc_satellite.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "ac327830ba681fae3dc87c6e2531b5f6760206190e03e3a7eb46d4be7f0316e9",
       "size": 900540,
       "bytes": 900540
     },
     {
       "path": "textures/okc_storefronts.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "1484eb08714a1c0a470c0831e892dd606909e6ac7ad0ffd245d8b788cd8f7138",
       "size": 835489,
       "bytes": 835489
     },
     {
+      "path": "textures/road_labels.png",
+      "version": "3.1.0",
+      "sha256": "97a82ff83fc4f69a33a9d83fbfc15f43963101bff59310798e5f993ba4e0b481",
+      "size": 38810,
+      "bytes": 38810
+    },
+    {
       "path": "textures/sky_equirect.jpg",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "6890a09e03d42b9377518313356b8c327c5e6e2ce828aae3bf1b7ab3e7cdec72",
       "size": 380652,
       "bytes": 380652
     },
     {
       "path": "textures/smoke_puff.png",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "c6f85d860e4f433adc7dbb22a772710c275974a887fe55dd3b4101064a0f3670",
       "size": 100964,
       "bytes": 100964
     },
     {
       "path": "textures/ui_font.png",
-      "version": "3.0.0",
+      "version": "3.1.0",
       "sha256": "39c53fae78f1cdbb2c3a98a7f2f2e203876d8ce2ce146836118c964388439c0b",
       "size": 71017,
       "bytes": 71017
