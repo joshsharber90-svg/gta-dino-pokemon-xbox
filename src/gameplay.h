@@ -74,8 +74,13 @@ struct OwnedDino
     float maxStamina = 100.0f;
     float hunger = 100.0f; // 0..100, drains slowly
     float rest = 100.0f;   // 0..100, drains slowly
-    int   armorTier = 0;   // 0..3
+    int   armorTier = 0;   // 0..5 (None, Leather, Iron, Steel, Titanium, Apex Gold)
+    int   speedLv = 0;     // 0..5 (+8% speed per level)
+    int   hpLv = 0;        // 0..5 (+15% max HP per level)
+    int   attackLv = 0;    // 0..5 (+14% attack per level)
+    int   staminaLv = 0;   // 0..5 (+15% stamina & regen per level)
     bool  isEgg = false;
+    bool  knockedOut = false;
     float hatchTimer = 0.0f;
     bool  following = true;
     int   command = 0; // 0=PROTECT, 1=STAY, 2=FLEE (RUN AWAY), 3=ATTACK
@@ -86,6 +91,7 @@ struct OwnedDino
     float attackTimer = 0.0f;
     float crashDamageCooldown = 0.0f;
     float hitFlashTimer = 0.0f;
+    float timeSinceLastDamage = 99.0f;
 };
 
 struct CareerChapterDef
@@ -119,6 +125,12 @@ struct WildDino
     float attackCooldown = 0.0f;
     float hp = 160.0f;
     float respawnTimer = 0.0f;
+    float huntCooldown = 20.0f;
+    int   targetWildIdx = -1;
+    float staggerTimer = 0.0f;
+    float ropedTimer = 0.0f;
+    float buckPitch = 0.0f;
+    float buckRoll = 0.0f;
 };
 
 enum class PedState
@@ -168,6 +180,61 @@ struct ResourceNode
     XMFLOAT3 pos = { 0, 0, 0 };
     int remaining = 4;
     float respawnTimer = 0.0f;
+    float shakeTimer = 0.0f;
+    float leanAngle = 0.0f;  // 0..1.52 rad (falls to ground when chopped!)
+    float fallYaw = 0.0f;
+    bool  falling = false;
+    float treeHeight = 7.8f;
+    uint32_t seed = 1;
+};
+
+struct WoodLogPickup
+{
+    XMFLOAT3 pos = { 0, 0, 0 };
+    XMFLOAT3 vel = { 0, 0, 0 };
+    float yaw = 0.0f;
+    float life = 45.0f;
+    bool  collected = false;
+    bool  isOre = false;
+};
+
+struct ShellCasing
+{
+    XMFLOAT3 pos = { 0, 0, 0 };
+    XMFLOAT3 vel = { 0, 0, 0 };
+    float rot = 0.0f;
+    float life = 3.2f;
+};
+
+enum class VehicleKind { Sedan = 0, PickupTruck = 1, SUV = 2, SportsCoupe = 3, BoxTruck = 4, PoliceInterceptor = 5 };
+
+struct WorldVehicle
+{
+    VehicleKind kind = VehicleKind::Sedan;
+    float maxSpeed = 24.0f;
+    float accelRate = 18.0f;
+    float mass = 1.0f;
+    float turnRate = 2.3f;
+    bool  forSale = false;
+    int   salePrice = 0;
+    bool  ownedByPlayer = false;
+    XMFLOAT3 pos = { 0, 0, 0 };
+    float yaw = 0.0f;
+    float speed = 0.0f;
+    float maxSpeed = 13.5f;
+    float steerAngle = 0.0f;
+    float bodyRoll = 0.0f;
+    float wheelSpin = 0.0f;
+    XMFLOAT4 tint = { 0.85f, 0.22f, 0.20f, 1.0f };
+    bool  isPolice = false;
+    bool  parked = false;
+    float sirenPhase = 0.0f;
+    int   driverPlayerIdx = -1; // -1 = NPC or empty, 0..3 = driven by player
+    float hp = 160.0f;
+    float crashCooldown = 0.0f;
+    float smokeTimer = 0.0f;
+    std::vector<XMFLOAT2> waypoints;
+    size_t nextWp = 0;
 };
 
 struct CityIncident
@@ -295,6 +362,13 @@ struct CashPickup
     bool isStash = false;
 };
 
+struct MedkitPickup
+{
+    XMFLOAT3 pos = { 0, 0, 0 };
+    bool collected = false;
+    float respawnTimer = 0.0f;
+};
+
 struct BuildingDamageSite
 {
     XMFLOAT3 pos = { 0, 0, 0 };     // impact point on building wall
@@ -333,12 +407,12 @@ struct GameConfig
     float jumpSpeed = 8.4f;
     float flightSpeed = 24.0f;
     float flightClimbSpeed = 12.0f;
-    float flightMaxAltitude = 140.0f;
+    float flightMaxAltitude = 340.0f;
     float cameraSensitivityX = 2.55f;
     float cameraSensitivityY = 1.90f;
     float aimFov = 46.0f;
     float deadzone = 0.15f;
-    float cityGridHalfExtent = 470.0f;
+    float cityGridHalfExtent = 710.0f;
     int   wildDinoCount = 8;
     float predatorAggroRange = 34.0f;
     float predatorChaseSpeed = 10.5f;
@@ -368,6 +442,13 @@ struct GameConfig
     float policeChaseSpeed = 11.5f;
     int   policeMaxUnits = 8;
     int   policeBustedFine = 40;
+    float policeAccuracy = 0.90f; // v2.4: 10% less accurate cops
+    float healthRegenDelay = 12.0f;
+    float playerHealthRegenRate = 0.85f;
+    float dinoHealthRegenRate = 0.80f;
+    int   dinoReviveBaseCost = 150;
+    int   dinoRevivePerLevelCost = 25;
+    float upgradeCostScale = 1.0f;
     bool  goreEffects = true;
 };
 
@@ -382,7 +463,10 @@ enum class MenuMode
     Pause,
     Settings,
     Customize,
-    WorldMap
+    WorldMap,
+    Trade,
+    RaceSetup,
+    HouseStorage
 };
 
 enum class PromptKind
@@ -398,7 +482,8 @@ enum class PromptKind
     BuildHouse,
     EnterArena,
     CareerMission,
-    WdShopSupply
+    WdShopSupply,
+    StealCar
 };
 
 struct CutsceneBeat
@@ -447,6 +532,8 @@ struct PlayerState
     float wantedDecayTimer = 0.0f;
     float bustProgress = 0.0f;   // 0..1 police arrest progress bar at 1 star
     float damageFlashTimer = 0.0f;
+    float healFlashTimer = 0.0f;
+    float timeSinceLastDamage = 99.0f;
     float respawnTimer = 0.0f;
     bool  respawnWasArena = false;
     std::string respawnBanner;
@@ -484,6 +571,29 @@ struct PlayerState
     std::vector<OwnedDino> dinos;
     int activeDinoIdx = 0;
     int ridingDinoIdx = -1;
+    int drivingVehicleIdx = -1;
+
+    // v2.4 Physical swing / punch combo & true reticle-ray aiming state
+    float swingAnimTimer = 0.0f;
+    float swingAnimDuration = 0.42f;
+    int   swingAnimKind = 0; // 1=AxeChop, 2=Pickaxe, 3=Sword, 4=PunchL, 5=PunchR, 6=Uppercut
+    int   punchCombo = 0;
+    float punchComboTimer = 0.0f;
+    float staggerTimer = 0.0f;
+    XMFLOAT3 aimRayOrigin = { 0, 1.7f, 0 };
+    XMFLOAT3 aimRayDir    = { 0, 0, 1 };
+    XMFLOAT3 aimHitPoint  = { 0, 1.7f, 20.0f };
+
+    // v2.4 Interactive Full-Screen Map pan/zoom & custom GPS waypoint
+    float mapPanX = 0.0f;
+    float mapPanZ = 0.0f;
+    float mapZoom = 1.0f;
+    bool  hasCustomWaypoint = false;
+    XMFLOAT3 customWaypoint = { 0, 0, 0 };
+
+    // v2.4 Oversized Instanced Paycom Center Battle Arena return pos
+    bool  inInstancedArena = false;
+    XMFLOAT3 preArenaPos = { -45.0f, 0.0f, 8.0f };
 
     MenuMode menu = MenuMode::None;
     int menuCursor = 0;
@@ -532,6 +642,58 @@ struct QuestProgress
     bool completed = false;
 };
 
+
+struct TradeOffer
+{
+    std::vector<bool> dinoMask;
+    int coins = 0, medkits = 0, treats = 0, wood = 0, minerals = 0;
+    bool ready = false;
+};
+
+struct TradeSession
+{
+    bool active = false;
+    int pA = 0, pB = 1;
+    TradeOffer offers[2];
+};
+
+struct AiRacer
+{
+    int speciesIdx = 0;
+    XMFLOAT3 pos = { 0, 0, 0 };
+    float yaw = 0.0f, speed = 15.0f, animTime = 0.0f;
+    int checkpoint = 0;
+    bool finished = false;
+    float finishTime = 0.0f;
+};
+
+struct DinoRaceState
+{
+    bool active = false;
+    int mode = 0;
+    float countdown = 0.0f, elapsed = 0.0f, finishBannerTimer = 0.0f;
+    std::string finishBanner;
+    std::vector<XMFLOAT3> checkpoints;
+    bool playerInRace[MAX_LOCAL_PLAYERS] = {};
+    int playerCheckpoint[MAX_LOCAL_PLAYERS] = {};
+    bool playerFinished[MAX_LOCAL_PLAYERS] = {};
+    float playerFinishTime[MAX_LOCAL_PLAYERS] = {};
+    int playerPlace[MAX_LOCAL_PLAYERS] = {};
+    std::vector<AiRacer> aiRacers;
+};
+
+struct BuyableHouse
+{
+    std::string name;
+    XMFLOAT3 pos = { 0, 0, 0 };
+    float yaw = 0.0f;
+    int price = 600;
+    int ownerPlayerIdx = -1;
+    XMFLOAT4 wallColor = { 0.86f, 0.84f, 0.78f, 1.0f };
+    XMFLOAT4 roofColor = { 0.32f, 0.24f, 0.20f, 1.0f };
+    int storedCoins = 0, storedMedkits = 0, storedTreats = 0, storedWood = 0, storedMinerals = 0;
+};
+
 class GameplayState
 {
 public:
@@ -562,6 +724,10 @@ public:
     );
 
     bool TryArenaPvpAttack(PlayerState& attacker, float dmg, AudioEngine& audio);
+    void StartOrJoinInstancedArena(PlayerState& p, int activePlayers, AudioEngine& audio);
+    void ExitInstancedArena(PlayerState& p);
+    void InitVehicles();
+    int  GetDinoReviveCost(const OwnedDino& d) const;
 
     static const char* GetToolName(ToolSlot s);
     static const char* GetCareerHowToTip(const std::string& targetType);
@@ -588,16 +754,16 @@ public:
     void  StartMissionCutscene(PlayerState& p, int chapterIdx, bool isOutro, AudioEngine& audio);
 
     // Real Oklahoma City world landmarks (aligned 1:1 with assets/textures/okc_satellite.jpg!)
-    XMFLOAT3 arenaCenter     = {  -45.0f, 0.0f,   45.0f }; // Paycom Center (Battle Arena!)
-    float    arenaRadius     = 30.0f;
-    XMFLOAT3 devonTowerPos   = { -275.0f, 0.0f, -305.0f }; // Devon Energy Center
-    XMFLOAT3 myriadPos       = { -305.0f, 0.0f, -155.0f }; // Myriad Botanical Gardens & Crystal Bridge
-    XMFLOAT3 scissortailPos  = { -195.0f, 0.0f,  140.0f }; // Scissortail Park & Skydance Bridge
-    XMFLOAT3 bricktownPos    = {  272.0f, 0.0f,  -60.0f }; // Bricktown & Bricktown Canal
-    XMFLOAT3 autoAlleyPos    = {   10.0f, 0.0f, -410.0f }; // Automobile Alley (Broadway Ave)
-    XMFLOAT3 wdShopPos       = {   40.0f, 0.0f,  375.0f }; // 807 SE 83rd St, OKC (WD Distributing!)
-    XMFLOAT3 housePlotPos    = {  135.0f, 0.0f, -125.0f }; // Player Home Plot near Downtown/Bricktown
-    XMFLOAT3 questBoardPos[2] = { { 12.0f, 0.0f, -128.0f }, { 225.0f, 0.0f, -60.0f } };
+    XMFLOAT3 arenaCenter     = {  -67.5f, 0.0f,   67.5f }; // Paycom Center (Battle Arena!)
+    float    arenaRadius     = 45.0f;
+    XMFLOAT3 devonTowerPos   = { -412.5f, 0.0f, -457.5f }; // Devon Energy Center
+    XMFLOAT3 myriadPos       = { -457.5f, 0.0f, -232.5f }; // Myriad Botanical Gardens & Crystal Bridge
+    XMFLOAT3 scissortailPos  = { -292.5f, 0.0f,  210.0f }; // Scissortail Park & Skydance Bridge
+    XMFLOAT3 bricktownPos    = {  408.0f, 0.0f,  -90.0f }; // Bricktown & Bricktown Canal
+    XMFLOAT3 autoAlleyPos    = {   15.0f, 0.0f, -615.0f }; // Automobile Alley (Broadway Ave)
+    XMFLOAT3 wdShopPos       = {   60.0f, 0.0f,  562.5f }; // 807 SE 83rd St, OKC (WD Distributing!)
+    XMFLOAT3 housePlotPos    = {  202.5f, 0.0f, -187.5f }; // Player Home Plot near Downtown/Bricktown
+    XMFLOAT3 questBoardPos[2] = { { 18.0f, 0.0f, -192.0f }, { 337.5f, 0.0f, -90.0f } };
 
     std::vector<EvolutionStageDef> stages;
     std::vector<DinoSpeciesDef> species;
@@ -626,6 +792,15 @@ public:
     std::vector<BulletTracer> bulletTracers;
     std::vector<MuzzleFlash> muzzleFlashes;
     std::vector<ImpactSpark> impactSparks;
+    std::vector<WoodLogPickup> woodLogPickups;
+    std::vector<ShellCasing> shellCasings;
+    std::vector<WorldVehicle> vehicles;
+    std::vector<MedkitPickup> medkitPickups;
+
+    // Oversized Instanced Paycom Center Battle Arena (160m x 160m stadium far from city map)
+    static constexpr float ARENA_INST_X = 2400.0f;
+    static constexpr float ARENA_INST_Z = 0.0f;
+    static constexpr float ARENA_INST_RADIUS = 76.0f;
     std::vector<ExplosionFx> explosions;
     std::vector<BuildingDamageSite> damageSites;
     std::vector<PoliceUnit> policeUnits;

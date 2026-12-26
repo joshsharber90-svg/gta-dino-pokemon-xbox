@@ -530,6 +530,7 @@ void GltfModel::UpdateAnimation(int animIndex, float timeSec)
             const float* b = &ch.values[i1 * 4];
             XMVECTOR qa = XMVectorSet(a[0], a[1], a[2], a[3]);
             XMVECTOR qb = XMVectorSet(b[0], b[1], b[2], b[3]);
+            if (XMVectorGetX(XMQuaternionDot(qa, qb)) < 0.0f) qb = XMVectorNegate(qb);
             XMVECTOR qr = XMQuaternionSlerp(qa, qb, alpha);
             XMStoreFloat4(&node.animR, qr);
         }
@@ -538,13 +539,110 @@ void GltfModel::UpdateAnimation(int animIndex, float timeSec)
 }
 
 
+
+void GltfModel::ApplyDinoAmbientPose(float timeSec, float seed, bool isHerbivore, bool isFlyer, bool isMoving, float speed)
+{
+    auto toLower = [](const std::string& s) {
+        std::string r = s;
+        for (char& c : r) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        return r;
+    };
+    auto mulRot = [](GltfNode& n, float rx, float ry, float rz) {
+        if (std::fabs(rx) + std::fabs(ry) + std::fabs(rz) < 1e-4f) return;
+        XMVECTOR qBase = XMLoadFloat4(&n.animR);
+        XMVECTOR qAdd  = XMQuaternionRotationRollPitchYaw(rx, ry, rz);
+        XMStoreFloat4(&n.animR, XMQuaternionNormalize(XMQuaternionMultiply(qAdd, qBase)));
+    };
+
+    float t = timeSec + seed * 13.7f;
+    float breathe = std::sin(t * 2.1f);
+    // Smooth 7.5-second seeded ambient behavior cycle when stationary (feet stay 100% planted!)
+    float cycle = std::fmod(std::fabs(t * 0.135f + seed * 2.3f), 4.0f);
+    int routine = static_cast<int>(cycle); // 0: head scan, 1: graze/sniff, 2: alert tilt, 3: calm sway
+    float frac = cycle - static_cast<float>(routine);
+    float env = std::sin(std::clamp(frac, 0.0f, 1.0f) * 3.14159265f); // smooth 0->1->0 ease
+    env = env * env * (3.0f - 2.0f * env);
+    float idleW = isMoving ? std::clamp(1.0f - speed * 0.35f, 0.15f, 0.35f) : 1.0f;
+
+    float neckPitch = 0.0f, neckYaw = 0.0f, headYaw = 0.0f, headRoll = 0.0f, jawPitch = 0.0f;
+    if (isFlyer && !isMoving)
+    {
+        // Pteranodon perched on ground/rooftop: alert head bob & subtle wing tuck
+        headYaw = 0.28f * std::sin(t * 1.4f) * env;
+        neckPitch = 0.08f * std::sin(t * 2.6f);
+    }
+    else if (routine == 0)
+    {
+        // Curious left-right head scan
+        neckYaw = 0.24f * std::sin(frac * 6.28318f) * env * idleW;
+        headYaw = 0.22f * std::sin(frac * 6.28318f + 0.4f) * env * idleW;
+        headRoll = 0.10f * std::cos(frac * 6.28318f) * env * idleW;
+    }
+    else if (routine == 1)
+    {
+        if (isHerbivore)
+        {
+            // Herbivore grazing / sniffing dip toward grass
+            neckPitch = 0.34f * env * idleW + 0.05f * std::sin(t * 5.2f) * env * idleW;
+            headYaw   = 0.14f * std::sin(t * 2.8f) * env * idleW;
+        }
+        else
+        {
+            // Carnivore high scent-sniff & subtle jaw flex
+            neckPitch = -0.18f * env * idleW;
+            headRoll  =  0.16f * std::sin(t * 2.4f) * env * idleW;
+            jawPitch  =  0.14f * env * idleW;
+        }
+    }
+    else if (routine == 2)
+    {
+        // Alert head-tilt listening
+        headRoll = 0.18f * ((static_cast<int>(seed * 10.0f) % 2 == 0) ? 1.0f : -1.0f) * env * idleW;
+        neckYaw  = 0.16f * env * idleW;
+    }
+
+    int tailIdx = 0;
+    for (auto& n : m_nodes)
+    {
+        std::string nm = toLower(n.name);
+        if (nm.find("body") != std::string::npos || nm.find("spine") != std::string::npos || nm.find("chest") != std::string::npos)
+            mulRot(n, 0.025f * breathe, 0.02f * std::sin(t * 0.9f) * idleW, 0.0f);
+        else if (nm.find("neck") != std::string::npos)
+            mulRot(n, neckPitch + 0.02f * breathe, neckYaw, 0.0f);
+        else if (nm.find("head") != std::string::npos)
+            mulRot(n, 0.02f * breathe + (isHerbivore ? 0.0f : -0.04f * env * idleW), headYaw, headRoll);
+        else if (nm.find("jaw") != std::string::npos)
+            mulRot(n, jawPitch, 0.0f, 0.0f);
+        else if (nm.find("tail") != std::string::npos)
+        {
+            ++tailIdx;
+            float phase = t * (isMoving ? 3.2f : 1.55f) - static_cast<float>(tailIdx) * 0.65f;
+            mulRot(n, 0.02f * std::cos(phase), (0.10f + 0.03f * tailIdx) * std::sin(phase), 0.0f);
+        }
+        else if (isFlyer && !isMoving && nm.find("wing") != std::string::npos)
+        {
+            float sgn = (nm.find("wingl") != std::string::npos) ? 1.0f : -1.0f;
+            mulRot(n, 0.0f, 0.0f, sgn * (-0.38f + 0.04f * breathe));
+        }
+    }
+    ComputeWorldMatrices();
+}
+
 void GltfModel::ApplyUpperBodyPose(const UpperBodyPose& pose)
 {
     if (!pose.active) return;
-    auto setRot = [&](const char* substr, const XMFLOAT3& euler) {
+    auto toLower = [](const std::string& s) {
+        std::string r = s;
+        for (char& c : r) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        return r;
+    };
+    auto setRot = [&](const char* sub1, const char* sub2, const XMFLOAT3& euler) {
+        std::string k1 = toLower(sub1);
+        std::string k2 = sub2 ? toLower(sub2) : std::string();
         for (auto& n : m_nodes)
         {
-            if (n.name.find(substr) != std::string::npos)
+            std::string ln = toLower(n.name);
+            if (ln.find(k1) != std::string::npos || (!k2.empty() && ln.find(k2) != std::string::npos))
             {
                 XMVECTOR q = XMQuaternionRotationRollPitchYaw(euler.x, euler.y, euler.z);
                 XMStoreFloat4(&n.animR, q);
@@ -552,23 +650,44 @@ void GltfModel::ApplyUpperBodyPose(const UpperBodyPose& pose)
             }
         }
     };
+    if (pose.spineEuler.x != 0.0f || pose.spineEuler.y != 0.0f || pose.spineEuler.z != 0.0f)
+        setRot("Spine", nullptr, pose.spineEuler);
     if (pose.chestEuler.x != 0.0f || pose.chestEuler.y != 0.0f || pose.chestEuler.z != 0.0f)
-        setRot("Chest", pose.chestEuler);
-    setRot("UpperArm_R", pose.armREuler);
-    setRot("ForeArm_R",  pose.foreArmREuler);
-    setRot("UpperArm_L", pose.armLEuler);
-    setRot("ForeArm_L",  pose.foreArmLEuler);
+        setRot("Chest", nullptr, pose.chestEuler);
+    if (pose.headEuler.x != 0.0f || pose.headEuler.y != 0.0f || pose.headEuler.z != 0.0f)
+        setRot("Head", nullptr, pose.headEuler);
+    setRot("UpperArmR", "UpperArm_R", pose.armREuler);
+    setRot("ForearmR",  "ForeArm_R",  pose.foreArmREuler);
+    setRot("UpperArmL", "UpperArm_L", pose.armLEuler);
+    setRot("ForearmL",  "ForeArm_L",  pose.foreArmLEuler);
     ComputeWorldMatrices();
 }
 
 XMMATRIX GltfModel::GetJointWorldMatrix(const char* nameSubstr) const
 {
+    std::string key = nameSubstr ? nameSubstr : "";
+    for (char& c : key) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
     for (const auto& n : m_nodes)
     {
-        if (n.name.find(nameSubstr) != std::string::npos)
+        std::string ln = n.name;
+        for (char& c : ln) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        if (ln.find(key) != std::string::npos)
             return XMLoadFloat4x4(&n.worldMatrix);
     }
     return XMMatrixIdentity();
+}
+
+XMMATRIX GltfModel::GetRightHandWorldMatrix(const XMMATRIX& modelRootWorld) const
+{
+    // Exact right-hand palm center in ForearmR local space (matches soldier.glb)
+    XMMATRIX forearmW = GetJointWorldMatrix("ForearmR");
+    return XMMatrixTranslation(-0.014f, -0.275f, -0.015f) * forearmW * modelRootWorld;
+}
+
+XMMATRIX GltfModel::GetLeftHandWorldMatrix(const XMMATRIX& modelRootWorld) const
+{
+    XMMATRIX forearmW = GetJointWorldMatrix("ForearmL");
+    return XMMatrixTranslation(0.014f, -0.275f, -0.015f) * forearmW * modelRootWorld;
 }
 
 void GltfModel::ComputeWorldMatrices()

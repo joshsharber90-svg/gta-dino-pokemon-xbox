@@ -5,12 +5,12 @@
 
 // v2.2.0 save schema. Saves written before v2.2.0 (no "saveSchema" or < 230) are ignored so every
 // player starts fresh at the beginning when v2.2.0.0 is installed.
-static constexpr int kSaveSchemaVersion = 230;
+static constexpr int kSaveSchemaVersion = 240;
 
 bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, float timeOfDay)
 {
     mjson::Value root = mjson::Value::Obj();
-    root["version"] = mjson::Value::Str("2.2.0.0");
+    root["version"] = mjson::Value::Str("2.4.0.0");
     root["saveSchema"] = mjson::Value::Num(kSaveSchemaVersion);
     root["careerChapter"] = mjson::Value::Num(gp.careerChapter);
     root["careerActive"] = mjson::Value::Bool(gp.careerActive);

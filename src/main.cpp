@@ -150,6 +150,8 @@ public:
             bool requestUpdateCheck = false;
             bool requestExit = false;
             bool requestNewGame = false;
+            if (!m_deviceLost && m_rendererReady)
+            {
             for (int pi = 0; pi < activePlayers; ++pi)
             {
                 m_gameplay.UpdatePlayer(
@@ -194,6 +196,7 @@ public:
 
             m_gameplay.UpdateWorldGameplay(dt, totalTime, activePlayers, m_world.GetColliders(), m_audio);
             m_world.UpdateAI(dt, totalTime, m_gameplay, activePlayers);
+            }
 
             // Auto-save every 60s or on Pause -> Save Now
             autoSaveTimer -= dt;

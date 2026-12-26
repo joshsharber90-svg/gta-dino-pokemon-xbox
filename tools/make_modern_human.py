@@ -369,77 +369,114 @@ def idle_pose(tn):
         8: ((0.08, 0.0, 0.0), 0.0),
     }
 
+def _smooth_pos(x):
+    # Smooth C2 positive-only bump (eliminates hard kink of max(0, x)!)
+    return 0.5 * (x + math.sqrt(x * x + 0.04)) - 0.10
+
+def _foot_sole_y(hip_y, thigh_rx, shin_rx):
+    # Exact DirectX LH row-vector FK for leg pointing down (0, -L, 0):
+    # v * R_x(rx) -> y' = -L * cos(rx), z' = -L * sin(rx)
+    # So rx > 0 swings FORWARD (-Z), rx < 0 bends BACKWARD (+Z)!
+    y_hip = hip_y - 0.03
+    y_knee = y_hip - 0.41 * math.cos(thigh_rx)
+    y_ankle = y_knee - 0.41 * math.cos(thigh_rx + shin_rx)
+    return y_ankle - 0.09  # sole bottom offset below ankle joint
+
 def walk_pose(tn):
     a = 2.0 * math.pi * tn
     s = math.sin(a)
-    c = math.cos(a)
-    # Facing -Z: positive X rotation swings leg BACK (+Z), negative X rotation swings leg FORWARD (-Z)!
+    # Smooth C2 natural human gait (DirectX LH: rx > 0 swings FORWARD -Z, rx < 0 bends BACKWARD +Z!)
+    # Left leg phase a, Right leg phase a + pi
+    thigh_l =  0.46 * math.sin(a)
+    thigh_r = -0.46 * math.sin(a)
+    # Knee ONLY bends backward (rx <= 0): peaks during swing phase (when leg is passing forward), slight soft bend at heel strike
+    knee_l  = -0.05 - 0.72 * max(0.0, 0.5 * (1.0 + math.cos(a - 0.35))) ** 2.2
+    knee_r  = -0.05 - 0.72 * max(0.0, 0.5 * (1.0 - math.cos(a - 0.35))) ** 2.2
+    # Ankle: heel-strike dorsiflexion (+rx) -> flat stance -> toe-off plantarflexion (-rx)
+    foot_l  =  0.14 * math.sin(a + 0.55) - 0.30 * (knee_l + 0.05) * 0.25
+    foot_r  = -0.14 * math.sin(a + 0.55) - 0.30 * (knee_r + 0.05) * 0.25
+    # Exact stance-foot ground locking: compute lowest sole Y and shift hips so stance foot plants cleanly at y = 0.000!
+    min_sole = min(_foot_sole_y(0.94, thigh_l, knee_l), _foot_sole_y(0.94, thigh_r, knee_r))
+    dy = -min_sole
     return {
-        0: ((0.03, 0.06 * s, 0.0), 0.022 * abs(s)),
-        1: ((0.03, -0.05 * s, 0.0), 0.0),
-        2: ((0.02, -0.06 * s, 0.0), 0.0),
-        # Legs
-        9:  ((-0.48 * s, 0.0, 0.0), 0.0),
-        10: ((max(0.0, 0.58 * c), 0.0, 0.0), 0.0),
-        12: (( 0.48 * s, 0.0, 0.0), 0.0),
-        13: ((max(0.0, -0.58 * c), 0.0, 0.0), 0.0),
-        # Opposite arms
-        5:  (( 0.42 * s, 0.0, -0.05), 0.0),
-        6:  ((-0.25 - 0.18 * max(0.0, -s), 0.0, 0.0), 0.0),
-        7:  ((-0.42 * s, 0.0,  0.05), 0.0),
-        8:  ((-0.25 - 0.18 * max(0.0,  s), 0.0, 0.0), 0.0),
+        0:  ((-0.02, -0.05 * s, 0.0), dy),
+        1:  ((-0.02,  0.04 * s, 0.0), 0.0),
+        2:  ((-0.01,  0.05 * s, 0.0), 0.0),
+        # Legs (anatomical forward-pointing knee, backward-folding shin!)
+        9:  ((thigh_l, 0.0, 0.0), 0.0),
+        10: ((knee_l,  0.0, 0.0), 0.0),
+        11: ((foot_l,  0.0, 0.0), 0.0),
+        12: ((thigh_r, 0.0, 0.0), 0.0),
+        13: ((knee_r,  0.0, 0.0), 0.0),
+        14: ((foot_r,  0.0, 0.0), 0.0),
+        # Counter-swinging natural arms (elbow bends FORWARD -> positive rx!)
+        5:  ((-0.38 * s, 0.0, -0.05), 0.0),
+        6:  (( 0.22 + 0.16 * max(0.0, -s), 0.0, 0.0), 0.0),
+        7:  (( 0.38 * s, 0.0,  0.05), 0.0),
+        8:  (( 0.22 + 0.16 * max(0.0,  s), 0.0, 0.0), 0.0),
     }
 
 def run_pose(tn):
     a = 2.0 * math.pi * tn
     s = math.sin(a)
-    c = math.cos(a)
+    # Athletic forward-leaning run (rx > 0 forward -Z, knee rx <= 0 backward +Z!)
+    thigh_l =  0.76 * math.sin(a) + 0.08
+    thigh_r = -0.76 * math.sin(a) + 0.08
+    knee_l  = -0.10 - 1.18 * max(0.0, 0.5 * (1.0 + math.cos(a - 0.40))) ** 1.9
+    knee_r  = -0.10 - 1.18 * max(0.0, 0.5 * (1.0 - math.cos(a - 0.40))) ** 1.9
+    foot_l  =  0.18 * math.sin(a + 0.50)
+    foot_r  = -0.18 * math.sin(a + 0.50)
+    min_sole = min(_foot_sole_y(0.94, thigh_l, knee_l), _foot_sole_y(0.94, thigh_r, knee_r))
+    # Slight airborne float (+0.035m) only at peak flight, clean plant during stance!
+    flight = 0.030 * (abs(math.cos(a)) ** 2)
+    dy = -min_sole + flight
     return {
-        0: ((-0.12, 0.10 * s, 0.0), 0.055 * abs(s)),
-        1: ((-0.08, -0.08 * s, 0.0), 0.0),
-        2: ((-0.06, -0.10 * s, 0.0), 0.0),
-        4: (( 0.14, 0.0, 0.0), 0.0),
-        # Legs (high knee stride)
-        9:  ((-0.88 * s, 0.0, 0.0), 0.0),
-        10: ((max(0.08, 1.05 * c), 0.0, 0.0), 0.0),
-        12: (( 0.88 * s, 0.0, 0.0), 0.0),
-        13: ((max(0.08, -1.05 * c), 0.0, 0.0), 0.0),
-        # Arms pumping
-        5:  (( 0.82 * s, 0.0, -0.08), 0.0),
-        6:  ((-0.95, 0.0, 0.0), 0.0),
-        7:  ((-0.82 * s, 0.0,  0.08), 0.0),
-        8:  ((-0.95, 0.0, 0.0), 0.0),
+        0:  (( 0.10, -0.08 * s, 0.0), dy),
+        1:  (( 0.06,  0.06 * s, 0.0), 0.0),
+        2:  (( 0.05,  0.08 * s, 0.0), 0.0),
+        4:  ((-0.12,  0.0, 0.0), 0.0),
+        # Legs
+        9:  ((thigh_l, 0.0, 0.0), 0.0),
+        10: ((knee_l,  0.0, 0.0), 0.0),
+        11: ((foot_l,  0.0, 0.0), 0.0),
+        12: ((thigh_r, 0.0, 0.0), 0.0),
+        13: ((knee_r,  0.0, 0.0), 0.0),
+        14: ((foot_r,  0.0, 0.0), 0.0),
+        # Pumping arms (elbows bent forward +rx!)
+        5:  ((-0.72 * s, 0.0, -0.08), 0.0),
+        6:  (( 0.92, 0.0, 0.0), 0.0),
+        7:  (( 0.72 * s, 0.0,  0.08), 0.0),
+        8:  (( 0.92, 0.0, 0.0), 0.0),
     }
 
 def ride_pose(tn):
     a = 2.0 * math.pi * tn
-    bob = 0.018 * math.sin(a)
-    # Facing -Z: negative X rot pitches thighs forward, positive X rot bends knees back!
-    # Lower hips by -0.38m so pelvis sits directly on the saddle seat!
+    bob = 0.016 * math.sin(a)
+    # DirectX LH facing -Z: +rx pitches thighs FORWARD (-Z), -rx bends knees BACKWARD (+Z)!
     return {
-        0: ((-0.08, 0.0, 0.0), -0.38 + bob),
-        1: ((-0.06, 0.0, 0.0), 0.0),
-        2: ((-0.05, 0.0, 0.0), 0.0),
-        4: (( 0.10, 0.0, 0.0), 0.0),
-        # Left & right thighs straddling the saddle (pitched forward & splayed outward)
-        9:  ((-1.10, 0.0, -0.42), 0.0),
-        10: (( 1.28, 0.0,  0.00), 0.0),
-        12: ((-1.10, 0.0,  0.42), 0.0),
-        13: (( 1.28, 0.0,  0.00), 0.0),
+        0: (( 0.06, 0.0, 0.0), -0.38 + bob),
+        1: (( 0.05, 0.0, 0.0), 0.0),
+        2: (( 0.04, 0.0, 0.0), 0.0),
+        4: ((-0.08, 0.0, 0.0), 0.0),
+        # Left & right thighs straddling the saddle (pitched forward & splayed outward, knees bent back)
+        9:  (( 1.05, 0.0, -0.42), 0.0),
+        10: ((-1.22, 0.0,  0.00), 0.0),
+        12: (( 1.05, 0.0,  0.42), 0.0),
+        13: ((-1.22, 0.0,  0.00), 0.0),
         # Arms forward holding dinosaur reins
-        5:  ((-0.78 + 0.04 * math.sin(a), 0.0, -0.14), 0.0),
-        6:  ((-0.65, 0.0, 0.0), 0.0),
-        7:  ((-0.78 + 0.04 * math.sin(a), 0.0,  0.14), 0.0),
-        8:  ((-0.65, 0.0, 0.0), 0.0),
+        5:  (( 0.72 + 0.04 * math.sin(a), 0.0, -0.14), 0.0),
+        6:  (( 0.58, 0.0, 0.0), 0.0),
+        7:  (( 0.72 + 0.04 * math.sin(a), 0.0,  0.14), 0.0),
+        8:  (( 0.58, 0.0, 0.0), 0.0),
     }
 
 def tpose(tn):
     return {}
 
 ANIMS = [
-    build_anim("Idle",  2.4, 25, idle_pose),
-    build_anim("Walk",  0.90, 25, walk_pose),
-    build_anim("Run",   0.58, 25, run_pose),
+    build_anim("Idle",  2.40, 33, idle_pose),
+    build_anim("Walk",  0.88, 33, walk_pose),
+    build_anim("Run",   0.56, 33, run_pose),
     build_anim("Ride",  0.80, 17, ride_pose),
     build_anim("TPose", 0.50, 3,  tpose),
 ]

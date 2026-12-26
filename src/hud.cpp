@@ -257,9 +257,13 @@ bool HudRenderer::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Ass
     D3D11_SAMPLER_DESC lsd = {};
     lsd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
     lsd.AddressU = lsd.AddressV = lsd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    lsd.MaxLOD = D3D11_FLOAT32_MAX;
     device->CreateSamplerState(&lsd, &m_linearSampler);
     if (ctx)
-        m_mapSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_satellite.jpg"));
+    {
+        m_mapSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_roadmap.jpg"));
+        if (!m_mapSRV) m_mapSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_satellite.jpg"));
+    }
     m_verts.reserve(8192);
     return true;
 }
@@ -405,10 +409,10 @@ void HudRenderer::DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, c
     // Real Oklahoma City Satellite Mini-Map
     DrawRect(mx - 3, my - 3, mapSize + 6, mapSize + 6, { 0.06f, 0.09f, 0.14f, 0.94f });
     DrawRect(mx, my, mapSize, mapSize, { 0.12f, 0.18f, 0.16f, 0.92f });
-    const float radarSpan = 360.0f;
+    const float radarSpan = 480.0f;
     if (m_mapSRV)
     {
-        float halfW = 500.0f;
+        float halfW = 750.0f;
         float u0 = std::clamp(0.5f + (p.pos.x - radarSpan * 0.5f) / (2.0f * halfW), 0.0f, 1.0f);
         float u1 = std::clamp(0.5f + (p.pos.x + radarSpan * 0.5f) / (2.0f * halfW), 0.0f, 1.0f);
         float v0 = std::clamp(0.5f + (p.pos.z - radarSpan * 0.5f) / (2.0f * halfW), 0.0f, 1.0f);
@@ -502,11 +506,36 @@ void HudRenderer::DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, c
         DrawText(mx, my + mapSize + 5, 1.4f, "INCIDENT: " + gp.incident.label, { 1.0f, 0.45f, 0.40f, 1.0f });
     }
 
-    // Player directional arrow marker (white core + cyan heading tip!)
+    // Custom GPS Waypoint Pin on Minimap (clamped to border!)
+    if (p.hasCustomWaypoint)
+    {
+        XMFLOAT2 wp = toMap(p.customWaypoint.x, p.customWaypoint.z);
+        DrawRect(wp.x - 5.5f, wp.y - 5.5f, 11, 11, { 0.08f, 0.04f, 0.14f, 0.95f });
+        DrawRect(wp.x - 4.0f, wp.y - 4.0f, 8, 8, { 0.78f, 0.25f, 1.0f, 1.0f });
+    }
+
+    // Bold North (N) Compass Indicator on top-center edge of Minimap!
+    DrawRect(mx + mapSize * 0.5f - 10.0f, my - 9.0f, 20.0f, 16.0f, { 0.06f, 0.10f, 0.16f, 0.96f });
+    DrawText(mx + mapSize * 0.5f - 4.5f, my - 7.0f, 1.35f, "N", { 1.0f, 0.88f, 0.22f, 1.0f });
+
+    // High-Contrast GTA-Style Directional Chevron/Arrow Marker for Player!
+    static const XMFLOAT4 kPCols[4] = {
+        { 0.18f, 0.96f, 0.42f, 1.0f }, // P1 Emerald
+        { 0.22f, 0.78f, 1.00f, 1.0f }, // P2 Cyan
+        { 1.00f, 0.78f, 0.18f, 1.0f }, // P3 Gold
+        { 1.00f, 0.36f, 0.76f, 1.0f }  // P4 Magenta
+    };
+    XMFLOAT4 pCol = kPCols[std::clamp(p.playerIndex, 0, 3)];
     XMFLOAT2 pp = toMap(p.pos.x, p.pos.z);
-    DrawRect(pp.x - 4.0f, pp.y - 4.0f, 8, 8, { 0.05f, 0.08f, 0.12f, 0.95f });
-    DrawRect(pp.x - 3.0f, pp.y - 3.0f, 6, 6, { 1.0f, 1.0f, 1.0f, 1.0f });
-    DrawRect(pp.x + std::sin(p.yaw) * 6.5f - 2.0f, pp.y + std::cos(p.yaw) * 6.5f - 2.0f, 4, 4, { 0.30f, 0.95f, 1.0f, 1.0f });
+    float fx = std::sin(p.yaw), fz = std::cos(p.yaw);
+    float rx = fz, rz = -fx;
+    // Dark outline + directional arrow shaft + bright chevron wings + tip
+    DrawRect(pp.x - 5.5f, pp.y - 5.5f, 11, 11, { 0.04f, 0.06f, 0.10f, 0.96f });
+    DrawRect(pp.x + fx * 6.5f - 3.5f, pp.y + fz * 6.5f - 3.5f, 7, 7, { 0.04f, 0.06f, 0.10f, 0.96f });
+    DrawRect(pp.x - 3.5f, pp.y - 3.5f, 7, 7, pCol);
+    DrawRect(pp.x + fx * 6.5f - 2.5f, pp.y + fz * 6.5f - 2.5f, 5, 5, { 1.0f, 1.0f, 1.0f, 1.0f });
+    DrawRect(pp.x - fx * 3.0f + rx * 3.5f - 2.0f, pp.y - fz * 3.0f + rz * 3.5f - 2.0f, 4, 4, pCol);
+    DrawRect(pp.x - fx * 3.0f - rx * 3.5f - 2.0f, pp.y - fz * 3.0f - rz * 3.5f - 2.0f, 4, 4, pCol);
     DrawText(mx + 2, my + mapSize + 3, 1.15f, "VIEW/DPAD-L: FULL MAP", { 0.72f, 0.86f, 0.96f, 0.9f });
 }
 
@@ -520,31 +549,91 @@ void HudRenderer::DrawMenuOverlay(
     float scMap = (vp.h < 600.0f) ? 1.45f : 1.95f;
     if (p.menu == MenuMode::WorldMap)
     {
-        float mw = std::min(vp.w * 0.72f, vp.h * 0.78f);
-        float mx = vp.x + (vp.w - mw) * 0.5f;
-        float my = vp.y + (vp.h - mw) * 0.5f;
-        DrawRect(mx - 12, my - 34, mw + 24, mw + 54, { 0.04f, 0.07f, 0.12f, 0.94f });
-        DrawRect(mx - 12, my - 34, mw + 24, 26, { 0.12f, 0.28f, 0.48f, 0.96f });
-        DrawText(mx, my - 28, scMap * 0.90f, "OKLAHOMA CITY SATELLITE MAP  [B / VIEW: CLOSE]", { 0.98f, 0.92f, 0.52f, 1 });
-        if (m_mapSRV) DrawMapImageQuad(vp, mx, my, mw, mw, 0.0f, 0.0f, 1.0f, 1.0f);
-        else DrawRect(mx, my, mw, mw, { 0.14f, 0.20f, 0.18f, 0.95f });
-        auto mapPt = [&](const XMFLOAT3& wp) -> XMFLOAT2 {
-            return { mx + std::clamp(0.5f + wp.x / 1000.0f, 0.02f, 0.98f) * mw, my + std::clamp(0.5f + wp.z / 1000.0f, 0.02f, 0.98f) * mw };
+        // Full-Screen Interactive Google-Maps-Style OKC Map (single-player AND multiplayer!)
+        ViewportRect fullVp = { 0.0f, 0.0f, m_screenW, m_screenH };
+        float mw = std::min(m_screenW * 0.86f, m_screenH * 0.80f);
+        float mx = (m_screenW - mw) * 0.5f;
+        float my = (m_screenH - mw) * 0.5f + 10.0f;
+        float zoom = std::clamp(p.mapZoom, 0.85f, 3.5f);
+        float span = 1500.0f / zoom;
+        float halfSpan = span * 0.5f;
+        float u0 = std::clamp((p.mapPanX - halfSpan + 750.0f) / 1500.0f, 0.0f, 1.0f);
+        float u1 = std::clamp((p.mapPanX + halfSpan + 750.0f) / 1500.0f, 0.0f, 1.0f);
+        float v0 = std::clamp((p.mapPanZ - halfSpan + 750.0f) / 1500.0f, 0.0f, 1.0f);
+        float v1 = std::clamp((p.mapPanZ + halfSpan + 750.0f) / 1500.0f, 0.0f, 1.0f);
+
+        DrawRect(0, 0, m_screenW, m_screenH, { 0.03f, 0.05f, 0.09f, 0.94f });
+        DrawRect(mx - 10, my - 40, mw + 20, mw + 70, { 0.06f, 0.10f, 0.16f, 0.98f });
+        DrawRect(mx - 10, my - 40, mw + 20, 32, { 0.10f, 0.24f, 0.44f, 0.98f });
+        DrawText(mx + 6, my - 32, 1.75f, "OKLAHOMA CITY INTERACTIVE MAP  [LS:PAN  LT/RT:ZOOM  A:WAYPOINT  B/VIEW:CLOSE]", { 0.98f, 0.94f, 0.58f, 1 });
+        if (m_mapSRV) DrawMapImageQuad(fullVp, mx, my, mw, mw, u0, v0, u1, v1);
+        else DrawRect(mx, my, mw, mw, { 0.90f, 0.92f, 0.94f, 1.0f });
+
+        // Bold North (N) Compass Indicator on Full-Screen Map
+        DrawRect(mx + mw - 42, my + 8, 34, 34, { 0.06f, 0.10f, 0.16f, 0.94f });
+        DrawText(mx + mw - 31, my + 16, 1.9f, "N", { 1.0f, 0.88f, 0.22f, 1.0f });
+
+        auto mapPt = [&](const XMFLOAT3& wp, bool& visible) -> XMFLOAT2 {
+            float wu = (wp.x + 750.0f) / 1500.0f;
+            float wv = (wp.z + 750.0f) / 1500.0f;
+            float nu = (wu - u0) / std::max(0.001f, u1 - u0);
+            float nv = (wv - v0) / std::max(0.001f, v1 - v0);
+            visible = (nu >= 0.01f && nu <= 0.99f && nv >= 0.01f && nv <= 0.99f);
+            return { mx + std::clamp(nu, 0.01f, 0.99f) * mw, my + std::clamp(nv, 0.01f, 0.99f) * mw };
         };
-        auto drawPin = [&](const XMFLOAT3& wp, const char* lbl, const XMFLOAT4& col) {
-            XMFLOAT2 pt = mapPt(wp);
+        auto drawLabeledPin = [&](const XMFLOAT3& wp, const char* lbl, const XMFLOAT4& col) {
+            bool vis = false;
+            XMFLOAT2 pt = mapPt(wp, vis);
+            if (!vis) return;
+            float tw = static_cast<float>(std::strlen(lbl)) * 7.8f + 10.0f;
+            DrawRect(pt.x - 6, pt.y - 6, 12, 12, { 0.05f, 0.07f, 0.11f, 0.95f });
             DrawRect(pt.x - 4, pt.y - 4, 8, 8, col);
-            DrawText(pt.x + 6, pt.y - 6, scMap * 0.62f, lbl, col);
+            DrawRect(pt.x + 7, pt.y - 9, tw, 18, { 0.06f, 0.09f, 0.14f, 0.88f });
+            DrawText(pt.x + 11, pt.y - 6, 1.25f, lbl, col);
         };
-        drawPin(gp.devonTowerPos,  "DEVON",       { 0.60f, 0.88f, 1.00f, 1 });
-        drawPin(gp.bricktownPos,   "BRICKTOWN",   { 1.00f, 0.62f, 0.32f, 1 });
-        drawPin(gp.arenaCenter,    "PAYCOM ARENA",{ 1.00f, 0.24f, 0.62f, 1 });
-        drawPin(gp.myriadPos,      "MYRIAD",      { 0.36f, 0.96f, 0.54f, 1 });
-        drawPin(gp.scissortailPos, "SCISSORTAIL", { 0.42f, 0.96f, 0.68f, 1 });
-        drawPin(gp.autoAlleyPos,   "AUTO ALLEY",  { 1.00f, 0.45f, 0.35f, 1 });
-        drawPin(gp.wdShopPos,      "807 SE 83RD (WD)", { 1.00f, 0.88f, 0.22f, 1 });
-        XMFLOAT2 pp = mapPt(p.pos);
-        DrawRect(pp.x - 5, pp.y - 5, 10, 10, { 0.20f, 1.00f, 0.32f, 1 });
+
+        // Every Interactive Building & Major OKC Landmark clearly labeled!
+        drawLabeledPin(gp.arenaCenter,    "PAYCOM ARENA",       { 1.00f, 0.28f, 0.64f, 1 });
+        drawLabeledPin(gp.wdShopPos,      "WD DIST (807 SE83)", { 1.00f, 0.86f, 0.22f, 1 });
+        drawLabeledPin(gp.housePlotPos,   "HOUSE PLOT",         { 0.98f, 0.92f, 0.32f, 1 });
+        drawLabeledPin(gp.devonTowerPos,  "DEVON TOWER",        { 0.56f, 0.86f, 1.00f, 1 });
+        drawLabeledPin(gp.myriadPos,      "MYRIAD GARDENS",     { 0.34f, 0.96f, 0.52f, 1 });
+        drawLabeledPin(gp.scissortailPos, "SCISSORTAIL PARK",   { 0.38f, 0.98f, 0.66f, 1 });
+        drawLabeledPin(gp.bricktownPos,   "BRICKTOWN",          { 1.00f, 0.62f, 0.30f, 1 });
+        drawLabeledPin(gp.autoAlleyPos,   "AUTO ALLEY MOTORS",  { 1.00f, 0.44f, 0.34f, 1 });
+        drawLabeledPin(gp.raceStartPos,   "DINO RACE",          { 0.18f, 0.96f, 1.00f, 1 });
+        for (const auto& h : gp.houses)
+            drawLabeledPin(h.pos, h.ownerPlayerIdx < 0 ? "HOUSE FOR SALE" : "OWNED HOUSE", h.ownerPlayerIdx < 0 ? XMFLOAT4{ 1.0f, 0.86f, 0.22f, 1 } : XMFLOAT4{ 0.24f, 0.96f, 0.48f, 1 });
+        if (gp.shops.size() >= 4)
+        {
+            drawLabeledPin(gp.shops[0].worldPos, "DINO VET & FEED", { 0.20f, 0.94f, 1.00f, 1 });
+            drawLabeledPin(gp.shops[1].worldPos, "ARMOR FORGE",     { 0.78f, 0.50f, 1.00f, 1 });
+            drawLabeledPin(gp.shops[2].worldPos, "TOOL SHOP",       { 0.34f, 0.98f, 0.70f, 1 });
+            drawLabeledPin(gp.shops[3].worldPos, "CITY ARMORY",     { 1.00f, 0.36f, 0.16f, 1 });
+        }
+        drawLabeledPin(gp.questBoardPos[0], "QUEST BOARD", { 1.00f, 0.84f, 0.36f, 1 });
+        drawLabeledPin(gp.questBoardPos[1], "QUEST BOARD", { 1.00f, 0.84f, 0.36f, 1 });
+
+        if (p.hasCustomWaypoint)
+            drawLabeledPin(p.customWaypoint, "GPS WAYPOINT", { 0.84f, 0.34f, 1.00f, 1 });
+
+        // Bold GTA Player Arrow Markers (P1-P4)
+        static const XMFLOAT4 kPCols[4] = {
+            { 0.18f, 0.96f, 0.42f, 1.0f }, { 0.22f, 0.78f, 1.00f, 1.0f },
+            { 1.00f, 0.78f, 0.18f, 1.0f }, { 1.00f, 0.36f, 0.76f, 1.0f }
+        };
+        bool pVis = false;
+        XMFLOAT2 pp = mapPt(p.pos, pVis);
+        XMFLOAT4 pc = kPCols[std::clamp(p.playerIndex, 0, 3)];
+        DrawRect(pp.x - 7, pp.y - 7, 14, 14, { 0.04f, 0.06f, 0.10f, 0.98f });
+        DrawRect(pp.x - 5, pp.y - 5, 10, 10, pc);
+        DrawRect(pp.x + std::sin(p.yaw) * 9.0f - 3.0f, pp.y + std::cos(p.yaw) * 9.0f - 3.0f, 6, 6, { 1, 1, 1, 1 });
+        DrawText(pp.x + 10, pp.y - 7, 1.4f, "P" + std::to_string(p.playerIndex + 1), pc);
+
+        // Center Map Pan Crosshair
+        float cx = mx + mw * 0.5f, cy = my + mw * 0.5f;
+        DrawRect(cx - 10, cy - 1, 20, 2, { 0.08f, 0.12f, 0.18f, 0.85f });
+        DrawRect(cx - 1, cy - 10, 2, 20, { 0.08f, 0.12f, 0.18f, 0.85f });
         return;
     }
 
@@ -607,7 +696,7 @@ void HudRenderer::DrawMenuOverlay(
         const auto& st = gp.stages.empty() ? kFallbackStage : gp.stages[std::clamp(d.stage, 0, (int)gp.stages.size() - 1)];
         DrawText(px + 18, y, sc * 1.1f, "DINO CARE [LB/RB SWITCH, A SELECT, B CLOSE]", { 0.55f, 0.98f, 0.62f, 1 });
         y += step * 1.25f;
-        DrawText(px + 20, y, sc, sp.name + " (" + (d.isEgg ? "EGG" : st.name) + ") HP:" + std::to_string((int)d.hp) + "/" + std::to_string((int)d.maxHp), { 1, 1, 1, 1 });
+        DrawText(px + 20, y, sc, sp.name + " (" + (d.knockedOut ? "KO" : (d.isEgg ? "EGG" : st.name)) + ") HP:" + std::to_string((int)d.hp) + "/" + std::to_string((int)d.maxHp), d.knockedOut ? XMFLOAT4{ 1.0f, 0.35f, 0.30f, 1 } : XMFLOAT4{ 1, 1, 1, 1 });
         y += step;
         DrawText(px + 20, y, sc, "HUNGER:" + std::to_string((int)d.hunger) + "%  REST:" + std::to_string((int)d.rest) + "%  XP:" + std::to_string(d.xp), { 0.85f, 0.95f, 1, 1 });
         y += step;
@@ -615,11 +704,21 @@ void HudRenderer::DrawMenuOverlay(
         y += step * 1.2f;
         drawRow(0, y, d.isEgg ? "HATCH EGG NOW" : ("FEED TREAT (" + std::to_string(p.treats) + ")")); y += step;
         drawRow(1, y, "REST (+100% REST & +25% HP)"); y += step;
-        drawRow(2, y, "HEAL MEDKIT (" + std::to_string(p.medkits) + ")"); y += step;
+        drawRow(2, y, d.knockedOut ? ("REVIVE KNOCKED-OUT DINO (" + std::to_string(gp.GetDinoReviveCost(d)) + " COINS)") : ("HEAL MEDKIT (" + std::to_string(p.medkits) + ")")); y += step;
         drawRow(3, y, "PET (+" + std::to_string(gp.ScaleDinoGrowthXp(25)) + " XP)"); y += step;
-        drawRow(4, y, "EQUIP NEXT SPECIES ARMOR"); y += step;
-        drawRow(5, y, d.following ? "FOLLOWING (SET TO STAY)" : "STAYING (SUMMON & FOLLOW)"); y += step * 0.95f;
-        drawRow(6, y, "[CLOSE] (OR PRESS B)");
+        float uStep = step * 0.78f;
+        auto attrRow = [&](const char* lbl, int lv) -> std::string {
+            if (lv >= 5) return std::string(lbl) + " LV 5/5 [MAX]";
+            return std::string(lbl) + " LV " + std::to_string(lv) + "/5 (" + std::to_string(gp.GetDinoAttrUpgradeCost(lv)) + "C)";
+        };
+        drawRow(4,  y, attrRow("UPGRADE SPEED",   d.speedLv));   y += uStep;
+        drawRow(5,  y, attrRow("UPGRADE HEALTH",  d.hpLv));      y += uStep;
+        drawRow(6,  y, attrRow("UPGRADE ATTACK",  d.attackLv));  y += uStep;
+        drawRow(7,  y, attrRow("UPGRADE STAMINA", d.staminaLv)); y += uStep;
+        drawRow(8,  y, d.armorTier >= 5 ? "ARMOR: APEX GOLD [MAX]" : (std::string("UPGRADE ARMOR -> ") + GameplayState::GetArmorTierName(d.armorTier + 1) + " (" + std::to_string(gp.GetDinoArmorUpgradeCost(d.armorTier)) + "C)")); y += uStep;
+        drawRow(9,  y, d.following ? "FOLLOWING (SET TO STAY)" : "STAYING (SUMMON & FOLLOW)"); y += uStep;
+        drawRow(10, y, "TRADE DINOS / ITEMS (SPLIT-SCREEN)"); y += uStep;
+        drawRow(11, y, "[CLOSE] (OR PRESS B)");
     }
     else if (p.menu == MenuMode::Shop && p.activeShopIdx < static_cast<int>(gp.shops.size()))
     {
@@ -633,6 +732,55 @@ void HudRenderer::DrawMenuOverlay(
             y += step * 0.86f;
         }
         drawRow(static_cast<int>(shop.items.size()), y + 2.0f, "[EXIT SHOP] (OR PRESS B)");
+    }
+    else if (p.menu == MenuMode::RaceSetup)
+    {
+        DrawText(px + 18, y, sc * 1.15f, "OKC STREET DINOSAUR RACE [A: START, B: CLOSE]", { 0.25f, 0.96f, 1.0f, 1 });
+        y += step * 1.5f;
+        drawRow(0, y, "RACE VS AI DINOSAURS  (1ST: +250C / +120 XP)"); y += step * 1.1f;
+        drawRow(1, y, "SPLIT-SCREEN PVP RACE"); y += step * 1.1f;
+        drawRow(2, y, "MIXED RACE (PLAYERS + AI RACERS)"); y += step * 1.1f;
+        drawRow(3, y, "[CANCEL]");
+    }
+    else if (p.menu == MenuMode::HouseStorage && p.activeHouseIdx >= 0 && p.activeHouseIdx < static_cast<int>(gp.houses.size()))
+    {
+        const auto& h = gp.houses[p.activeHouseIdx];
+        DrawText(px + 18, y, sc * 1.1f, h.name + " STORAGE [L:WITHDRAW  R:DEPOSIT]", { 1.0f, 0.88f, 0.32f, 1 });
+        y += step * 1.35f;
+        drawRow(0, y, "COINS:    YOU " + std::to_string(p.coins)    + "  |  HOUSE " + std::to_string(h.storedCoins));    y += step;
+        drawRow(1, y, "MEDKITS:  YOU " + std::to_string(p.medkits)  + "  |  HOUSE " + std::to_string(h.storedMedkits));  y += step;
+        drawRow(2, y, "TREATS:   YOU " + std::to_string(p.treats)   + "  |  HOUSE " + std::to_string(h.storedTreats));   y += step;
+        drawRow(3, y, "WOOD:     YOU " + std::to_string(p.wood)     + "  |  HOUSE " + std::to_string(h.storedWood));     y += step;
+        drawRow(4, y, "ORE:      YOU " + std::to_string(p.minerals) + "  |  HOUSE " + std::to_string(h.storedMinerals)); y += step;
+        drawRow(5, y, "REST AT HOME (FULL HP & STAMINA FOR YOU + DINO)"); y += step;
+        drawRow(6, y, "[CLOSE]");
+    }
+    else if (p.menu == MenuMode::Trade && gp.trade.active)
+    {
+        int side = gp.GetTradeSide(p.playerIndex);
+        if (side >= 0)
+        {
+            const auto& myO  = gp.trade.offers[side];
+            const auto& othO = gp.trade.offers[1 - side];
+            int othIdx = (side == 0) ? gp.trade.pB : gp.trade.pA;
+            DrawText(px + 18, y, sc * 1.05f, "TRADE WITH P" + std::to_string(othIdx + 1) + " [A:TOGGLE DINO/READY  L/R:AMOUNT]", { 0.35f, 0.96f, 0.65f, 1 });
+            y += step * 1.15f;
+            int nDinos = static_cast<int>(p.dinos.size());
+            float ts = step * 0.78f;
+            for (int di = 0; di < nDinos; ++di)
+            {
+                bool selD = (di < static_cast<int>(myO.dinoMask.size()) && myO.dinoMask[di]);
+                drawRow(di, y, std::string(selD ? "[X] " : "[ ] ") + SafeSpecies(gp, p.dinos[di].speciesIdx).name);
+                y += ts;
+            }
+            drawRow(nDinos + 0, y, "OFFER COINS:   " + std::to_string(myO.coins)    + " / " + std::to_string(p.coins)    + "   (THEM: " + std::to_string(othO.coins) + ")"); y += ts;
+            drawRow(nDinos + 1, y, "OFFER MEDKITS: " + std::to_string(myO.medkits)  + " / " + std::to_string(p.medkits)  + "   (THEM: " + std::to_string(othO.medkits) + ")"); y += ts;
+            drawRow(nDinos + 2, y, "OFFER TREATS:  " + std::to_string(myO.treats)   + " / " + std::to_string(p.treats)   + "   (THEM: " + std::to_string(othO.treats) + ")"); y += ts;
+            drawRow(nDinos + 3, y, "OFFER WOOD:    " + std::to_string(myO.wood)     + " / " + std::to_string(p.wood)     + "   (THEM: " + std::to_string(othO.wood) + ")"); y += ts;
+            drawRow(nDinos + 4, y, "OFFER ORE:     " + std::to_string(myO.minerals) + " / " + std::to_string(p.minerals) + "   (THEM: " + std::to_string(othO.minerals) + ")"); y += ts;
+            drawRow(nDinos + 5, y, std::string(myO.ready ? "[READY!] " : "[ACCEPT / READY] ") + (othO.ready ? "(PARTNER READY!)" : "(WAITING...)")); y += ts;
+            drawRow(nDinos + 6, y, "[CANCEL TRADE]");
+        }
     }
     else if (p.menu == MenuMode::QuestBoard)
     {
@@ -873,6 +1021,52 @@ void HudRenderer::DrawPlayerViewportHud(
     DrawText(vp.x + pad + 10, nextY + 32, sc * 0.64f,
         "DPAD-U:INV  D:CARE  R:CMD  L:MAP  Y:RIDE",
         { 0.76f, 0.86f, 0.96f, 0.92f });
+
+    // v2.4: Bareback Bucking / Rodeo Taming Balance Bar & Progress HUD!
+    if (p.tamingWildIdx >= 0 && p.tamingWildIdx < static_cast<int>(gp.wildDinos.size()))
+    {
+        float bw = std::min(vp.w * 0.56f, 380.0f);
+        float bx = vp.x + (vp.w - bw) * 0.5f;
+        float by = vp.y + vp.h * 0.68f;
+        DrawRect(bx - 10, by - 30, bw + 20, 86, { 0.04f, 0.07f, 0.12f, 0.92f });
+        std::string cue = (p.tameBuckDir > 0.0f) ? "<< LEAN LEFT (LS)  [LT/A: GRIP]" : "[LT/A: GRIP]  LEAN RIGHT (LS) >>";
+        DrawText(bx, by - 24, 1.45f, cue, { 1.0f, 0.90f, 0.32f, 1 });
+        // Balance Track + Green Center Safe Zone ([-0.65, +0.65]) + Moving Needle
+        DrawRect(bx, by, bw, 18, { 0.55f, 0.12f, 0.12f, 0.95f });
+        DrawRect(bx + bw * 0.175f, by, bw * 0.65f, 18, { 0.14f, 0.68f, 0.28f, 0.95f });
+        float nx = bx + std::clamp(0.5f + p.tameBalance * 0.5f, 0.02f, 0.98f) * bw;
+        DrawRect(nx - 4, by - 4, 8, 26, { 1.0f, 1.0f, 1.0f, 1.0f });
+        // Tame Progress % Bar
+        int pct = static_cast<int>(std::clamp(p.tameProgress, 0.0f, 1.0f) * 100.0f);
+        DrawText(bx, by + 26, 1.35f, "BAREBACK TAME PROGRESS: " + std::to_string(pct) + "%", { 0.65f, 0.95f, 1.0f, 1 });
+        DrawRect(bx, by + 44, bw, 10, { 0.12f, 0.16f, 0.22f, 0.95f });
+        DrawRect(bx, by + 44, bw * std::clamp(p.tameProgress, 0.0f, 1.0f), 10, { 0.20f, 0.92f, 0.52f, 1.0f });
+    }
+
+    // v2.4: Live OKC Street Dinosaur Race HUD!
+    if (gp.race.active && gp.race.playerInRace[std::clamp(p.playerIndex, 0, MAX_LOCAL_PLAYERS - 1)])
+    {
+        float rx = vp.x + 18.0f, ry = vp.y + 88.0f;
+        int rank = gp.GetPlayerRaceRank(p.playerIndex);
+        int totalR = static_cast<int>(gp.race.aiRacers.size());
+        for (int oi = 0; oi < MAX_LOCAL_PLAYERS; ++oi) if (gp.race.playerInRace[oi]) ++totalR;
+        int cp = gp.race.playerCheckpoint[p.playerIndex];
+        int totalCp = std::max(1, static_cast<int>(gp.race.checkpoints.size()) - 1);
+        DrawRect(rx - 6, ry - 6, 250, 68, { 0.04f, 0.08f, 0.14f, 0.88f });
+        DrawText(rx, ry, 1.55f, "RACE POS: " + std::to_string(rank) + " / " + std::to_string(totalR) + "   CP: " + std::to_string(std::min(cp, totalCp)) + "/" + std::to_string(totalCp), { 1.0f, 0.88f, 0.28f, 1 });
+        char tbuf[32]; std::snprintf(tbuf, sizeof(tbuf), "TIME: %.1fs", gp.race.elapsed);
+        DrawText(rx, ry + 24, 1.45f, tbuf, { 0.72f, 0.96f, 1.0f, 1 });
+        if (gp.race.countdown > 0.0f)
+        {
+            int cd = static_cast<int>(std::ceil(gp.race.countdown));
+            DrawText(vp.x + vp.w * 0.45f, vp.y + vp.h * 0.35f, 4.0f, cd > 0 ? std::to_string(cd) : "GO!", { 1.0f, 0.92f, 0.22f, 1 });
+        }
+    }
+    if (gp.race.finishBannerTimer > 0.0f && !gp.race.finishBanner.empty())
+    {
+        DrawRect(vp.x + vp.w * 0.16f, vp.y + 48.0f, vp.w * 0.68f, 34.0f, { 0.08f, 0.24f, 0.14f, 0.94f });
+        DrawText(vp.x + vp.w * 0.18f, vp.y + 56.0f, 1.6f, gp.race.finishBanner, { 1.0f, 0.94f, 0.42f, 1 });
+    }
 
     DrawMiniMap(vp, gp, p);
 

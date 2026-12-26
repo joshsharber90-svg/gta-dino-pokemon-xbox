@@ -1,5 +1,5 @@
 {
-  "version": "2.3.1",
+  "version": "2.4.0",
   "walkSpeed": 4.8,
   "sprintSpeed": 7.8,
   "dinoRideSpeed": 7.5,
@@ -8,7 +8,7 @@
   "cameraSensitivityY": 1.9,
   "aimFov": 46,
   "deadzone": 0.15,
-  "cityGridHalfExtent": 470,
+  "cityGridHalfExtent": 710,
   "wildDinoCount": 6,
   "predatorAggroRange": 21,
   "predatorChaseSpeed": 12.5,
@@ -29,7 +29,7 @@
   "xpMultiplier": 1,
   "flightSpeed": 22,
   "flightClimbSpeed": 12,
-  "flightMaxAltitude": 120,
+  "flightMaxAltitude": 340,
   "wantedDecaySeconds": 20,
   "policeChaseSpeed": 7.2,
   "policeMaxUnits": 8,
@@ -42,5 +42,12 @@
   "wantedStar4Heat": 385,
   "wantedStar5Heat": 470,
   "playerXpRate": 0.3,
-  "saveSchema": 230
+  "saveSchema": 240,
+  "policeAccuracy": 0.9,
+  "healthRegenDelay": 12,
+  "playerHealthRegenRate": 0.85,
+  "dinoHealthRegenRate": 0.8,
+  "dinoReviveBaseCost": 150,
+  "dinoRevivePerLevelCost": 25,
+  "upgradeCostScale": 1
 }

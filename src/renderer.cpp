@@ -315,13 +315,14 @@ bool Renderer::Init(void* coreWindowUnknown, uint32_t width, uint32_t height, co
 
     D3D11_SAMPLER_DESC sd = {};
     sd.Filter = D3D11_FILTER_ANISOTROPIC;
-    sd.MaxAnisotropy = 8;
+    sd.MaxAnisotropy = 16;
     sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_WRAP;
     sd.MaxLOD = D3D11_FLOAT32_MAX;
     m_device->CreateSamplerState(&sd, &m_linearWrap);
 
     sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
     sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sd.MaxLOD = D3D11_FLOAT32_MAX;
     m_device->CreateSamplerState(&sd, &m_linearClamp);
 
     D3D11_SAMPLER_DESC csd = {};
@@ -618,8 +619,8 @@ HRESULT Renderer::RenderFrame(
         XMStoreFloat4x4(&fcb.lightViewProjFar, lightVPFar);
         fcb.cameraPos = { camPos.x, camPos.y, camPos.z, totalTime };
         fcb.sunDir = { sunDirF.x, sunDirF.y, sunDirF.z, sunIntensity };
-        fcb.sunColor = { sunRgb.x, sunRgb.y, sunRgb.z, 0.0026f };
-        fcb.fogColor = { fogRgb.x, fogRgb.y, fogRgb.z, 95.0f };
+        fcb.sunColor = { sunRgb.x, sunRgb.y, sunRgb.z, 0.00055f };
+        fcb.fogColor = { fogRgb.x, fogRgb.y, fogRgb.z, 560.0f };
         fcb.skyParams = { dayFactor, nearRadius, (0.65f + dayFactor * 0.45f) * gp.cfg.ambientIntensity, nightLampBoost };
         m_ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, &fcb, 0, 0);
 

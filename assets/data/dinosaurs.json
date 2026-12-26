@@ -268,6 +268,168 @@
       "saddleOffsetY": 3.32,
       "saddleOffsetZ": -0.4,
       "strideLength": 3.2
+    },
+    {
+      "id": "dilophosaurus",
+      "name": "Dilophosaurus",
+      "model": "models/dilophosaurus.glb",
+      "targetHeight": 2.35,
+      "baseHp": 145,
+      "baseAttack": 24,
+      "speed": 15.8,
+      "saddleOffsetY": 1.45,
+      "saddleOffsetZ": 0.12,
+      "saddleScale": 0.75,
+      "canFly": false,
+      "roarPitch": 1.38,
+      "tint": [
+        0.32,
+        0.86,
+        0.52
+      ],
+      "armorTiers": [
+        "None",
+        "Leather Vest",
+        "Iron Crest Plate",
+        "Steel Scales",
+        "Titanium Carapace",
+        "Apex Gold"
+      ]
+    },
+    {
+      "id": "carnotaurus",
+      "name": "Carnotaurus",
+      "model": "models/carnotaurus.glb",
+      "targetHeight": 3.35,
+      "baseHp": 215,
+      "baseAttack": 34,
+      "speed": 17.5,
+      "saddleOffsetY": 2.25,
+      "saddleOffsetZ": 0.2,
+      "saddleScale": 1.05,
+      "canFly": false,
+      "roarPitch": 0.88,
+      "tint": [
+        0.88,
+        0.3,
+        0.22
+      ],
+      "armorTiers": [
+        "None",
+        "Leather Harness",
+        "Iron Horn Guard",
+        "Steel Plating",
+        "Titanium Plate",
+        "Apex Gold"
+      ]
+    },
+    {
+      "id": "pachycephalosaurus",
+      "name": "Pachycephalosaurus",
+      "model": "models/pachycephalosaurus.glb",
+      "targetHeight": 2.2,
+      "baseHp": 185,
+      "baseAttack": 30,
+      "speed": 13.8,
+      "saddleOffsetY": 1.4,
+      "saddleOffsetZ": 0.1,
+      "saddleScale": 0.8,
+      "canFly": false,
+      "roarPitch": 1.22,
+      "tint": [
+        0.88,
+        0.68,
+        0.36
+      ],
+      "armorTiers": [
+        "None",
+        "Leather Pad",
+        "Iron Dome Cap",
+        "Steel Ram Plate",
+        "Titanium Shell",
+        "Apex Gold"
+      ]
+    },
+    {
+      "id": "allosaurus",
+      "name": "Allosaurus",
+      "model": "models/allosaurus.glb",
+      "targetHeight": 3.85,
+      "baseHp": 260,
+      "baseAttack": 40,
+      "speed": 15.2,
+      "saddleOffsetY": 2.55,
+      "saddleOffsetZ": 0.22,
+      "saddleScale": 1.18,
+      "canFly": false,
+      "roarPitch": 0.78,
+      "tint": [
+        0.38,
+        0.54,
+        0.74
+      ],
+      "armorTiers": [
+        "None",
+        "Leather Saddle",
+        "Iron Scale Guard",
+        "Steel Warplate",
+        "Titanium Armor",
+        "Apex Gold"
+      ]
+    },
+    {
+      "id": "diplodocus",
+      "name": "Diplodocus",
+      "model": "models/diplodocus.glb",
+      "targetHeight": 5.8,
+      "baseHp": 390,
+      "baseAttack": 36,
+      "speed": 11.4,
+      "saddleOffsetY": 3.35,
+      "saddleOffsetZ": 0.15,
+      "saddleScale": 1.65,
+      "canFly": false,
+      "roarPitch": 0.54,
+      "tint": [
+        0.72,
+        0.74,
+        0.52
+      ],
+      "armorTiers": [
+        "None",
+        "Leather Howdah",
+        "Iron Rib Guard",
+        "Steel Bastion",
+        "Titanium Fortress",
+        "Apex Gold"
+      ]
+    },
+    {
+      "id": "quetzalcoatlus",
+      "name": "Quetzalcoatlus",
+      "model": "models/quetzalcoatlus.glb",
+      "targetHeight": 3.4,
+      "baseHp": 230,
+      "baseAttack": 32,
+      "speed": 23.5,
+      "saddleOffsetY": 1.65,
+      "saddleOffsetZ": 0.1,
+      "saddleScale": 1.05,
+      "canFly": true,
+      "roarPitch": 1.12,
+      "tint": [
+        0.86,
+        0.68,
+        0.32
+      ],
+      "armorTiers": [
+        "None",
+        "Aero Leather",
+        "Light Iron",
+        "Sky Steel",
+        "Titanium Wings",
+        "Apex Gold"
+      ]
     }
   ]
 }

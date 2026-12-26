@@ -1,21 +1,21 @@
 {
   "schemaVersion": 1,
-  "contentVersion": "2.3.1",
-  "minEngineVersion": "2.3.0.0",
+  "contentVersion": "2.4.0",
+  "minEngineVersion": "2.4.0.0",
   "baseUrl": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/",
   "notes": "v2.3.1 Wi-Fi content update for v2.3.0.0 Xbox Series S: crisp 2048x2048 OKC ground texture with asphalt/curbs/grass/canal detail + readable street & landmark labels for minimap, expanded 3D OKC skyline in okc_layout.json with zero road/building overlaps, and Frame 1 Spinosaurus aggro range polish in game_config.json.",
   "files": [
     {
       "path": "data/game_config.json",
       "version": "2.3.1",
-      "sha256": "d1ad384744278ab4a268703abdfd7e95c1029dab982daaca52ae4c6256488b48",
-      "size": 1088
+      "sha256": "789347b8c038da82ebdd2e6da7f079b7a0cf5dc30668b6bb7a0548273b1f5d30",
+      "size": 1288
     },
     {
       "path": "data/dinosaurs.json",
       "version": "2.3.0",
-      "sha256": "033cd4a12542be496c0b8e7d7f619c859b60e5d9bdd6a16cbaf498d7780ce2da",
-      "size": 5753
+      "sha256": "c78de802e0b3b5fcd74e00f754bdd0a336b9c9afc166368f37c3f953f5d2189a",
+      "size": 9203
     },
     {
       "path": "data/shops.json",
@@ -32,8 +32,8 @@
     {
       "path": "data/okc_layout.json",
       "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/data/okc_layout.json",
-      "sha256": "50f70b7dea66e19250c93eb0803b2ff39aeece7343660c088bb5220d76cd4e4d",
-      "size": 48084,
+      "sha256": "c444cd059cda423fae5ef0892f196d142d3f0e1bededda0a845fcc3b79eb4a06",
+      "size": 47788,
       "version": "2.3.1"
     },
     {
@@ -48,6 +48,66 @@
       "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/models/dino_egg.glb",
       "sha256": "2f220f4132d482c10cd52f45801cdf930b1567f8d6a75100463c939d4d07aeba",
       "size": 67068
+    },
+    {
+      "path": "textures/okc_ground.jpg",
+      "sha256": "53a755900734a58920eae0d80ab277b851b45dd0574ec6ae96bfcc41784491eb",
+      "size": 532640
+    },
+    {
+      "path": "textures/okc_roadmap.jpg",
+      "sha256": "2531549c6a81914f0ba9ea78385e22600f1d9538d9cdfa86fee9a468d120bc01",
+      "size": 472137
+    },
+    {
+      "path": "textures/okc_storefronts.jpg",
+      "sha256": "1484eb08714a1c0a470c0831e892dd606909e6ac7ad0ffd245d8b788cd8f7138",
+      "size": 835489
+    },
+    {
+      "path": "shaders/pbr.hlsl",
+      "sha256": "db71be7228a8ded59e1501cb28001b49fa7b56acfb9681de07bc22cbb2769584",
+      "size": 18424
+    },
+    {
+      "path": "models/saddle.glb",
+      "sha256": "38dc3a00ecae140ce67a38317e6ecf4d5ea6563e37c09916bf0dced55c87bc33",
+      "size": 132800
+    },
+    {
+      "path": "models/soldier.glb",
+      "sha256": "92dcc6be483bd9d009527db10b47730597418d58542c0ade00798ba28ddd0f41",
+      "size": 329580
+    },
+    {
+      "path": "models/dilophosaurus.glb",
+      "sha256": "e63c761f0549e8aaab5c6bc1f04f3e84f0575d9e5d269dbf1ab9071cead5b0c0",
+      "size": 1217748
+    },
+    {
+      "path": "models/carnotaurus.glb",
+      "sha256": "e654b38c70606a0934b38023f2e78778e96ef6e13e75c62d1fa7d42f800cdb25",
+      "size": 1237484
+    },
+    {
+      "path": "models/pachycephalosaurus.glb",
+      "sha256": "fb183decaa24349b21d97612d494c5c60b4dd6155dc4021757cc0592dd56b57a",
+      "size": 1217760
+    },
+    {
+      "path": "models/allosaurus.glb",
+      "sha256": "285fa3c49c1002e479fdcfdab8b8d8d8cf68f81b3e12516e9a8964550711fc5a",
+      "size": 1237412
+    },
+    {
+      "path": "models/diplodocus.glb",
+      "sha256": "1fdab1477dc56a3bdfbd8f0596f1563d845a62da9de5a01e4a5de0cf87227318",
+      "size": 1288504
+    },
+    {
+      "path": "models/quetzalcoatlus.glb",
+      "sha256": "5f6fe7fd48952b6d21f7014208c09079d7205567f844b5c93673b5cbdb749f55",
+      "size": 1080308
     }
   ],
   "version": "2.3.1"

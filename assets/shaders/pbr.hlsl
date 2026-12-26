@@ -212,6 +212,26 @@ float3 SampleSkyColor(float3 dir)
     return lerp(nightTint + rawSky * 0.08f, dayCol, saturate(dayF));
 }
 
+
+float Hash21(float2 p)
+{
+    p = frac(p * float2(123.34f, 456.21f));
+    p += dot(p, p + 45.32f);
+    return frac(p.x * p.y);
+}
+
+float ValueNoise2D(float2 p)
+{
+    float2 i = floor(p);
+    float2 f = frac(p);
+    float2 u = f * f * (3.0f - 2.0f * f);
+    float a = Hash21(i);
+    float b = Hash21(i + float2(1.0f, 0.0f));
+    float c = Hash21(i + float2(0.0f, 1.0f));
+    float d = Hash21(i + float2(1.0f, 1.0f));
+    return lerp(lerp(a, b, u.x), lerp(c, d, u.x), u.y);
+}
+
 float4 MainPS(VSOutput input) : SV_TARGET
 {
     float4 baseSample = float4(1.0f, 1.0f, 1.0f, 1.0f);
@@ -265,6 +285,88 @@ float4 MainPS(VSOutput input) : SV_TARGET
 
     float3 camVec = gCameraPos.xyz - input.worldPos;
     float camDist = length(camVec);
+
+    // v2.4.0 Video-level up-close world-space micro-detail for grass, asphalt, concrete & facades
+    float detailFade = saturate(1.0f - (camDist - 16.0f) / 48.0f);
+    if (detailFade > 0.01f && gExtraFlags.y < 0.5f && gTexFlags.w < 0.1f)
+    {
+        float2 wp = input.worldPos.xz;
+        if (input.worldNormal.y > 0.85f && input.worldPos.y < 0.65f)
+        {
+            float nMacro = ValueNoise2D(wp * 0.42f);
+            float nMid   = ValueNoise2D(wp * 3.8f);
+            float nFine  = ValueNoise2D(wp * 16.5f);
+            float nMicro = ValueNoise2D(wp * 42.0f);
+            bool isGrass = (albedo.g > albedo.r * 1.12f && albedo.g > albedo.b * 1.12f);
+            bool isWater = (albedo.b > albedo.r * 1.25f && albedo.b > albedo.g * 1.02f);
+            if (isGrass)
+            {
+                // Multi-octave grass blades, sun-kissed tips, soil depth & dew specular
+                float blades = saturate(nFine * 0.55f + nMicro * 0.45f);
+                float patch  = (nMacro - 0.5f) * 0.24f + (nMid - 0.5f) * 0.14f;
+                float3 lushTip  = albedo * float3(1.18f, 1.26f, 0.92f);
+                float3 soilRoot = albedo * float3(0.62f, 0.58f, 0.42f);
+                float3 grassCol = lerp(soilRoot, lushTip, blades) * (1.0f + patch);
+                albedo = lerp(albedo, grassCol, detailFade * 0.82f);
+                float gx = (ValueNoise2D(wp * 18.0f + float2(0.15f, 0.0f)) - nFine) * 1.4f;
+                float gz = (ValueNoise2D(wp * 18.0f + float2(0.0f, 0.15f)) - nFine) * 1.4f;
+                N = normalize(N + float3(gx, 0.0f, gz) * detailFade * 0.42f);
+                roughness = clamp(lerp(roughness, 0.58f + (1.0f - blades) * 0.34f, detailFade * 0.75f), 0.22f, 0.98f);
+            }
+            else if (isWater)
+            {
+                // v2.4 Realistic Animated OKC Water (Bricktown Canal, Myriad & Scissortail Ponds)
+                float t = gCameraPos.w;
+                float2 w1 = wp * 0.65f + float2(t * 0.35f, t * 0.22f);
+                float2 w2 = wp * 1.45f + float2(-t * 0.28f, t * 0.41f);
+                float2 w3 = wp * 3.10f + float2(t * 0.55f, -t * 0.48f);
+                float h1 = sin(w1.x * 2.1f + cos(w1.y * 1.9f)) * 0.5f + cos(w2.x * 1.7f - w2.y * 2.3f) * 0.35f;
+                float h2 = (ValueNoise2D(w3) - 0.5f) * 0.65f;
+                float wx = cos(w1.x * 2.1f) * 0.26f - sin(w2.x * 1.7f) * 0.20f + h2 * 0.28f;
+                float wz = -sin(w1.y * 1.9f) * 0.26f + cos(w2.y * 2.3f) * 0.20f + (ValueNoise2D(w3 + float2(1.7f, 0.9f)) - 0.5f) * 0.28f;
+                N = normalize(float3(wx, 1.0f, wz));
+                float3 Vw = normalize(camVec);
+                float fresW = pow(saturate(1.0f - max(dot(N, Vw), 0.0f)), 4.0f);
+                float3 deepWater = float3(0.02f, 0.11f, 0.18f);
+                float3 shallowTeal = float3(0.05f, 0.24f, 0.30f);
+                albedo = lerp(deepWater, shallowTeal, saturate(0.45f + h1 * 0.35f));
+                metallic = 0.05f;
+                roughness = 0.06f + saturate(abs(h2)) * 0.08f;
+                // Add crisp Fresnel sky tint directly via albedo boost for grazing angles
+                albedo = lerp(albedo, float3(0.32f, 0.52f, 0.68f), fresW * 0.48f);
+            }
+            else if (!isWater)
+            {
+                float lum = dot(albedo, float3(0.299f, 0.587f, 0.114f));
+                if (lum < 0.14f)
+                {
+                    // Asphalt aggregate grain & subtle micro-sparkle
+                    float agg = (nMicro - 0.5f) * 0.30f + (nFine - 0.5f) * 0.18f + (nMacro - 0.5f) * 0.10f;
+                    albedo = max(albedo * (1.0f + agg * detailFade), 0.004f);
+                    float ax = (ValueNoise2D(wp * 28.0f + float2(0.1f, 0.0f)) - nMicro) * 0.9f;
+                    float az = (ValueNoise2D(wp * 28.0f + float2(0.0f, 0.1f)) - nMicro) * 0.9f;
+                    N = normalize(N + float3(ax, 0.0f, az) * detailFade * 0.28f);
+                    roughness = clamp(lerp(roughness, 0.56f + nFine * 0.32f, detailFade * 0.7f), 0.35f, 0.96f);
+                }
+                else
+                {
+                    // Concrete sidewalk grain & subtle expansion joints every 2.0m
+                    float2 joint = abs(frac(wp * 0.5f) - 0.5f);
+                    float seam = smoothstep(0.475f, 0.495f, max(joint.x, joint.y));
+                    float grain = (nFine - 0.5f) * 0.14f + (nMicro - 0.5f) * 0.10f;
+                    albedo = max(albedo * (1.0f + grain * detailFade) * (1.0f - seam * 0.18f * detailFade), 0.01f);
+                    roughness = clamp(roughness + (nFine - 0.5f) * 0.12f * detailFade, 0.30f, 0.96f);
+                }
+            }
+        }
+        else if (abs(input.worldNormal.y) < 0.45f)
+        {
+            // Subtle crisp architectural grain on close building facades
+            float2 fp = float2(input.worldPos.x + input.worldPos.z, input.worldPos.y);
+            float fg = (ValueNoise2D(fp * 6.5f) - 0.5f) * 0.10f;
+            albedo = max(albedo * (1.0f + fg * detailFade * 0.65f), 0.005f);
+        }
+    }
     float3 V = camVec / max(camDist, 0.0001f);
     float3 L = normalize(gSunDir.xyz);
     float3 H = normalize(V + L);
@@ -299,12 +401,12 @@ float4 MainPS(VSOutput input) : SV_TARGET
     float specIblScale = (1.0f - roughness) * (1.0f - roughness);
     float3 ambient = (kD_ibl * albedo * hemiIrradiance * 0.92f) + (F_ibl * skySpec * specIblScale * 0.55f);
 
-    // Glass Fresnel specular boost for car windshields & storefronts
+    // Solid reflective glass skyscrapers & windshields (never see-through/clear!)
     if (gExtraFlags.y > 0.5f)
     {
-        float fresnelGlass = pow(saturate(1.0f - NdotV), 3.0f);
-        ambient += skySpec * (0.28f + 0.72f * fresnelGlass);
-        alpha = saturate(max(alpha, 0.28f + 0.52f * fresnelGlass));
+        float fresnelGlass = pow(saturate(1.0f - NdotV), 2.5f);
+        ambient += skySpec * (0.22f + 0.65f * fresnelGlass);
+        alpha = 1.0f;
     }
 
     float emissive = gTexFlags.w;
@@ -313,9 +415,9 @@ float4 MainPS(VSOutput input) : SV_TARGET
 
     float3 color = ambient + Lo + albedo * emissive;
 
-    // Atmospheric distance fog
+    // Subtle atmospheric horizon haze (max 0.34 so distant OKC skyline stays 100% solid & crisp!)
     float fogFactor = 1.0f - exp(-max(camDist - gFogColor.w, 0.0f) * gSunColor.w);
-    fogFactor = saturate(fogFactor * 0.82f);
+    fogFactor = saturate(fogFactor * 0.34f);
     color = lerp(color, gFogColor.rgb, fogFactor);
 
     return float4(max(color, 0.0f), alpha);

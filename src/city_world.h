@@ -25,6 +25,7 @@ enum class StaticMatBucket
     Water,
     RedAccent,
     SatelliteGround,
+    StorefrontSign,
     Count
 };
 
@@ -92,6 +93,15 @@ private:
         std::vector<uint32_t> indices;
     };
 
+    void AddStorefrontSign(
+        BucketBuild buckets[],
+        const XMFLOAT3& center,
+        float width,
+        float height,
+        int faceDir,
+        int atlasIdx
+    );
+
     void AddBatchedBox(
         BucketBuild buckets[],
         StaticMatBucket bucket,
@@ -111,7 +121,7 @@ private:
 
     GltfModel* GetSpeciesModel(const GameplayState& gp, int speciesIdx);
     void DrawHeldWeapon(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11ShaderResourceView* fallbackWhite, const XMMATRIX& handWorld, ToolSlot tool, bool shadowPass) const;
-    void DrawDetailedVehicle(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11ShaderResourceView* fallbackWhite, const XMFLOAT3& pos, float yaw, float wheelSpin, const XMFLOAT4& bodyColor, bool isPolice, float sirenPhase, bool shadowPass) const;
+    void DrawDetailedVehicle(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11ShaderResourceView* fallbackWhite, const XMFLOAT3& pos, float yaw, float wheelSpin, const XMFLOAT4& bodyColor, bool isPolice, float sirenPhase, bool shadowPass, VehicleKind kind = VehicleKind::Sedan, float speed = 0.0f, float steer = 0.0f) const;
 
     BatchedStaticMesh m_batches[static_cast<int>(StaticMatBucket::Count)];
     PbrMaterial m_materials[static_cast<int>(StaticMatBucket::Count)];
@@ -126,8 +136,8 @@ private:
 
     // Models
     GltfModel m_playerModel;
-    GltfModel m_carModel;
     GltfModel m_eggModel;
+    GltfModel m_saddleModel;
     std::unordered_map<std::string, std::unique_ptr<GltfModel>> m_dinoModels;
 
     int m_playerIdle = -1;

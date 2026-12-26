@@ -72,7 +72,9 @@ struct GltfAnimation
 struct UpperBodyPose
 {
     bool active = false;
+    XMFLOAT3 spineEuler    = { 0.0f, 0.0f, 0.0f };
     XMFLOAT3 chestEuler    = { 0.0f, 0.0f, 0.0f };
+    XMFLOAT3 headEuler     = { 0.0f, 0.0f, 0.0f };
     XMFLOAT3 armREuler     = { 0.0f, 0.0f, 0.0f };
     XMFLOAT3 foreArmREuler = { 0.0f, 0.0f, 0.0f };
     XMFLOAT3 armLEuler     = { 0.0f, 0.0f, 0.0f };
@@ -86,7 +88,10 @@ public:
     int FindAnimation(const std::string& substr) const;
     void UpdateAnimation(int animIndex, float timeSec);
     void ApplyUpperBodyPose(const UpperBodyPose& pose);
+    void ApplyDinoAmbientPose(float timeSec, float seed, bool isHerbivore, bool isFlyer, bool isMoving, float speed);
     XMMATRIX GetJointWorldMatrix(const char* nameSubstr) const;
+    XMMATRIX GetRightHandWorldMatrix(const XMMATRIX& modelRootWorld) const;
+    XMMATRIX GetLeftHandWorldMatrix(const XMMATRIX& modelRootWorld) const;
     void Draw(
         ID3D11DeviceContext* ctx,
         ID3D11Buffer* objectCB,
