@@ -1174,7 +1174,7 @@ void CityWorld::Draw(
         {
             PbrMaterial signM; signM.baseColorFactor = (h.ownerPlayerIdx < 0) ? XMFLOAT4{ 0.98f, 0.80f, 0.14f, 1.0f } : XMFLOAT4{ 0.18f, 0.92f, 0.42f, 1.0f };
             signM.emissiveBoost = 0.55f;
-            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.14f, 1.4f, 0.14f) * XMMatrixTranslation(h.pos.x - 5.2f, 0.7f, h.pos.z + 8.5f), m_materials[static_cast<int>(StaticMatBucket::DarkMetal)], shadowPass);
+            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.14f, 1.4f, 0.14f) * XMMatrixTranslation(h.pos.x - 5.2f, 0.7f, h.pos.z + 8.5f), m_materials[static_cast<int>(StaticMatBucket::LampPole)], shadowPass);
             DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.5f, 0.85f, 0.12f) * XMMatrixTranslation(h.pos.x - 5.2f, 1.45f, h.pos.z + 8.5f), signM, false);
         }
         // Active OKC Dino Race Glowing 3D Checkpoint Gate!
