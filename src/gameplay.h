@@ -191,6 +191,7 @@ struct EggPickup
     XMFLOAT3 pos = { 0, 0, 0 };
     bool collected = false;
     float respawnTimer = 0.0f;
+    int spotIndex = -1;
 };
 
 struct ResourceNode
@@ -1015,6 +1016,11 @@ public:
     std::vector<WildDino> wildDinos;
     std::vector<Pedestrian> pedestrians;
     std::vector<EggPickup> eggs;
+    std::vector<int> recentEggSpots;
+    int PickFreshEggSpot(const std::vector<int>& activeSpots);
+    std::vector<DestructibleBuilding> destructibleBuildings;
+    bool buildingMeshDirty = false;
+    void DamageDestructibleBuildingAt(const XMFLOAT3& impactPos, const XMFLOAT3& normal, float damageAmount, float hitHeight, PlayerState* attacker, AudioEngine& audio);
     std::mt19937 eggRng;
     std::vector<int> eggSpeciesBag;
     bool eggRngSeeded = false;

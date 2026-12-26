@@ -2491,7 +2491,7 @@ void CityWorld::Draw(
             }
             for (const auto& wd : gp.wildDinos)
             {
-                if (!wd.alive) continue;
+                if (wd.tamed || wd.hp <= 0.0f) continue;
                 float gy = physics::GetSurfaceHeight(wd.pos.x, wd.pos.z, wd.pos.y);
                 XMMATRIX shW = XMMatrixScaling(3.2f, 4.4f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixRotationY(wd.yaw) * XMMatrixTranslation(wd.pos.x, gy + 0.04f, wd.pos.z);
                 DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.62f });
