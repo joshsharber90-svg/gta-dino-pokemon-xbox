@@ -211,7 +211,7 @@ void CityWorld::ResetGpuResources()
     m_playerModel = GltfModel{};
     m_eggModel = GltfModel{};
     m_saddleModel = GltfModel{};
-    for (int ci = 0; ci < 6; ++ci) m_carModels[ci] = GltfModel{};
+    for (int ci = 0; ci < 12; ++ci) m_carModels[ci] = GltfModel{};
     m_dinoModels.clear();
     m_playerIdle = m_playerWalk = m_playerRun = m_playerRide = -1;
 }
@@ -1144,6 +1144,12 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
     m_carModels[3].Load(device, ctx, resolver.Resolve("models/car_concept.glb"));
     m_carModels[4].Load(device, ctx, resolver.Resolve("models/car_muscle.glb"));
     m_carModels[5].Load(device, ctx, resolver.Resolve("models/car_police.glb"));
+    m_carModels[6].Load(device, ctx, resolver.Resolve("models/car_hatchback.glb"));
+    m_carModels[7].Load(device, ctx, resolver.Resolve("models/car_wagon.glb"));
+    m_carModels[8].Load(device, ctx, resolver.Resolve("models/car_van.glb"));
+    m_carModels[9].Load(device, ctx, resolver.Resolve("models/car_minivan.glb"));
+    m_carModels[10].Load(device, ctx, resolver.Resolve("models/car_streetcoupe.glb"));
+    m_carModels[11].Load(device, ctx, resolver.Resolve("models/car_offroad.glb"));
 
     for (const auto& sp : gp.species)
     {
@@ -1551,7 +1557,7 @@ void CityWorld::DrawDetailedVehicle(
 {
     (void)wheelSpin;
     if (isPolice) kind = VehicleKind::PoliceInterceptor;
-    int modelIdx = std::clamp(static_cast<int>(kind), 0, 5);
+    int modelIdx = std::clamp(static_cast<int>(kind), 0, 11);
     const GltfModel& mdl = m_carModels[modelIdx].IsLoaded() ? m_carModels[modelIdx] : m_carModels[0];
 
     // Real suspension pitch/roll + subtle road bounce!

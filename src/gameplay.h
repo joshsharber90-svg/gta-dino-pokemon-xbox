@@ -245,7 +245,7 @@ struct ShellCasing
     float life = 3.2f;
 };
 
-enum class VehicleKind { Sedan = 0, PickupTruck = 1, SUV = 2, SportsCoupe = 3, MuscleCar = 4, BoxTruck = 4, PoliceInterceptor = 5 };
+enum class VehicleKind { Sedan = 0, PickupTruck = 1, SUV = 2, SportsCoupe = 3, MuscleCar = 4, BoxTruck = 4, PoliceInterceptor = 5, Hatchback = 6, StationWagon = 7, DeliveryVan = 8, Minivan = 9, StreetCoupe = 10, OffRoad4x4 = 11, Count = 12 };
 
 struct CarImpact
 {
@@ -998,108 +998,3 @@ public:
     XMFLOAT3 myriadPos       = { -457.5f, 0.0f, -232.5f }; // Myriad Botanical Gardens & Crystal Bridge
     XMFLOAT3 scissortailPos  = { -292.5f, 0.0f,  210.0f }; // Scissortail Park & Skydance Bridge
     XMFLOAT3 bricktownPos    = {  408.0f, 0.0f,  -90.0f }; // Bricktown & Bricktown Canal
-    XMFLOAT3 autoAlleyPos    = {   15.0f, 0.0f, -615.0f }; // Automobile Alley (Broadway Ave)
-    XMFLOAT3 wdShopPos       = {   60.0f, 0.0f,  562.5f }; // 807 SE 83rd St, OKC (WD Distributing!)
-    XMFLOAT3 housePlotPos    = {  202.5f, 0.0f, -187.5f }; // Player Home Plot near Downtown/Bricktown
-    XMFLOAT3 questBoardPos[2] = { { 18.0f, 0.0f, -192.0f }, { 337.5f, 0.0f, -90.0f } };
-
-    std::vector<EvolutionStageDef> stages;
-    std::vector<DinoSpeciesDef> species;
-    std::vector<ShopDef> shops;
-    std::vector<QuestDef> quests;
-    std::vector<QuestProgress> questProgress;
-
-    GameConfig cfg;
-    float userCameraSensMul = 1.0f;
-    float userSoundVolume = 1.0f;
-    bool  userGoreEffects = true;
-    bool  newGameConfirmArmed = false;
-
-    std::vector<CareerChapterDef> careerChapters;
-    int  careerChapter = 0;
-    int  careerStage = 0;
-    int  careerStageProgress = 0;
-    bool careerActive = false;
-    int  careerProgress = 0;
-    const CareerStageDef* GetActiveCareerStage() const;
-    bool GetWaterSurfaceY(float x, float z, float& outWaterY) const;
-
-    PlayerState players[MAX_LOCAL_PLAYERS];
-    std::vector<WildDino> wildDinos;
-    std::vector<Pedestrian> pedestrians;
-    std::vector<EggPickup> eggs;
-    std::vector<int> recentEggSpots;
-    int PickFreshEggSpot(const std::vector<int>& activeSpots);
-    struct SavedBuildingState
-    {
-        int id = -1;
-        float hp = 0.0f;
-        float maxHp = 0.0f;
-        int damageStage = 0;
-        bool collapsing = false;
-        bool collapsed = false;
-        float rebuildDaysDone = 0.0f;
-        float rebuildDaysTotal = 0.0f;
-    };
-    std::vector<DestructibleBuilding> destructibleBuildings;
-    std::vector<SavedBuildingState> pendingLoadedBuildings;
-    bool buildingMeshDirty = false;
-    void DamageDestructibleBuildingAt(const XMFLOAT3& impactPos, const XMFLOAT3& normal, float damageAmount, float hitHeight, PlayerState* attacker, AudioEngine& audio);
-    std::mt19937 eggRng;
-    std::vector<int> eggSpeciesBag;
-    bool eggRngSeeded = false;
-    float policeWaveTimer = 0.0f;
-    std::vector<ResourceNode> resources;
-    std::vector<DebrisChunk> debris;
-    std::vector<DustPlume> dustPlumes;
-    std::vector<SkidMark> skidMarks;
-    std::vector<BulletTracer> bulletTracers;
-    std::vector<MuzzleFlash> muzzleFlashes;
-    std::vector<ImpactSpark> impactSparks;
-    std::vector<WoodLogPickup> woodLogPickups;
-    std::vector<ShellCasing> shellCasings;
-    std::vector<WorldVehicle> vehicles;
-    std::vector<MedkitPickup> medkitPickups;
-
-    // Oversized Instanced Paycom Center Battle Arena (160m x 160m stadium far from city map)
-    static constexpr float ARENA_INST_X = 2400.0f;
-    static constexpr float ARENA_INST_Z = 0.0f;
-    static constexpr float ARENA_INST_RADIUS = 76.0f;
-    static constexpr float HOUSE_INST_X      = -2400.0f;
-    static constexpr float HOUSE_INST_Z_STEP = 80.0f;
-    static constexpr float WORLD_MIN_X = -1150.0f;
-    static constexpr float WORLD_MAX_X =  1150.0f;
-    static constexpr float WORLD_MIN_Z = -1450.0f;
-    static constexpr float WORLD_MAX_Z =   720.0f;
-    std::vector<ExplosionFx> explosions;
-    std::vector<BuildingDamageSite> damageSites;
-    std::vector<PoliceUnit> policeUnits;
-    std::vector<CashPickup> cashPickups;
-    std::vector<BloodParticle> bloodParticles;
-    std::vector<BloodDecal> bloodDecals;
-    CityIncident incident;
-
-    float incidentCooldown = 25.0f;
-
-    int  ScaleDinoGrowthXp(int xpGain) const;
-
-private:
-    void AwardXp(PlayerState& p, int xpGain, AudioEngine& audio);
-    void AwardDinoXp(PlayerState& p, OwnedDino& d, int xpGain, AudioEngine& audio);
-    void AdvanceQuest(PlayerState& p, const std::string& targetType, int delta, AudioEngine& audio);
-    void AdvanceCareer(PlayerState& p, const std::string& targetType, int delta, AudioEngine& audio);
-    void HandleMenuInput(
-        PlayerState& p,
-        const PlayerInputState& in,
-        AudioEngine& audio,
-        bool& outRequestSave,
-        bool& outRequestUpdateCheck,
-        bool& outRequestExit,
-        bool& outRequestNewGame,
-        float& inOutDaySpeed
-    );
-    void HandleMountToggle(PlayerState& p, AudioEngine& audio);
-    void HandleContextAction(PlayerState& p, AudioEngine& audio);
-    void HandleToolOrAttack(PlayerState& p, AudioEngine& audio);
-    void UpdateLookAtPrompt(PlayerState& p, const XMFLOAT3& camPos, const XMFLOAT3& camFwd);
-};

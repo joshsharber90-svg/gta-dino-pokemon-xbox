@@ -331,14 +331,20 @@ void GameplayState::InitVehicles()
             v.waypoints[prev].y + (v.waypoints[v.nextWp].y - v.waypoints[prev].y) * t
         };
         v.yaw = std::atan2(v.waypoints[v.nextWp].x - v.pos.x, v.waypoints[v.nextWp].y - v.pos.z);
-        static const VehicleKind kTrafficKinds[5] = { VehicleKind::Sedan, VehicleKind::PickupTruck, VehicleKind::SUV, VehicleKind::MuscleCar, VehicleKind::SportsCoupe };
-        v.kind = kTrafficKinds[i % 5];
+        static const VehicleKind kTrafficKinds[11] = { VehicleKind::Sedan, VehicleKind::PickupTruck, VehicleKind::SUV, VehicleKind::MuscleCar, VehicleKind::SportsCoupe, VehicleKind::Hatchback, VehicleKind::StationWagon, VehicleKind::DeliveryVan, VehicleKind::Minivan, VehicleKind::StreetCoupe, VehicleKind::OffRoad4x4 };
+        v.kind = kTrafficKinds[i % 11];
         switch (v.kind)
         {
         case VehicleKind::SportsCoupe: v.maxSpeed = 42.0f; v.accelRate = 30.0f; v.turnRate = 2.85f; v.mass = 1.00f; v.maxHp = 100.0f; v.halfW = 0.96f; v.halfL = 2.22f; break;
         case VehicleKind::MuscleCar:   v.maxSpeed = 36.0f; v.accelRate = 26.5f; v.turnRate = 2.55f; v.mass = 1.25f; v.maxHp = 120.0f; v.halfW = 1.02f; v.halfL = 2.30f; break;
         case VehicleKind::SUV:         v.maxSpeed = 25.0f; v.accelRate = 16.5f; v.turnRate = 2.05f; v.mass = 1.85f; v.maxHp = 150.0f; v.halfW = 1.04f; v.halfL = 2.38f; break;
         case VehicleKind::PickupTruck: v.maxSpeed = 24.0f; v.accelRate = 15.5f; v.turnRate = 1.95f; v.mass = 2.15f; v.maxHp = 170.0f; v.halfW = 1.05f; v.halfL = 2.48f; break;
+        case VehicleKind::StreetCoupe: v.maxSpeed = 40.0f; v.accelRate = 28.5f; v.turnRate = 2.75f; v.mass = 1.08f; v.maxHp = 110.0f; v.halfW = 0.96f; v.halfL = 2.22f; break;
+        case VehicleKind::Hatchback:   v.maxSpeed = 29.0f; v.accelRate = 21.5f; v.turnRate = 2.65f; v.mass = 0.95f; v.maxHp = 105.0f; v.halfW = 0.92f; v.halfL = 2.08f; break;
+        case VehicleKind::StationWagon:v.maxSpeed = 27.0f; v.accelRate = 18.5f; v.turnRate = 2.25f; v.mass = 1.35f; v.maxHp = 130.0f; v.halfW = 0.98f; v.halfL = 2.36f; break;
+        case VehicleKind::DeliveryVan: v.maxSpeed = 23.0f; v.accelRate = 14.5f; v.turnRate = 1.85f; v.mass = 2.30f; v.maxHp = 185.0f; v.halfW = 1.06f; v.halfL = 2.52f; break;
+        case VehicleKind::Minivan:     v.maxSpeed = 25.0f; v.accelRate = 16.5f; v.turnRate = 2.05f; v.mass = 1.65f; v.maxHp = 145.0f; v.halfW = 1.02f; v.halfL = 2.44f; break;
+        case VehicleKind::OffRoad4x4:  v.maxSpeed = 28.0f; v.accelRate = 19.5f; v.turnRate = 2.20f; v.mass = 2.00f; v.maxHp = 175.0f; v.halfW = 1.06f; v.halfL = 2.42f; break;
         default:                       v.maxSpeed = 27.0f; v.accelRate = 19.0f; v.turnRate = 2.35f; v.mass = 1.15f; v.maxHp = 115.0f; v.halfW = 0.98f; v.halfL = 2.24f; break;
         }
         v.hp = v.maxHp;
@@ -363,8 +369,8 @@ void GameplayState::InitVehicles()
         WorldVehicle v;
         v.pos = parkedSpots[i];
         v.yaw = (i % 2 == 0) ? 1.57f : 0.0f;
-        static const VehicleKind kParkedKinds[6] = { VehicleKind::MuscleCar, VehicleKind::PickupTruck, VehicleKind::SUV, VehicleKind::PoliceInterceptor, VehicleKind::SportsCoupe, VehicleKind::Sedan };
-        v.kind = (i == 3) ? VehicleKind::PoliceInterceptor : kParkedKinds[i % 6];
+        static const VehicleKind kParkedKinds[12] = { VehicleKind::MuscleCar, VehicleKind::PickupTruck, VehicleKind::SUV, VehicleKind::PoliceInterceptor, VehicleKind::SportsCoupe, VehicleKind::Sedan, VehicleKind::Hatchback, VehicleKind::StationWagon, VehicleKind::DeliveryVan, VehicleKind::Minivan, VehicleKind::StreetCoupe, VehicleKind::OffRoad4x4 };
+        v.kind = (i == 3) ? VehicleKind::PoliceInterceptor : kParkedKinds[i % 12];
         v.isPolice = (v.kind == VehicleKind::PoliceInterceptor);
         switch (v.kind)
         {
@@ -6691,16 +6697,16 @@ void GameplayState::SpawnAutoAlleyDealershipCars()
     struct LotCar { float x, z, yaw; VehicleKind kind; int price; XMFLOAT4 col; float maxSpd, acc, mass, turn, hw, hl, hp; };
     static const LotCar kLots[11] = {
         {  78.0f, -442.0f, 0.35f, VehicleKind::SportsCoupe, 2600, { 0.92f, 0.14f, 0.16f, 1.0f }, 48.0f, 34.0f, 1.05f, 2.95f, 0.96f, 2.22f, 115.0f },
-        {  86.0f, -442.0f, 0.35f, VehicleKind::SportsCoupe, 1950, { 0.10f, 0.42f, 0.92f, 1.0f }, 43.0f, 30.0f, 1.00f, 2.85f, 0.96f, 2.22f, 105.0f },
+        {  86.0f, -442.0f, 0.35f, VehicleKind::StreetCoupe, 1950, { 0.10f, 0.42f, 0.92f, 1.0f }, 42.0f, 29.5f, 1.08f, 2.80f, 0.96f, 2.22f, 115.0f },
         {  94.0f, -442.0f, 0.35f, VehicleKind::Sedan,        950, { 0.88f, 0.86f, 0.82f, 1.0f }, 30.0f, 21.0f, 1.20f, 2.40f, 0.98f, 2.24f, 125.0f },
         { 102.0f, -442.0f, 0.35f, VehicleKind::SUV,         1500, { 0.16f, 0.20f, 0.25f, 1.0f }, 28.0f, 18.5f, 2.15f, 2.10f, 1.04f, 2.38f, 175.0f },
         {  78.0f,  442.0f, 2.79f, VehicleKind::MuscleCar,   1750, { 0.96f, 0.52f, 0.08f, 1.0f }, 40.0f, 29.0f, 1.35f, 2.60f, 1.02f, 2.30f, 135.0f },
         {  86.0f,  442.0f, 2.79f, VehicleKind::PickupTruck, 1850, { 0.14f, 0.32f, 0.72f, 1.0f }, 27.0f, 18.0f, 2.75f, 2.00f, 1.05f, 2.48f, 220.0f },
         {  94.0f,  442.0f, 2.79f, VehicleKind::PickupTruck, 1350, { 0.78f, 0.14f, 0.14f, 1.0f }, 25.0f, 16.5f, 2.40f, 1.98f, 1.05f, 2.48f, 190.0f },
-        { 102.0f,  442.0f, 2.79f, VehicleKind::SUV,         1250, { 0.22f, 0.38f, 0.26f, 1.0f }, 26.0f, 17.5f, 2.00f, 2.08f, 1.04f, 2.38f, 165.0f },
+        { 102.0f,  442.0f, 2.79f, VehicleKind::OffRoad4x4,  1450, { 0.22f, 0.38f, 0.26f, 1.0f }, 29.0f, 20.5f, 2.05f, 2.20f, 1.06f, 2.42f, 180.0f },
         { -98.0f,  442.0f, 2.79f, VehicleKind::Sedan,        650, { 0.72f, 0.76f, 0.80f, 1.0f }, 26.0f, 18.0f, 1.15f, 2.30f, 0.98f, 2.24f, 110.0f },
-        { -90.0f,  442.0f, 2.79f, VehicleKind::SUV,          950, { 0.42f, 0.16f, 0.18f, 1.0f }, 24.5f, 16.0f, 1.85f, 2.02f, 1.04f, 2.38f, 150.0f },
-        { -82.0f,  442.0f, 2.79f, VehicleKind::PickupTruck,  900, { 0.26f, 0.28f, 0.30f, 1.0f }, 23.5f, 15.0f, 2.15f, 1.95f, 1.05f, 2.48f, 170.0f },
+        { -90.0f,  442.0f, 2.79f, VehicleKind::StationWagon, 950, { 0.42f, 0.16f, 0.18f, 1.0f }, 27.5f, 19.0f, 1.35f, 2.30f, 0.98f, 2.36f, 135.0f },
+        { -82.0f,  442.0f, 2.79f, VehicleKind::DeliveryVan,  900, { 0.92f, 0.93f, 0.95f, 1.0f }, 23.5f, 15.0f, 2.30f, 1.88f, 1.06f, 2.52f, 190.0f },
     };
     for (int i = 0; i < 11; ++i)
     {

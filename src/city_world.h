@@ -157,7 +157,7 @@ private:
     GltfModel m_playerModel;
     GltfModel m_eggModel;
     GltfModel m_saddleModel;
-    GltfModel m_carModels[6]; // 0=Sedan, 1=Pickup, 2=SUV, 3=SportsCoupe, 4=MuscleCar, 5=PoliceInterceptor
+    GltfModel m_carModels[12]; // 0=Sedan, 1=Pickup, 2=SUV, 3=SportsCoupe, 4=MuscleCar, 5=Police, 6=Hatchback, 7=Wagon, 8=Van, 9=Minivan, 10=StreetCoupe, 11=OffRoad4x4
     std::unordered_map<std::string, std::unique_ptr<GltfModel>> m_dinoModels;
 
     int m_playerIdle = -1;

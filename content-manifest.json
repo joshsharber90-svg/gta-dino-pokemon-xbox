@@ -57,44 +57,86 @@
     {
       "path": "models/car_concept.glb",
       "version": "3.0.0",
-      "sha256": "0aecb4e07dd7ac9a5c0e425a9f2e91382966983e1cf8f2c1ec49d7c454be1c23",
-      "size": 1264988,
-      "bytes": 1264988
+      "sha256": "b48a716730d66c8b49cb8ff37a01d27f29cd3e10b851fd8b298e555b66bd505b",
+      "size": 158304,
+      "bytes": 158304
+    },
+    {
+      "path": "models/car_hatchback.glb",
+      "version": "3.0.0",
+      "sha256": "65bdf8eee5e58f97e66f576a3a7b1b32a6f517dd3fed40a48416f4367a7415a3",
+      "size": 166000,
+      "bytes": 166000
+    },
+    {
+      "path": "models/car_minivan.glb",
+      "version": "3.0.0",
+      "sha256": "c1887edea23a0630f6163909a62274a89f1c76b5eec5cb83fd63cdf560f5b13d",
+      "size": 164436,
+      "bytes": 164436
     },
     {
       "path": "models/car_muscle.glb",
       "version": "3.0.0",
-      "sha256": "1c4f80ab87684806620e2bdc693767d01a9ed4b560ce63fcda17afb294ae2f05",
-      "size": 1263080,
-      "bytes": 1263080
+      "sha256": "633131b475bc8acdec5bff4a848e688e8df0548c19a809bf0d39b4bd1ca72e13",
+      "size": 182244,
+      "bytes": 182244
+    },
+    {
+      "path": "models/car_offroad.glb",
+      "version": "3.0.0",
+      "sha256": "a67e14989d26715f8b890b1f69da44690cbb7f0b35e9a47da981be0de23e7af4",
+      "size": 229528,
+      "bytes": 229528
     },
     {
       "path": "models/car_pickup.glb",
       "version": "3.0.0",
-      "sha256": "78478becaeee3b51c1c0ce0810efea04fb8dcb2eb034b555c7379ac7a2589a31",
-      "size": 1263200,
-      "bytes": 1263200
+      "sha256": "b4b6211192c0051b0fb2a598754501de1117892eed2506ce03ce8b654b6b37a0",
+      "size": 206112,
+      "bytes": 206112
     },
     {
       "path": "models/car_police.glb",
       "version": "3.0.0",
-      "sha256": "141dd25d659c061c56e697d8bc7a4e44f7614b7aeb93b82c874d80ac488db7fc",
-      "size": 1270140,
-      "bytes": 1270140
+      "sha256": "04730205fafc40f02d48e4d3739b223adb42614b982f5a43d3419c7c1f1659fc",
+      "size": 223180,
+      "bytes": 223180
     },
     {
       "path": "models/car_sedan.glb",
       "version": "3.0.0",
-      "sha256": "a3ae39d80bbad932bd4339de3d4b53de701ce1939be00742e618ac273ca2abe1",
-      "size": 1252976,
-      "bytes": 1252976
+      "sha256": "970d3ea736111d56cd6dc50882dd57bacd711dddaa3decd23a9a6bff35186c9f",
+      "size": 224176,
+      "bytes": 224176
+    },
+    {
+      "path": "models/car_streetcoupe.glb",
+      "version": "3.0.0",
+      "sha256": "b8db6a4c73d889381ef676d31cf7ecf44c5badcfdc1e2bcb665fd0a6bd740416",
+      "size": 171040,
+      "bytes": 171040
     },
     {
       "path": "models/car_suv.glb",
       "version": "3.0.0",
-      "sha256": "b0ee207194379ca651f8a9692cf4cf4a4acc0dbe34e0eb42fe75e590899d25bd",
-      "size": 1263212,
-      "bytes": 1263212
+      "sha256": "e6fb20cebb2f15b7b53be7b77b4e1f03727c617b86d7523e0160e989378ea877",
+      "size": 226012,
+      "bytes": 226012
+    },
+    {
+      "path": "models/car_van.glb",
+      "version": "3.0.0",
+      "sha256": "dcbb27745d6d7a09027fcebae7e67c84d47f4988bf6d15647aec8857daff2e21",
+      "size": 187056,
+      "bytes": 187056
+    },
+    {
+      "path": "models/car_wagon.glb",
+      "version": "3.0.0",
+      "sha256": "2bc2ec0a4124d3dd7867bcb2e7633e8534a662ac1de5210f86960b8aae1d922b",
+      "size": 173192,
+      "bytes": 173192
     },
     {
       "path": "models/carnotaurus.glb",
@@ -155,9 +197,9 @@
     {
       "path": "models/soldier.glb",
       "version": "3.0.0",
-      "sha256": "1c4b9ebd2e9b16eeac01258cc700e49f4ded232deb941d3dc27381e8caeea45d",
-      "size": 6143828,
-      "bytes": 6143828
+      "sha256": "cff28cb55f3633e18c8b4273871972f2516097db34799c08d00cb14b272381fb",
+      "size": 1992032,
+      "bytes": 1992032
     },
     {
       "path": "models/stegosaurus.glb",

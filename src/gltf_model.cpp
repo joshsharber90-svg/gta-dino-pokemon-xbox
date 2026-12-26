@@ -716,13 +716,13 @@ void GltfModel::ApplyUpperBodyPose(const UpperBodyPose& pose)
     if (pose.spineEuler.x != 0.0f || pose.spineEuler.y != 0.0f || pose.spineEuler.z != 0.0f)
         setRot("Spine", nullptr, pose.spineEuler);
     if (pose.chestEuler.x != 0.0f || pose.chestEuler.y != 0.0f || pose.chestEuler.z != 0.0f)
-        setRot("Chest", nullptr, pose.chestEuler);
+        setRot("Chest", "Spine2", pose.chestEuler);
     if (pose.headEuler.x != 0.0f || pose.headEuler.y != 0.0f || pose.headEuler.z != 0.0f)
         setRot("Head", nullptr, pose.headEuler);
-    setRot("UpperArmR", "UpperArm_R", pose.armREuler);
-    setRot("ForearmR",  "ForeArm_R",  pose.foreArmREuler);
-    setRot("UpperArmL", "UpperArm_L", pose.armLEuler);
-    setRot("ForearmL",  "ForeArm_L",  pose.foreArmLEuler);
+    setRot("UpperArmR", "RightArm", pose.armREuler);
+    setRot("ForearmR",  "RightForeArm", pose.foreArmREuler);
+    setRot("UpperArmL", "LeftArm", pose.armLEuler);
+    setRot("ForearmL",  "LeftForeArm", pose.foreArmLEuler);
     ComputeWorldMatrices();
 }
 
@@ -742,13 +742,22 @@ XMMATRIX GltfModel::GetJointWorldMatrix(const char* nameSubstr) const
 
 XMMATRIX GltfModel::GetRightHandWorldMatrix(const XMMATRIX& modelRootWorld) const
 {
-    // Exact right-hand palm center in ForearmR local space (matches soldier.glb)
+    for (const auto& n : m_nodes)
+    {
+        if (n.name == "RightHand" || n.name == "mixamorig:RightHand" || n.name == "mixamorigRightHand")
+            return XMMatrixTranslation(0.0f, 0.05f, 0.02f) * XMLoadFloat4x4(&n.worldMatrix) * modelRootWorld;
+    }
     XMMATRIX forearmW = GetJointWorldMatrix("ForearmR");
     return XMMatrixTranslation(-0.016f, -0.201f, 0.172f) * forearmW * modelRootWorld;
 }
 
 XMMATRIX GltfModel::GetLeftHandWorldMatrix(const XMMATRIX& modelRootWorld) const
 {
+    for (const auto& n : m_nodes)
+    {
+        if (n.name == "LeftHand" || n.name == "mixamorig:LeftHand" || n.name == "mixamorigLeftHand")
+            return XMMatrixTranslation(0.0f, 0.05f, 0.02f) * XMLoadFloat4x4(&n.worldMatrix) * modelRootWorld;
+    }
     XMMATRIX forearmW = GetJointWorldMatrix("ForearmL");
     return XMMatrixTranslation(0.016f, -0.201f, 0.172f) * forearmW * modelRootWorld;
 }
