@@ -818,29 +818,29 @@ bool GameplayState::EvaluateBulletVsOccupiedVehicle(
 
 static constexpr int kNumHiddenEggSpots = 64;
 static const XMFLOAT2 kOkcHiddenEggSpots[kNumHiddenEggSpots] = {
-    // Downtown OKC deep back-alleys & behind dumpsters (12)
-    { -318.0f, -158.0f }, { -274.0f, -282.0f }, { -362.0f, -308.0f }, { -244.0f, -118.0f },
-    { -136.0f, -242.0f }, {  -62.0f, -148.0f }, { -214.0f,  -56.0f }, { -332.0f,  -44.0f },
-    { -152.0f,  -88.0f }, {  -88.0f, -296.0f }, { -286.0f, -214.0f }, { -418.0f, -224.0f },
+    // Downtown OKC deep back-alleys & behind dumpsters (12) - all verified >=3m outside buildings & >=19m off avenues
+    { -318.0f, -158.0f }, { -274.0f, -290.0f }, { -380.0f, -308.0f }, { -244.0f, -118.0f },
+    { -138.0f, -245.0f }, {  -64.0f, -145.0f }, { -217.0f,  -61.0f }, { -335.0f,  -42.0f },
+    { -154.0f,  -85.0f }, {  -88.0f, -296.0f }, { -270.0f, -214.0f }, { -418.0f, -224.0f },
     // Bricktown warehouse alcoves, canal bushes & behind dumpsters (12)
-    {  292.0f,  -62.0f }, {  264.0f, -172.0f }, {  286.0f,   88.0f }, {  224.0f,  -28.0f },
-    {  342.0f, -124.0f }, {  388.0f,  -46.0f }, {  316.0f,   42.0f }, {  242.0f, -228.0f },
-    {  368.0f, -212.0f }, {  424.0f,   28.0f }, {  278.0f, -114.0f }, {  336.0f,  112.0f },
+    {  292.0f,  -62.0f }, {  264.0f, -160.0f }, {  286.0f,   88.0f }, {  224.0f,  -28.0f },
+    {  340.0f, -121.0f }, {  388.0f,  -46.0f }, {  329.0f,   47.0f }, {  242.0f, -228.0f },
+    {  380.0f, -212.0f }, {  424.0f,   28.0f }, {  278.0f, -114.0f }, {  336.0f,  112.0f },
     // Scissortail Park & Myriad Gardens dense foliage groves (10)
-    { -148.0f,  248.0f }, { -408.0f,   32.0f }, { -316.0f,  318.0f }, {  -72.0f,  294.0f },
-    { -234.0f,  218.0f }, { -114.0f,  186.0f }, { -268.0f,  286.0f }, {  -46.0f,  228.0f },
-    { -348.0f,  164.0f }, { -192.0f,  342.0f },
-    // Under I-40 Crosstown concrete piers & embankments (8)
+    { -154.0f,  248.0f }, { -408.0f,   24.0f }, { -316.0f,  318.0f }, {  -72.0f,  294.0f },
+    { -234.0f,  218.0f }, { -114.0f,  200.0f }, { -268.0f,  286.0f }, {  -62.0f,  228.0f },
+    { -340.0f,  158.0f }, { -200.0f,  339.0f },
+    // Under I-40 Crosstown piers & concrete underpass corners (8)
     { -212.0f,  112.0f }, { -292.0f,   96.0f }, {  118.0f,  114.0f }, {   42.0f,  122.0f },
-    {  -58.0f,  116.0f }, {  208.0f,  118.0f }, { -386.0f,  114.0f }, {  312.0f,  120.0f },
-    // Automobile Alley, Midtown & Film Row tucked bays (12)
-    {   38.0f, -432.0f }, {  104.0f, -396.0f }, { -228.0f, -402.0f }, {  -44.0f, -468.0f },
-    {  142.0f, -334.0f }, { -134.0f, -384.0f }, { -312.0f, -448.0f }, {   78.0f, -518.0f },
-    {  242.0f, -318.0f }, {  -96.0f, -512.0f }, {  164.0f, -462.0f }, { -438.0f, -364.0f },
-    // South OKC / WD Distributing (807 SE 83rd St) industrial loading yards (10)
-    {  236.0f,  252.0f }, {   74.0f,  398.0f }, {  162.0f,  412.0f }, {  392.0f,  188.0f },
-    {  -28.0f,  384.0f }, {  112.0f,  342.0f }, {  -92.0f,  428.0f }, {  218.0f,  368.0f },
-    {  314.0f,  296.0f }, {   24.0f,  456.0f }
+    {  -58.0f,  122.0f }, {  208.0f,  118.0f }, { -386.0f,  114.0f }, {  312.0f,  112.0f },
+    // Midtown, Automobile Alley & Heritage Hills hidden yards (12)
+    {   38.0f, -432.0f }, {  108.0f, -396.0f }, { -228.0f, -384.0f }, {  -44.0f, -468.0f },
+    {  142.0f, -334.0f }, { -134.0f, -384.0f }, { -320.0f, -448.0f }, {   48.0f, -518.0f },
+    {  242.0f, -318.0f }, {  -96.0f, -512.0f }, {  160.0f, -462.0f }, { -438.0f, -380.0f },
+    // South OKC, SE 83rd St / WD Distributing & Oklahoma River alcoves (10)
+    {  236.0f,  252.0f }, {   72.0f,  401.0f }, {  160.0f,  415.0f }, {  392.0f,  200.0f },
+    {  -28.0f,  384.0f }, {  109.0f,  340.0f }, { -107.0f,  433.0f }, {  218.0f,  380.0f },
+    {  309.0f,  281.0f }, {   24.0f,  456.0f }
 };
 
 int GameplayState::PickFreshEggSpot(const std::vector<int>& excludeSpots)
@@ -2040,8 +2040,60 @@ void GameplayState::UpdateWorldGameplay(
                         }
                     }
                 }
+                if (ch.hazardActive)
+                {
+                    for (auto& wd : wildDinos)
+                    {
+                        if (wd.tamed || wd.hp <= 0.0f) continue;
+                        if (physics::Dist2D(wd.pos, ch.pos) < hitR + 1.45f && ch.pos.y >= wd.pos.y && ch.pos.y <= wd.pos.y + 3.6f)
+                        {
+                            wd.hp = std::max(0.0f, wd.hp - impactDmg * 1.15f);
+                            wd.staggerTimer = std::max(wd.staggerTimer, 0.55f);
+                            float kdx = wd.pos.x - ch.pos.x, kdz = wd.pos.z - ch.pos.z;
+                            float klen = std::max(0.1f, std::sqrt(kdx * kdx + kdz * kdz));
+                            wd.pos.x += (kdx / klen) * 0.65f;
+                            wd.pos.z += (kdz / klen) * 0.65f;
+                            audio.Play(SfxId::BattleHit, 0.78f, 0.68f);
+                            if (wd.hp <= 0.0f) { wd.respawnTimer = 45.0f; wd.aggro = false; }
+                            ch.hazardActive = false;
+                            break;
+                        }
+                    }
+                }
+                if (ch.hazardActive)
+                {
+                    for (int pi = 0; pi < MAX_LOCAL_PLAYERS && ch.hazardActive; ++pi)
+                    {
+                        auto& pl = players[pi];
+                        for (size_t di = 0; di < pl.dinos.size(); ++di)
+                        {
+                            auto& od = pl.dinos[di];
+                            if (od.isEgg || od.knockedOut || od.hp <= 0.0f) continue;
+                            if (physics::Dist2D(od.pos, ch.pos) < hitR + 1.35f && ch.pos.y >= od.pos.y && ch.pos.y <= od.pos.y + 3.4f)
+                            {
+                                od.hp = std::max(0.0f, od.hp - impactDmg * 0.95f);
+                                od.hitFlashTimer = 0.25f;
+                                od.timeSinceLastDamage = 0.0f;
+                                float kdx = od.pos.x - ch.pos.x, kdz = od.pos.z - ch.pos.z;
+                                float klen = std::max(0.1f, std::sqrt(kdx * kdx + kdz * kdz));
+                                od.pos.x += (kdx / klen) * 0.55f;
+                                od.pos.z += (kdz / klen) * 0.55f;
+                                audio.Play(SfxId::BattleHit, 0.78f, 0.70f);
+                                if (od.hp <= 0.0f)
+                                {
+                                    od.knockedOut = true;
+                                    if (pl.ridingDinoIdx == static_cast<int>(di)) { pl.ridingDinoIdx = -1; pl.isFlying = false; }
+                                    pl.toastText = species[od.speciesIdx].name + " CRUSHED BY DEBRIS! Revive in Dino Care!";
+                                    pl.toastTimer = 4.0f;
+                                }
+                                ch.hazardActive = false;
+                                break;
+                            }
+                        }
+                    }
+                }
             }
-            float restY = physics::GetTerrainHeight(ch.pos.x, ch.pos.z) + ch.size * 0.38f;
+            float restY = physics::GetSurfaceHeight(ch.pos.x, ch.pos.z, ch.pos.y) + ch.size * 0.38f;
             if (ch.pos.y <= restY)
             {
                 ch.pos.y = restY;
@@ -2802,6 +2854,56 @@ void GameplayState::UpdateWorldGameplay(
                 {
                     if (!v.wrecked && std::fabs(v.pos.x - b.center.x) < halfW && std::fabs(v.pos.z - b.center.z) < halfD)
                         v.hp = std::max(0.0f, v.hp - 120.0f * dt);
+                }
+                for (auto& ped : pedestrians)
+                {
+                    if (ped.state == PedState::KnockedOut) continue;
+                    if (std::fabs(ped.pos.x - b.center.x) < halfW && std::fabs(ped.pos.z - b.center.z) < halfD && ped.pos.y < b.center.y + b.height)
+                    {
+                        ped.hp = std::max(0.0f, ped.hp - 135.0f * dt);
+                        if (ped.hp <= 0.0f) ped.state = PedState::KnockedOut;
+                    }
+                }
+                float dinoCrushDmg = (110.0f + std::min(b.height * 2.2f, 130.0f)) * dt;
+                for (auto& wd : wildDinos)
+                {
+                    if (wd.tamed || wd.hp <= 0.0f) continue;
+                    if (std::fabs(wd.pos.x - b.center.x) < halfW && std::fabs(wd.pos.z - b.center.z) < halfD && wd.pos.y < b.center.y + b.height)
+                    {
+                        wd.hp = std::max(0.0f, wd.hp - dinoCrushDmg);
+                        wd.staggerTimer = std::max(wd.staggerTimer, 0.45f);
+                        float kdx = wd.pos.x - b.center.x, kdz = wd.pos.z - b.center.z;
+                        float klen = std::max(0.1f, std::sqrt(kdx * kdx + kdz * kdz));
+                        wd.pos.x += (kdx / klen) * 3.5f * dt;
+                        wd.pos.z += (kdz / klen) * 3.5f * dt;
+                        if (wd.hp <= 0.0f) { wd.respawnTimer = 45.0f; wd.aggro = false; }
+                    }
+                }
+                for (int pi = 0; pi < MAX_LOCAL_PLAYERS; ++pi)
+                {
+                    auto& pl = players[pi];
+                    for (size_t di = 0; di < pl.dinos.size(); ++di)
+                    {
+                        auto& od = pl.dinos[di];
+                        if (od.isEgg || od.knockedOut || od.hp <= 0.0f) continue;
+                        if (std::fabs(od.pos.x - b.center.x) < halfW && std::fabs(od.pos.z - b.center.z) < halfD && od.pos.y < b.center.y + b.height)
+                        {
+                            od.hp = std::max(0.0f, od.hp - dinoCrushDmg);
+                            od.hitFlashTimer = 0.35f;
+                            od.timeSinceLastDamage = 0.0f;
+                            float kdx = od.pos.x - b.center.x, kdz = od.pos.z - b.center.z;
+                            float klen = std::max(0.1f, std::sqrt(kdx * kdx + kdz * kdz));
+                            od.pos.x += (kdx / klen) * 3.5f * dt;
+                            od.pos.z += (kdz / klen) * 3.5f * dt;
+                            if (od.hp <= 0.0f)
+                            {
+                                od.knockedOut = true;
+                                if (pl.ridingDinoIdx == static_cast<int>(di)) { pl.ridingDinoIdx = -1; pl.isFlying = false; }
+                                pl.toastText = species[od.speciesIdx].name + " CRUSHED IN BUILDING COLLAPSE!";
+                                pl.toastTimer = 4.5f;
+                            }
+                        }
+                    }
                 }
                 if (b.collapseProgress >= 1.0f)
                 {

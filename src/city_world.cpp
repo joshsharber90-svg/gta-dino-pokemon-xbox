@@ -97,9 +97,9 @@ void CityWorld::AddStorefrontSign(
     }
     b.indices.push_back(base + 0); b.indices.push_back(base + 1); b.indices.push_back(base + 2);
     b.indices.push_back(base + 0); b.indices.push_back(base + 2); b.indices.push_back(base + 3);
-    // Place dark steel sign cabinet strictly BEHIND the textured sign face (0.14m behind center, depth 0.16m -> front at -0.06m)
+    // Place dark steel sign cabinet strictly BEHIND the textured sign face (0.16m behind center, depth 0.16m -> cabinet front at -0.08m, sign face 0.08m proud, zero z-fighting)
     XMFLOAT3 backSize = (faceDir <= 1) ? XMFLOAT3{ width + 0.28f, height + 0.28f, 0.16f } : XMFLOAT3{ 0.16f, height + 0.28f, width + 0.28f };
-    AddBatchedBox(buckets, StaticMatBucket::LampPole, { center.x - nrm.x * 0.14f, center.y, center.z - nrm.z * 0.14f }, backSize, false);
+    AddBatchedBox(buckets, StaticMatBucket::LampPole, { center.x - nrm.x * 0.16f, center.y, center.z - nrm.z * 0.16f }, backSize, false);
 }
 
 void CityWorld::AddPitchedRoof(
@@ -740,9 +740,39 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
                         db.width = bw; db.height = bh; db.depth = bd;
                         db.matKind = mk;
                         float vol = bw * bd * bh;
-                        db.maxHp = std::clamp(1200.0f + std::pow(vol, 0.72f) * 6.5f, 1600.0f, 38000.0f);
+                        if (vol < 26000.0f)
+                        {
+                            float t = std::clamp((vol - 13000.0f) / 13000.0f, 0.0f, 1.0f);
+                            db.maxHp = std::clamp(1600.0f + t * 1200.0f, 1600.0f, 2800.0f);
+                            db.rebuildDaysTotal = 2.5f;
+                        }
+                        else if (vol < 52000.0f)
+                        {
+                            float t = std::clamp((vol - 26000.0f) / 26000.0f, 0.0f, 1.0f);
+                            db.maxHp = std::clamp(3800.0f + t * 7200.0f, 3800.0f, 11000.0f);
+                            db.rebuildDaysTotal = 4.5f;
+                        }
+                        else
+                        {
+                            float t = std::clamp((vol - 52000.0f) / 240000.0f, 0.0f, 1.0f);
+                            db.maxHp = std::clamp(12000.0f + std::pow(t, 0.78f) * 26000.0f, 12000.0f, 38000.0f);
+                            db.rebuildDaysTotal = 6.5f;
+                        }
                         db.hp = db.maxHp;
-                        db.rebuildDaysTotal = (vol < 3500.0f) ? 2.5f : ((vol < 20000.0f) ? 4.5f : 6.5f);
+                        for (const auto& saved : gp.pendingLoadedBuildings)
+                        {
+                            if (saved.id == bId)
+                            {
+                                db.hp = std::clamp(saved.hp, 0.0f, db.maxHp);
+                                db.damageStage = std::clamp(saved.damageStage, 0, 4);
+                                db.collapsed = saved.collapsed || saved.collapsing;
+                                db.collapsing = false;
+                                db.collapseProgress = db.collapsed ? 1.0f : 0.0f;
+                                if (saved.rebuildDaysTotal > 0.5f) db.rebuildDaysTotal = saved.rebuildDaysTotal;
+                                db.rebuildDaysDone = std::clamp(saved.rebuildDaysDone, 0.0f, db.rebuildDaysTotal);
+                                break;
+                            }
+                        }
                         db.colliderIdx = static_cast<int>(m_colliders.size());
                         gp.destructibleBuildings.push_back(db);
                         dbPtr = &gp.destructibleBuildings.back();
@@ -952,6 +982,7 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
     }
 
 
+    gp.pendingLoadedBuildings.clear();
     gp.buildingMeshDirty = false;
 }
 
@@ -1044,8 +1075,8 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
 
     {
         auto& m = m_materials[static_cast<int>(StaticMatBucket::SatelliteGround)];
-        m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_ground.jpg"));
-        if (!m.baseColorSRV) m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_satellite.jpg"));
+        m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_satellite.jpg"));
+        if (!m.baseColorSRV) m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_ground.jpg"));
         m.baseColorFactor = { 1.0f, 1.0f, 1.0f, 1.0f };
         m.metallicFactor = 0.0f;
         m.roughnessFactor = 0.92f;
@@ -2495,6 +2526,28 @@ void CityWorld::Draw(
                 float gy = physics::GetSurfaceHeight(wd.pos.x, wd.pos.z, wd.pos.y);
                 XMMATRIX shW = XMMatrixScaling(3.2f, 4.4f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixRotationY(wd.yaw) * XMMatrixTranslation(wd.pos.x, gy + 0.04f, wd.pos.z);
                 DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.62f });
+            }
+            for (int pi = 0; pi < activePlayers; ++pi)
+            {
+                const auto& p = gp.players[pi];
+                for (size_t di = 0; di < p.dinos.size(); ++di)
+                {
+                    const auto& od = p.dinos[di];
+                    if (od.isEgg || od.knockedOut || od.hp <= 0.0f) continue;
+                    bool isRiddenFlyer = (static_cast<int>(di) == p.ridingDinoIdx && p.isFlying);
+                    if (isRiddenFlyer) continue;
+                    float gy = physics::GetSurfaceHeight(od.pos.x, od.pos.z, od.pos.y);
+                    float stageScale = 0.72f + 0.24f * static_cast<float>(std::clamp(od.stage, 0, 3));
+                    XMMATRIX shW = XMMatrixScaling(2.6f * stageScale, 3.6f * stageScale, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixRotationY(od.yaw) * XMMatrixTranslation(od.pos.x, gy + 0.04f, od.pos.z);
+                    DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.60f });
+                }
+            }
+            for (const auto& ped : gp.pedestrians)
+            {
+                if (ped.state == PedState::KnockedOut) continue;
+                float gy = physics::GetSurfaceHeight(ped.pos.x, ped.pos.z, ped.pos.y);
+                XMMATRIX shW = XMMatrixScaling(1.15f, 1.15f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixTranslation(ped.pos.x, gy + 0.04f, ped.pos.z);
+                DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.52f });
             }
         }
 

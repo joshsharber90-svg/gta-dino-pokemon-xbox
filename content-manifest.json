@@ -3,7 +3,7 @@
   "contentVersion": "3.0.0",
   "minEngineVersion": "3.0.0.0",
   "baseUrl": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/",
-  "notes": "v3.0.0 Full-Game Photorealism Overhaul + v2.5.0 playtest fixes + progressive building destruction & multi-day construction rebuilds.",
+  "notes": "v3.0.0 Full-Game Photorealism Overhaul + Game Reviewer audit fixes (PBR human/cars/nest, real satellite ground, 64/64 off-road egg spots, schema 300 save, dino debris hazards).",
   "files": [
     {
       "path": "data/dinosaurs.json",
@@ -57,44 +57,44 @@
     {
       "path": "models/car_concept.glb",
       "version": "3.0.0",
-      "sha256": "fc582c583898ab874b16905046147879e4105c0453e390a4b018a8299e0bc15a",
-      "size": 147952,
-      "bytes": 147952
+      "sha256": "0aecb4e07dd7ac9a5c0e425a9f2e91382966983e1cf8f2c1ec49d7c454be1c23",
+      "size": 1264988,
+      "bytes": 1264988
     },
     {
       "path": "models/car_muscle.glb",
       "version": "3.0.0",
-      "sha256": "846f6bd735a76db4c98336a1c33ca11eb60db5a6e2fa18c7fc887cb7a3209fa4",
-      "size": 147820,
-      "bytes": 147820
+      "sha256": "1c4f80ab87684806620e2bdc693767d01a9ed4b560ce63fcda17afb294ae2f05",
+      "size": 1263080,
+      "bytes": 1263080
     },
     {
       "path": "models/car_pickup.glb",
       "version": "3.0.0",
-      "sha256": "8a0c6f31fef1099e4f9b81b4eed07738e6fa31d4f83363dd1c854a287f5cfcd2",
-      "size": 141888,
-      "bytes": 141888
+      "sha256": "78478becaeee3b51c1c0ce0810efea04fb8dcb2eb034b555c7379ac7a2589a31",
+      "size": 1263200,
+      "bytes": 1263200
     },
     {
       "path": "models/car_police.glb",
       "version": "3.0.0",
-      "sha256": "2fe511455c53f55e3fd8c07f34100e961c9cb43593f6a3c10bf5480000a379f4",
-      "size": 153852,
-      "bytes": 153852
+      "sha256": "141dd25d659c061c56e697d8bc7a4e44f7614b7aeb93b82c874d80ac488db7fc",
+      "size": 1270140,
+      "bytes": 1270140
     },
     {
       "path": "models/car_sedan.glb",
       "version": "3.0.0",
-      "sha256": "c0b4805e04d20e5de2ccedd086215ae06ca6e02277792bbe5a57f78253db437e",
-      "size": 145168,
-      "bytes": 145168
+      "sha256": "a3ae39d80bbad932bd4339de3d4b53de701ce1939be00742e618ac273ca2abe1",
+      "size": 1252976,
+      "bytes": 1252976
     },
     {
       "path": "models/car_suv.glb",
       "version": "3.0.0",
-      "sha256": "f88e24df5b5f9dbaa03e9c45cdc6d95b3bceb8b737c68a8dcbb09dca78da2c86",
-      "size": 147028,
-      "bytes": 147028
+      "sha256": "b0ee207194379ca651f8a9692cf4cf4a4acc0dbe34e0eb42fe75e590899d25bd",
+      "size": 1263212,
+      "bytes": 1263212
     },
     {
       "path": "models/carnotaurus.glb",
@@ -113,9 +113,9 @@
     {
       "path": "models/dino_egg.glb",
       "version": "3.0.0",
-      "sha256": "2f220f4132d482c10cd52f45801cdf930b1567f8d6a75100463c939d4d07aeba",
-      "size": 67068,
-      "bytes": 67068
+      "sha256": "02dc7bcb0ab5bfccf7b403fb1298f7f78fce7a536b30d8edd492282f62ac7f40",
+      "size": 1278232,
+      "bytes": 1278232
     },
     {
       "path": "models/diplodocus.glb",
@@ -155,9 +155,9 @@
     {
       "path": "models/soldier.glb",
       "version": "3.0.0",
-      "sha256": "03c53c78acfa60662737cb60f251f622189bd224cc2ff881ada0ce9de58860da",
-      "size": 1254432,
-      "bytes": 1254432
+      "sha256": "c6b284f6159f1693ccefc11ff784ec13e530b74fab2a2680feafd95b6f02a10b",
+      "size": 5127808,
+      "bytes": 5127808
     },
     {
       "path": "models/stegosaurus.glb",

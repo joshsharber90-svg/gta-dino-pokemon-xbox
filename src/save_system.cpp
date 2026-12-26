@@ -6,7 +6,7 @@
 
 // v2.2.0 save schema. Saves written before v2.2.0 (no "saveSchema" or < 230) are ignored so every
 // player starts fresh at the beginning when v2.2.0.0 is installed.
-static constexpr int kSaveSchemaVersion = 250;
+static constexpr int kSaveSchemaVersion = 300;
 static constexpr int kMinCompatSaveSchema = 240;
 
 bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, float timeOfDay)
@@ -139,6 +139,31 @@ bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, floa
         vArr.Push(std::move(vo));
     }
     root["ownedVehicles"] = std::move(vArr);
+
+    // v3.0: Persist egg anti-repeat history (up to 48 recent spots)
+    mjson::Value eggArr = mjson::Value::Arr();
+    for (int spotIdx : gp.recentEggSpots)
+        eggArr.Push(mjson::Value::Num(spotIdx));
+    root["recentEggSpots"] = std::move(eggArr);
+
+    // v3.0: Persist damaged, collapsed & rebuilding OKC buildings (multi-day construction progress)
+    mjson::Value dbArr = mjson::Value::Arr();
+    for (const auto& b : gp.destructibleBuildings)
+    {
+        if (b.hp >= b.maxHp - 0.5f && !b.collapsing && !b.collapsed && b.rebuildDaysDone <= 0.0f)
+            continue;
+        mjson::Value bo = mjson::Value::Obj();
+        bo["id"]               = mjson::Value::Num(b.id);
+        bo["hp"]               = mjson::Value::Num(b.hp);
+        bo["maxHp"]            = mjson::Value::Num(b.maxHp);
+        bo["damageStage"]      = mjson::Value::Num(b.damageStage);
+        bo["collapsing"]       = mjson::Value::Bool(b.collapsing);
+        bo["collapsed"]        = mjson::Value::Bool(b.collapsed);
+        bo["rebuildDaysDone"]  = mjson::Value::Num(b.rebuildDaysDone);
+        bo["rebuildDaysTotal"] = mjson::Value::Num(b.rebuildDaysTotal);
+        dbArr.Push(std::move(bo));
+    }
+    root["destructibleBuildings"] = std::move(dbArr);
 
     return AssetResolver::WriteTextFileAtomic(savePath, mjson::Serialize(root));
 }
@@ -286,6 +311,58 @@ bool SaveSystem::Load(const std::string& savePath, GameplayState& gp, float& out
                 v.tint.z         = std::clamp(vo.Get("tintB").AsFloat(v.tint.z), 0.0f, 1.5f);
             }
         }
+    }
+
+    // v3.0: Restore egg anti-repeat history (backward-compatible with schema 240/250)
+    const auto& eggArr = root.Get("recentEggSpots");
+    if (eggArr.IsArray())
+    {
+        gp.recentEggSpots.clear();
+        for (size_t i = 0; i < eggArr.aVal.size() && gp.recentEggSpots.size() < 48; ++i)
+        {
+            int idx = eggArr.aVal[i].AsInt(-1);
+            if (idx >= 0 && idx < 64)
+                gp.recentEggSpots.push_back(idx);
+        }
+    }
+
+    // v3.0: Restore building destruction & multi-day construction progress
+    const auto& dbArr = root.Get("destructibleBuildings");
+    if (dbArr.IsArray())
+    {
+        gp.pendingLoadedBuildings.clear();
+        bool anyMeshChange = false;
+        for (size_t i = 0; i < dbArr.aVal.size(); ++i)
+        {
+            const auto& bo = dbArr.aVal[i];
+            GameplayState::SavedBuildingState s;
+            s.id = bo.Get("id").AsInt(-1);
+            if (s.id < 0) continue;
+            s.hp = std::max(0.0f, bo.Get("hp").AsFloat(0.0f));
+            s.maxHp = std::max(100.0f, bo.Get("maxHp").AsFloat(2500.0f));
+            s.damageStage = std::clamp(bo.Get("damageStage").AsInt(0), 0, 4);
+            s.collapsing = bo.Get("collapsing").AsBool(false);
+            s.collapsed = bo.Get("collapsed").AsBool(false);
+            s.rebuildDaysDone = std::max(0.0f, bo.Get("rebuildDaysDone").AsFloat(0.0f));
+            s.rebuildDaysTotal = std::max(0.5f, bo.Get("rebuildDaysTotal").AsFloat(4.5f));
+            if (gp.destructibleBuildings.empty())
+            {
+                gp.pendingLoadedBuildings.push_back(s);
+            }
+            else if (s.id < static_cast<int>(gp.destructibleBuildings.size()))
+            {
+                auto& db = gp.destructibleBuildings[s.id];
+                db.hp = std::clamp(s.hp, 0.0f, db.maxHp);
+                db.damageStage = s.damageStage;
+                db.collapsed = s.collapsed || s.collapsing;
+                db.collapsing = false;
+                db.collapseProgress = db.collapsed ? 1.0f : 0.0f;
+                if (s.rebuildDaysTotal > 0.5f) db.rebuildDaysTotal = s.rebuildDaysTotal;
+                db.rebuildDaysDone = std::clamp(s.rebuildDaysDone, 0.0f, db.rebuildDaysTotal);
+                if (db.collapsed) anyMeshChange = true;
+            }
+        }
+        if (anyMeshChange) gp.buildingMeshDirty = true;
     }
 
     return true;

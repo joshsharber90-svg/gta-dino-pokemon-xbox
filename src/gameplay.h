@@ -1018,7 +1018,19 @@ public:
     std::vector<EggPickup> eggs;
     std::vector<int> recentEggSpots;
     int PickFreshEggSpot(const std::vector<int>& activeSpots);
+    struct SavedBuildingState
+    {
+        int id = -1;
+        float hp = 0.0f;
+        float maxHp = 0.0f;
+        int damageStage = 0;
+        bool collapsing = false;
+        bool collapsed = false;
+        float rebuildDaysDone = 0.0f;
+        float rebuildDaysTotal = 0.0f;
+    };
     std::vector<DestructibleBuilding> destructibleBuildings;
+    std::vector<SavedBuildingState> pendingLoadedBuildings;
     bool buildingMeshDirty = false;
     void DamageDestructibleBuildingAt(const XMFLOAT3& impactPos, const XMFLOAT3& normal, float damageAmount, float hitHeight, PlayerState* attacker, AudioEngine& audio);
     std::mt19937 eggRng;
