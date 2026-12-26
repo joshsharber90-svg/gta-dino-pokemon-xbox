@@ -383,8 +383,7 @@ struct PoliceUnit
 {
     bool isCruiser = false;
     int targetPlayerIdx = 0;
-    XMFLOAT3 pos = { 0, 0, 0     float repositionTimer = 0.0f;
-};
+    XMFLOAT3 pos = { 0, 0, 0 };
     float yaw = 0.0f;
     float animTime = 0.0f;
     float moveSpeed = 0.0f;
@@ -398,6 +397,7 @@ struct PoliceUnit
     float aimTimer = 0.0f;
     int   burstLeft = 0;
     float reloadPause = 0.0f;
+    float repositionTimer = 0.0f;
 };
 
 struct BloodParticle
