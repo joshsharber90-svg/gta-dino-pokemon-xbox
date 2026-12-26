@@ -48,6 +48,27 @@ struct TrafficCar
     XMFLOAT4 tint = { 1, 1, 1, 1 };
 };
 
+enum class WorldPropKind
+{
+    TreeOak = 0,
+    TreePine,
+    Bush,
+    StreetLamp,
+    Bench,
+    Hydrant,
+    Trashcan,
+    Hvac,
+    Count
+};
+
+struct WorldPropInstance
+{
+    XMFLOAT3 pos = { 0, 0, 0 };
+    float yaw = 0.0f;
+    float scale = 1.0f;
+    WorldPropKind kind = WorldPropKind::TreeOak;
+};
+
 struct SidewalkPedestrian
 {
     XMFLOAT3 pos = { 0, 0, 0 };
@@ -158,6 +179,8 @@ private:
     GltfModel m_eggModel;
     GltfModel m_saddleModel;
     GltfModel m_carModels[12]; // 0=Sedan, 1=Pickup, 2=SUV, 3=SportsCoupe, 4=MuscleCar, 5=Police, 6=Hatchback, 7=Wagon, 8=Van, 9=Minivan, 10=StreetCoupe, 11=OffRoad4x4
+    GltfModel m_worldPropModels[static_cast<int>(WorldPropKind::Count)]; // v3.0: Poly Haven CC0 3D trees & urban street props
+    std::vector<WorldPropInstance> m_worldProps;
     std::unordered_map<std::string, std::unique_ptr<GltfModel>> m_dinoModels;
 
     int m_playerIdle = -1;

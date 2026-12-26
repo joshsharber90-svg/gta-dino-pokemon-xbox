@@ -152,7 +152,7 @@ void ApplyCarCrumple(inout float3 localPos, inout float3 localNorm, out float ou
 
     // Clamp displacement safely so vertices never invert through the opposite side of the car!
     float dispLen = length(totalDisp);
-    float maxSafe = min(halfW * 0.58f, 0.55f);
+    float maxSafe = min(halfW * 1.05f, 1.00f); // v3.0 physics: allow real 50+ mph crush (~1.0 m) instead of 0.55 m cap
     if (dispLen > maxSafe) totalDisp *= (maxSafe / dispLen);
     localPos += totalDisp;
     localPos.y = max(localPos.y, 0.10f); // never push sheet metal below the ground
@@ -174,8 +174,8 @@ VSOutput MainVS(VSInput input)
     o.worldNormal   = normalize(mul(ln, (float3x3)gNormalMatrix));
     o.worldTangent  = float4(normalize(mul(lt, (float3x3)gWorld)), input.tangent.w);
     o.uv            = input.uv * abs(gTexFlags.z); // negative uvScale marks grass
-    o.shadowPosNear = mul(worldP, gLightViewProjNear);
-    o.shadowPosFar  = mul(worldP, gLightViewProjFar);
+    o.shadowPosNear = mul(float4(worldP.xyz + o.worldNormal * 0.025f, 1.0f), gLightViewProjNear);
+    o.shadowPosFar  = mul(float4(worldP.xyz + o.worldNormal * 0.060f, 1.0f), gLightViewProjFar);
     return o;
 }
 

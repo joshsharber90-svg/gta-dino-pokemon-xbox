@@ -533,6 +533,8 @@ def build_v30_car(out_name, lower_ctrl, cabin_z0, cabin_z1, roof_z0, roof_z1, y_
                                 albedo_png=CAR_TEX["plate"])
     m_white    = b.add_material("PoliceWhite",  [1.00, 1.00, 1.00, 1.0], metallic=0.45, roughness=0.20,
                                 albedo_png=CAR_TEX["police_white"], normal_png=CAR_TEX["paint"][1])
+    m_roofwhite = b.add_material("PoliceRoofWhite", [0.96, 0.97, 0.99, 1.0], metallic=0.52, roughness=0.18,
+                                 albedo_png=CAR_TEX["paint"][0], normal_png=CAR_TEX["paint"][1], mr_png=CAR_TEX["paint"][2])
     m_redbar   = b.add_material("SirenRed",     [1.00, 0.06, 0.06, 1.0], metallic=0.15, roughness=0.10, emissive=[1.0, 0.05, 0.05])
     m_bluebar  = b.add_material("SirenBlue",    [0.06, 0.42, 1.00, 1.0], metallic=0.15, roughness=0.10, emissive=[0.06, 0.40, 1.0])
 
@@ -562,7 +564,7 @@ def build_v30_car(out_name, lower_ctrl, cabin_z0, cabin_z1, roof_z0, roof_z1, y_
     if (cabin_z1 - cabin_z0) > 1.55:
         b.add_rounded_box(m_interior, 0.0, y_belt + 0.15, cabin_z0 + 0.34, w_belt * 1.42, 0.36, 0.22, bevel=0.04)
 
-    roof_mat = m_white if is_police else body_mat
+    roof_mat = m_roofwhite if is_police else body_mat
     roof_rings = []
     for f, z_r in [(0.0, roof_z0), (0.25, roof_z0 + (roof_z1-roof_z0)*0.25),
                    (0.75, roof_z0 + (roof_z1-roof_z0)*0.75), (1.0, roof_z1)]:
@@ -578,13 +580,13 @@ def build_v30_car(out_name, lower_ctrl, cabin_z0, cabin_z1, roof_z0, roof_z1, y_
     b.add_loft(roof_mat, roof_rings, cap_start=True, cap_end=True)
 
     for sx in (-1.0, 1.0):
-        b.add_pillar(body_mat, (sx * w_belt * 0.90, y_belt + 0.02, cabin_z1 - 0.02), (sx * w_roof * 0.95, y_roof, roof_z1), r=0.044)
-        b.add_pillar(body_mat, (sx * w_belt * 0.90, y_belt + 0.02, cabin_z0 + 0.02), (sx * w_roof * 0.95, y_roof, roof_z0), r=0.056)
+        b.add_pillar(body_mat, (sx * w_belt * 0.87, y_belt + 0.01, cabin_z1 - 0.04), (sx * w_roof * 0.90, y_roof - 0.018, roof_z1 - 0.03), r=0.032)
+        b.add_pillar(body_mat, (sx * w_belt * 0.87, y_belt + 0.01, cabin_z0 + 0.04), (sx * w_roof * 0.90, y_roof - 0.018, roof_z0 + 0.03), r=0.040)
         if (cabin_z1 - cabin_z0) > 1.45:
-            b.add_pillar(m_dark, (sx * w_belt * 0.92, y_belt + 0.02, cz_mid), (sx * w_roof * 0.96, y_roof, cz_mid), r=0.038)
+            b.add_pillar(m_dark, (sx * w_belt * 0.89, y_belt + 0.01, cz_mid), (sx * w_roof * 0.92, y_roof - 0.010, cz_mid), r=0.028)
         if style == "suv":
             z_c = (cz_mid + cabin_z0) * 0.52
-            b.add_pillar(m_dark, (sx * w_belt * 0.92, y_belt + 0.02, z_c), (sx * w_roof * 0.96, y_roof, z_c), r=0.038)
+            b.add_pillar(m_dark, (sx * w_belt * 0.89, y_belt + 0.01, z_c), (sx * w_roof * 0.92, y_roof - 0.012, z_c), r=0.028)
 
     g_rings = [
         make_curved_greenhouse_ring(cabin_z0 + 0.03, y_belt + 0.02, y_belt + 0.09, w_belt * 0.90, w_belt * 0.85),
@@ -599,7 +601,7 @@ def build_v30_car(out_name, lower_ctrl, cabin_z0, cabin_z1, roof_z0, roof_z1, y_
     fz, fy_bot, fy_belt, fw = front_s[0], front_s[1], front_s[2], front_s[4]
     rz, ry_bot, ry_belt, rw = rear_s[0],  rear_s[1],  rear_s[2],  rear_s[4]
 
-    b.add_rounded_box(m_dark, 0.0, fy_bot + 0.08, fz + 0.04, fw * 1.82, 0.13, 0.14, bevel=0.03)
+    b.add_rounded_box(m_dark, 0.0, fy_bot + 0.075, fz + 0.012, fw * 1.44, 0.10, 0.09, bevel=0.025)
     grille_h = 0.34 if style in ("suv", "pickup") else 0.24
     grille_y = fy_bot + (fy_belt - fy_bot) * 0.56
     b.add_rounded_box(m_dark, 0.0, grille_y, fz + 0.04, fw * 1.08, grille_h, 0.08, bevel=0.02)
@@ -655,7 +657,8 @@ def build_v30_car(out_name, lower_ctrl, cabin_z0, cabin_z1, roof_z0, roof_z1, y_
             b.add_rounded_box(m_chrome, sx * (w_belt * 0.99), 0.34, 0.20, 0.14, 0.065, 1.75, bevel=0.02)
     elif style == "police":
         roof_cz = (roof_z0 + roof_z1) * 0.5
-        b.add_box(m_white, 0.0, y_belt * 0.62, cz_mid, w_belt * 2.09, (y_belt - 0.24) * 0.78, (cabin_z1 - cabin_z0) * 0.82)
+        for sx in (-1.0, 1.0):
+            b.add_rounded_box(m_white, sx * (w_belt + 0.025), y_belt * 0.63, cz_mid, 0.045, (y_belt - 0.28) * 0.72, (cabin_z1 - cabin_z0) * 0.78, bevel=0.01)
         b.add_rounded_box(m_dark, -0.46, fy_bot + 0.36, fz + 0.16, 0.09, 0.52, 0.14, bevel=0.02)
         b.add_rounded_box(m_dark,  0.46, fy_bot + 0.36, fz + 0.16, 0.09, 0.52, 0.14, bevel=0.02)
         b.add_rounded_box(m_dark,  0.00, fy_bot + 0.48, fz + 0.19, 1.04, 0.075, 0.09, bevel=0.02)

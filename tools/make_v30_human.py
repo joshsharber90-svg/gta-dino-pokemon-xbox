@@ -13,7 +13,7 @@ import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT_PATH = os.path.join(ROOT, "assets", "models", "soldier.glb")
-RPM_PATH = "/tmp/real_humans/rpm.glb"
+RPM_PATH = "/tmp/rpm_modern/pulkit.glb"
 SOLDIER_PATH = "/tmp/real_humans/Soldier.glb"
 
 def load_glb(path):
@@ -98,6 +98,7 @@ g_s, b_s = load_glb(SOLDIER_PATH)
 
 # Map RPM material names cleanly to HumanAppearance names (preserving all 19 embedded PBR textures!)
 MAT_RENAME = {
+    "Wolf3D_Hair": "human_hair",
     "Wolf3D_Skin":            "human_skin",
     "Wolf3D_Body":            "human_skin",
     "Wolf3D_Eye":             "human_eyes",

@@ -212,6 +212,8 @@ void CityWorld::ResetGpuResources()
     m_eggModel = GltfModel{};
     m_saddleModel = GltfModel{};
     for (int ci = 0; ci < 12; ++ci) m_carModels[ci] = GltfModel{};
+    for (int pi = 0; pi < static_cast<int>(WorldPropKind::Count); ++pi) m_worldPropModels[pi] = GltfModel{};
+    m_worldProps.clear();
     m_dinoModels.clear();
     m_playerIdle = m_playerWalk = m_playerRun = m_playerRide = -1;
 }
@@ -222,6 +224,7 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
     // BUILD BATCHED MULTI-BLOCK CITY GEOMETRY
     // ================================================================
     for (int i = 0; i < static_cast<int>(StaticMatBucket::Count); ++i) { m_batches[i].vb.Reset(); m_batches[i].ib.Reset(); m_batches[i].indexCount = 0; }
+    m_worldProps.clear();
     BucketBuild buckets[static_cast<int>(StaticMatBucket::Count)];
     m_colliders.clear();
     m_buildingDoors.clear();
@@ -805,9 +808,22 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
                     // Parapet stone coping cap + Rooftop HVAC units, exhaust vents & elevator penthouses!
                     AddBldBox(StaticMatBucket::ArenaStone, { bx, bh + 1.36f, bz + bd * 0.5f - 0.35f }, { bw + 0.7f, 0.18f, 0.88f }, false);
                     AddBldBox(StaticMatBucket::ArenaStone, { bx, bh + 1.36f, bz - bd * 0.5f + 0.35f }, { bw + 0.7f, 0.18f, 0.88f }, false);
-                    AddBldBox(StaticMatBucket::LampPole,   { bx - bw * 0.24f, bh + 0.95f, bz + bd * 0.20f }, { 2.8f, 1.4f, 2.2f }, false);
-                    AddBldBox(StaticMatBucket::LampPole,   { bx + bw * 0.22f, bh + 0.85f, bz - bd * 0.22f }, { 2.2f, 1.2f, 2.0f }, false);
-                    AddBldBox(StaticMatBucket::Concrete,   { bx - bw * 0.24f, bh + 1.80f, bz + bd * 0.20f }, { 0.8f, 0.65f, 0.8f }, false);
+                    // v3.0: Real Poly Haven 3D rooftop HVAC units (zero boxy rooftop placeholders)
+                    m_worldProps.push_back({ { bx - bw * 0.24f, by + bh + 0.30f, bz + bd * 0.20f }, 0.0f, 1.8f, WorldPropKind::Hvac });
+                    if (bw >= 18.0f && bd >= 18.0f)
+                        m_worldProps.push_back({ { bx + bw * 0.22f, by + bh + 0.30f, bz - bd * 0.22f }, 1.5708f, 1.6f, WorldPropKind::Hvac });
+                    // v3.0: Photorealistic architectural floor-belt cornices + recessed glass storefront bays & overhanging awnings
+                    for (float fy = 4.2f; fy < bh - 2.0f; fy += (bh > 40.0f ? 9.6f : 6.4f))
+                        AddBldBox(StaticMatBucket::ArenaStone, { bx, fy, bz }, { bw + 0.42f, 0.34f, bd + 0.42f }, false);
+                    if (bw >= 12.0f)
+                    {
+                        float fZ = bz + bd * 0.5f;
+                        AddBldBox(StaticMatBucket::Glass,      { bx - bw * 0.28f, 1.85f, fZ + 0.08f }, { bw * 0.32f, 2.9f, 0.18f }, false);
+                        AddBldBox(StaticMatBucket::Glass,      { bx + bw * 0.28f, 1.85f, fZ + 0.08f }, { bw * 0.32f, 2.9f, 0.18f }, false);
+                        AddBldBox(StaticMatBucket::LampPole,   { bx, 3.45f, fZ + 0.18f }, { bw * 0.94f, 0.22f, 0.36f }, false);
+                        AddBldBox(StaticMatBucket::RedAccent,  { bx - bw * 0.28f, 3.55f, fZ + 0.72f }, { bw * 0.34f, 0.16f, 1.25f }, false);
+                        AddBldBox(StaticMatBucket::RedAccent,  { bx + bw * 0.28f, 3.55f, fZ + 0.72f }, { bw * 0.34f, 0.16f, 1.25f }, false);
+                    }
                     if (bh >= 38.0f && bw >= 18.0f && bd >= 18.0f)
                     {
                         // Painted concrete Helipad with bold yellow 'H' on tall OKC towers!
@@ -841,33 +857,20 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
                         int tmpl = (bh >= 28.0f) ? 6 : (bMat == StaticMatBucket::Brick ? 7 : ((eraH == 0) ? 5 : ((eraH == 3) ? 8 : 9)));
                         static const char* kBldNames[5] = { "OKC RETAIL SHOP", "OKC OFFICE TOWER", "OKC DINER & CAFE", "OKC INDUSTRIAL WAREHOUSE", "OKC AUTO GARAGE" };
                         m_buildingDoors.push_back({ kBldNames[tmpl - 5], { bx, by, dZ + 1.0f }, { bx, by, dZ + 3.2f }, tmpl });
-                        // v3.0: Detailed Multi-Part Street & Sidewalk Furniture (wood-and-iron bench, brick tree planter, fire hydrant, parking meter, trash bin)
+                        // v3.0: Real Poly Haven CC0 3D-Scanned Street & Sidewalk Props (bench, trees/bushes, streetlamp, fire hydrant, trashcan)
                         float benchX = bx - bw * 0.34f;
-                        AddBldBox(StaticMatBucket::Bark,      { benchX, 0.46f, dZ + 2.2f }, { 1.75f, 0.08f, 0.46f }, false); // bench seat slats
-                        AddBldBox(StaticMatBucket::Bark,      { benchX, 0.78f, dZ + 1.98f }, { 1.75f, 0.36f, 0.07f }, false); // bench backrest
-                        AddBldBox(StaticMatBucket::LampPole,  { benchX - 0.72f, 0.25f, dZ + 2.2f }, { 0.09f, 0.50f, 0.48f }, false); // cast-iron leg L
-                        AddBldBox(StaticMatBucket::LampPole,  { benchX + 0.72f, 0.25f, dZ + 2.2f }, { 0.09f, 0.50f, 0.48f }, false); // cast-iron leg R
-                        // Brick street planter with multi-tiered ornamental tree
+                        m_worldProps.push_back({ { benchX, by, dZ + 2.3f }, 0.0f, 1.0f, WorldPropKind::Bench });
                         float plX = bx + bw * 0.34f;
-                        AddBldBox(StaticMatBucket::Brick,      { plX, 0.34f, dZ + 2.2f }, { 1.45f, 0.68f, 1.45f }, false);
-                        AddBldBox(StaticMatBucket::ArenaStone, { plX, 0.71f, dZ + 2.2f }, { 1.56f, 0.09f, 1.56f }, false);
-                        AddBldBox(StaticMatBucket::Bark,       { plX, 1.65f, dZ + 2.2f }, { 0.24f, 1.90f, 0.24f }, false);
-                        AddBldBox(StaticMatBucket::Foliage,    { plX, 2.85f, dZ + 2.2f }, { 1.85f, 1.15f, 1.85f }, false);
-                        AddBldBox(StaticMatBucket::Foliage,    { plX + 0.32f, 3.45f, dZ + 2.05f }, { 1.25f, 0.88f, 1.25f }, false);
-                        // Curbside red fire hydrant & steel parking meter
-                        if ((eraH % 2) == 0)
-                        {
-                            float hyX = bx + bw * 0.46f;
-                            AddBldBox(StaticMatBucket::RedAccent, { hyX, 0.40f, dZ + 3.05f }, { 0.24f, 0.72f, 0.24f }, false);
-                            AddBldBox(StaticMatBucket::RedAccent, { hyX, 0.80f, dZ + 3.05f }, { 0.30f, 0.14f, 0.30f }, false);
-                            AddBldBox(StaticMatBucket::LampPole,  { hyX, 0.56f, dZ + 3.05f }, { 0.38f, 0.10f, 0.10f }, false);
-                        }
+                        if ((bId % 3) == 0)
+                            m_worldProps.push_back({ { plX, by, dZ + 2.5f }, static_cast<float>(bId) * 0.7f, 0.82f, WorldPropKind::TreeOak });
                         else
-                        {
-                            float pmX = bx - bw * 0.46f;
-                            AddBldBox(StaticMatBucket::LampPole,   { pmX, 0.62f, dZ + 3.05f }, { 0.08f, 1.24f, 0.08f }, false);
-                            AddBldBox(StaticMatBucket::Concrete,   { pmX, 1.32f, dZ + 3.05f }, { 0.18f, 0.26f, 0.14f }, false);
-                        }
+                            m_worldProps.push_back({ { plX, by, dZ + 2.3f }, static_cast<float>(bId) * 1.1f, 1.05f, WorldPropKind::Bush });
+                        if ((bId % 2) == 0)
+                            m_worldProps.push_back({ { bx + bw * 0.46f, by, dZ + 3.1f }, 0.0f, 1.0f, WorldPropKind::Hydrant });
+                        else
+                            m_worldProps.push_back({ { bx - bw * 0.46f, by, dZ + 3.0f }, 0.4f, 1.0f, WorldPropKind::Trashcan });
+                        if ((bId % 2) == 0)
+                            m_worldProps.push_back({ { bx - bw * 0.48f, by, dZ + 3.2f }, 0.0f, 1.0f, WorldPropKind::StreetLamp });
                         // v3.0: Detailed Multi-Part Back-Alley Clutter (weathered steel dumpster with black hinged lids, slatted wooden pallets, conduit pipes, AC condensers, iron fire escape!)
                         float dmpX = bx - bw * 0.28f;
                         AddBldBox(StaticMatBucket::LampPole,   { dmpX, 0.62f, backZ - 1.35f }, { 2.15f, 1.15f, 1.45f }, false); // dark steel dumpster body
@@ -1150,6 +1153,16 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
     m_carModels[9].Load(device, ctx, resolver.Resolve("models/car_minivan.glb"));
     m_carModels[10].Load(device, ctx, resolver.Resolve("models/car_streetcoupe.glb"));
     m_carModels[11].Load(device, ctx, resolver.Resolve("models/car_offroad.glb"));
+
+    // v3.0: Load real Poly Haven CC0 3D-scanned trees, foliage & urban street props
+    m_worldPropModels[static_cast<int>(WorldPropKind::TreeOak)].Load(device, ctx, resolver.Resolve("models/tree_oak.glb"));
+    m_worldPropModels[static_cast<int>(WorldPropKind::TreePine)].Load(device, ctx, resolver.Resolve("models/tree_pine.glb"));
+    m_worldPropModels[static_cast<int>(WorldPropKind::Bush)].Load(device, ctx, resolver.Resolve("models/bush.glb"));
+    m_worldPropModels[static_cast<int>(WorldPropKind::StreetLamp)].Load(device, ctx, resolver.Resolve("models/streetlamp.glb"));
+    m_worldPropModels[static_cast<int>(WorldPropKind::Bench)].Load(device, ctx, resolver.Resolve("models/bench.glb"));
+    m_worldPropModels[static_cast<int>(WorldPropKind::Hydrant)].Load(device, ctx, resolver.Resolve("models/hydrant.glb"));
+    m_worldPropModels[static_cast<int>(WorldPropKind::Trashcan)].Load(device, ctx, resolver.Resolve("models/trashcan.glb"));
+    m_worldPropModels[static_cast<int>(WorldPropKind::Hvac)].Load(device, ctx, resolver.Resolve("models/hvac_unit.glb"));
 
     for (const auto& sp : gp.species)
     {
@@ -1563,7 +1576,9 @@ void CityWorld::DrawDetailedVehicle(
     // Real suspension pitch/roll + subtle road bounce!
     float roll  = veh ? veh->bodyRoll  : std::clamp(-steer * std::clamp(std::fabs(speed) / 22.0f, 0.0f, 1.0f) * 0.085f, -0.12f, 0.12f);
     float pitch = veh ? veh->bodyPitch : std::clamp(-speed * 0.0018f, -0.06f, 0.06f);
-    float roadBounce = (std::fabs(speed) > 1.5f) ? (std::sin(pos.x * 1.4f + pos.z * 1.4f) * 0.018f) : 0.0f;
+    // v3.0: real spring-damper suspension heave replaces the cosmetic road bounce
+    float roadBounce = veh ? (veh->suspHeave + (veh->airborne ? 0.0f : 0.0f)) : 0.0f;
+    if (veh) roll += veh->rollOver;
 
     // Upload live GPU exact-point-of-impact crumple deformation buffer (register b3)!
     if (carDamageCB)
@@ -1668,27 +1683,50 @@ void CityWorld::Draw(
                 float h = r.treeHeight;
                 float shake = (r.shakeTimer > 0.0f) ? (std::sin(r.shakeTimer * 48.0f) * 0.09f * (r.shakeTimer / 0.38f)) : 0.0f;
                 XMMATRIX tilt = XMMatrixRotationX(r.leanAngle + shake) * XMMatrixRotationY(r.fallYaw) * XMMatrixTranslation(r.pos.x, r.pos.y, r.pos.z);
-                const auto& barkM = m_materials[static_cast<int>(StaticMatBucket::Bark)];
-                PbrMaterial leafDark = m_materials[static_cast<int>(StaticMatBucket::Foliage)];
-                PbrMaterial leafMid  = leafDark; leafMid.baseColorFactor = { 0.24f, 0.56f, 0.22f, 1.0f };
-                PbrMaterial leafSun  = leafDark; leafSun.baseColorFactor = { 0.36f, 0.68f, 0.26f, 1.0f };
-                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.68f, h * 0.48f, 0.68f) * XMMatrixTranslation(0, h * 0.24f, 0) * tilt, barkM, shadowPass);
-                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.46f, h * 0.36f, 0.46f) * XMMatrixTranslation(0, h * 0.58f, 0) * tilt, barkM, shadowPass);
-                for (int br = 0; br < 3; ++br)
+                // v3.0: Real Poly Haven CC0 3D-scanned Oak & Pine trees (distance-culled for locked 60 FPS on Xbox Series S)
+                float minDistSq = 1e9f;
+                for (int pi = 0; pi < std::max(1, activePlayers); ++pi)
                 {
-                    float ba = static_cast<float>(br) * 2.094f + static_cast<float>(r.seed & 7u) * 0.4f;
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.24f, h * 0.28f, 0.24f) * XMMatrixRotationZ(0.68f) * XMMatrixRotationY(ba) * XMMatrixTranslation(0, h * 0.56f, 0) * tilt, barkM, shadowPass);
+                    float dx = r.pos.x - gp.players[pi].pos.x;
+                    float dz = r.pos.z - gp.players[pi].pos.z;
+                    minDistSq = std::min(minDistSq, dx * dx + dz * dz);
                 }
-                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(3.2f, 2.2f, 3.2f) * XMMatrixTranslation(0.0f,  h * 0.78f,  0.0f) * tilt, leafDark, shadowPass);
-                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(2.4f, 1.9f, 2.4f) * XMMatrixTranslation(1.2f,  h * 0.74f,  0.7f) * tilt, leafMid,  shadowPass);
-                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(2.3f, 1.8f, 2.3f) * XMMatrixTranslation(-1.1f, h * 0.76f, -0.8f) * tilt, leafMid,  shadowPass);
-                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(2.2f, 1.7f, 2.2f) * XMMatrixTranslation(-0.6f, h * 0.86f,  1.0f) * tilt, leafSun,  shadowPass);
-                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.9f, 1.6f, 1.9f) * XMMatrixTranslation(0.2f,  h * 0.96f, -0.2f) * tilt, leafSun,  shadowPass);
+                float maxTreeDist = shadowPass ? 70.0f : 130.0f;
+                if (minDistSq <= maxTreeDist * maxTreeDist)
+                {
+                    WorldPropKind tk = ((r.seed & 1u) == 0u) ? WorldPropKind::TreeOak : WorldPropKind::TreePine;
+                    const GltfModel& tMdl = m_worldPropModels[static_cast<int>(tk)];
+                    if (tMdl.IsLoaded())
+                    {
+                        float sc = std::clamp(h / 7.2f, 0.72f, 1.38f);
+                        XMMATRIX tw = XMMatrixScaling(sc, sc, sc) * tilt;
+                        tMdl.Draw(ctx, objectCB, boneCB, tw, fallbackWhite, shadowPass, false, { 1.0f, 1.0f, 1.0f, 1.0f });
+                    }
+                }
             }
             else
             {
                 DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.6f, 1.3f, 1.6f) * XMMatrixTranslation(r.pos.x, r.pos.y + 0.65f, r.pos.z), m_materials[static_cast<int>(StaticMatBucket::GoldAccent)], shadowPass);
             }
+        }
+
+        // v3.0: Real Poly Haven CC0 3D Street Props, Foliage & Rooftop HVACs (distance-culled for 60 FPS)
+        for (const auto& wp : m_worldProps)
+        {
+            const GltfModel& mdl = m_worldPropModels[static_cast<int>(wp.kind)];
+            if (!mdl.IsLoaded()) continue;
+            float minDistSq = 1e9f;
+            for (int pi = 0; pi < std::max(1, activePlayers); ++pi)
+            {
+                float dx = wp.pos.x - gp.players[pi].pos.x;
+                float dz = wp.pos.z - gp.players[pi].pos.z;
+                minDistSq = std::min(minDistSq, dx * dx + dz * dz);
+            }
+            bool isTree = (wp.kind == WorldPropKind::TreeOak || wp.kind == WorldPropKind::TreePine);
+            float maxD = shadowPass ? (isTree ? 65.0f : 42.0f) : (isTree ? 120.0f : 72.0f);
+            if (minDistSq > maxD * maxD) continue;
+            XMMATRIX w = XMMatrixScaling(wp.scale, wp.scale, wp.scale) * XMMatrixRotationY(wp.yaw) * XMMatrixTranslation(wp.pos.x, wp.pos.y, wp.pos.z);
+            mdl.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, false, { 1.0f, 1.0f, 1.0f, 1.0f });
         }
 
         // Hidden Realistic Speckled Dinosaur Egg Nests (dino_egg.glb in twig nest ring!)
@@ -2011,14 +2049,51 @@ void CityWorld::Draw(
             const auto& bMat = m_materials[static_cast<int>(b.matKind == 1 ? StaticMatBucket::Brick : (b.matKind == 2 ? StaticMatBucket::Glass : StaticMatBucket::Concrete))];
             if (b.collapsing)
             {
-                float cp = b.collapseProgress;
-                float curH = std::max(1.8f, b.height * (1.0f - cp * 0.88f));
-                float shakeX = std::sin(cp * 85.0f) * 0.55f * (1.0f - cp);
-                float shakeZ = std::cos(cp * 73.0f) * 0.55f * (1.0f - cp);
-                XMMATRIX colW = XMMatrixScaling(b.width, curH, b.depth)
-                    * XMMatrixRotationX(b.collapseTiltX * cp) * XMMatrixRotationZ(b.collapseTiltZ * cp)
-                    * XMMatrixTranslation(b.center.x + shakeX, b.center.y + curH * 0.5f - cp * 1.2f, b.center.z + shakeZ);
-                DrawUnitBox(ctx, objectCB, fallbackWhite, colW, bMat, shadowPass);
+                // v3.0 staged collapse: lean about the base edge on the damaged side, then the upper mass
+                // drops floor-by-floor (accelerating at ~0.70 g) onto a growing compacted rubble stack.
+                float cp = std::clamp(b.collapseProgress, 0.0f, 1.0f);
+                float drop = std::clamp(b.collapseDrop, 0.0f, b.height);
+                int floors = std::max(1, static_cast<int>(std::round(b.height / 3.6f)));
+                float floorH = b.height / static_cast<float>(floors);
+                int dropped = std::min(floors, static_cast<int>(cp * floors + 0.001f));
+                float rubbleH = std::max(0.0f, static_cast<float>(dropped) * floorH * 0.38f);
+                // Compacted rubble stack at the base, spreading slightly toward the fall side
+                if (dropped > 0)
+                {
+                    float spread = 1.0f + 0.10f * cp;
+                    DrawUnitBox(ctx, objectCB, fallbackWhite,
+                        XMMatrixScaling(b.width * spread, std::max(0.3f, rubbleH), b.depth * spread)
+                        * XMMatrixTranslation(b.center.x + b.fallDirX * cp * 1.2f, b.center.y + rubbleH * 0.5f, b.center.z + b.fallDirZ * cp * 1.2f),
+                        bMat, shadowPass);
+                }
+                // Remaining standing upper mass: intact floors descending together, drawn as floor slabs
+                float topY = b.height - drop;
+                float baseY = std::max(rubbleH, 0.0f);
+                int remain = std::max(0, floors - dropped);
+                // Pivot at base edge on the fall side
+                float pivX = b.center.x + b.fallDirX * b.width * 0.5f;
+                float pivZ = b.center.z + b.fallDirZ * b.depth * 0.5f;
+                XMMATRIX lean = XMMatrixTranslation(b.center.x - pivX, 0.0f, b.center.z - pivZ)
+                    * XMMatrixRotationX(b.collapseTiltX) * XMMatrixRotationZ(b.collapseTiltZ)
+                    * XMMatrixTranslation(pivX, b.center.y, pivZ);
+                for (int fl = 0; fl < remain; ++fl)
+                {
+                    float y0 = baseY + (topY - baseY) * (static_cast<float>(fl) / std::max(1, remain));
+                    float y1 = baseY + (topY - baseY) * (static_cast<float>(fl + 1) / std::max(1, remain));
+                    float sh = std::max(0.15f, y1 - y0);
+                    float inset = (fl % 2 == 0) ? 1.0f : 0.985f;
+                    XMMATRIX slab = XMMatrixScaling(b.width * inset, sh * 0.96f, b.depth * inset)
+                        * XMMatrixTranslation(0.0f, y0 + sh * 0.5f, 0.0f) * lean;
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, slab, (fl % 3 == 2) ? m_materials[static_cast<int>(StaticMatBucket::Glass)] : bMat, shadowPass);
+                }
+                if (remain == 0)
+                {
+                    float moundH = std::max(1.0f, b.height * 0.14f);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite,
+                        XMMatrixScaling(b.width * 1.05f, moundH, b.depth * 1.05f)
+                        * XMMatrixTranslation(b.center.x + b.fallDirX * 1.5f, b.center.y + moundH * 0.5f, b.center.z + b.fallDirZ * 1.5f),
+                        bMat, shadowPass);
+                }
             }
             else if (b.collapsed)
             {
@@ -2027,8 +2102,22 @@ void CityWorld::Draw(
                 if (prog < 0.22f)
                 {
                     float rFade = 1.0f - std::clamp((prog - 0.10f) / 0.12f, 0.0f, 1.0f);
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(b.width * 0.88f, 1.85f * rFade + 0.35f, b.depth * 0.88f) * XMMatrixTranslation(b.center.x, b.center.y + 0.85f * rFade + 0.18f, b.center.z), m_materials[static_cast<int>(StaticMatBucket::Concrete)], shadowPass);
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(b.width * 0.56f, 2.4f * rFade + 0.2f, b.depth * 0.54f) * XMMatrixRotationY(0.24f) * XMMatrixTranslation(b.center.x + 1.2f, b.center.y + 1.1f * rFade + 0.15f, b.center.z - 0.9f), bMat, shadowPass);
+                    // v3.0 directional sloped rubble mound: low skirt + stepped tiers rising toward the fall side
+                    float moundH = std::clamp(b.height * 0.15f, 1.4f, 5.5f) * rFade + 0.3f;
+                    float spreadX = b.width * 0.5f + (b.toppleMode ? b.height * 0.22f : 3.0f);
+                    float spreadZ = b.depth * 0.5f + (b.toppleMode ? b.height * 0.22f : 3.0f);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(spreadX * 2.0f, 0.45f * rFade + 0.2f, spreadZ * 2.0f) * XMMatrixTranslation(b.center.x + b.fallDirX * 1.0f, b.center.y + 0.25f, b.center.z + b.fallDirZ * 1.0f), m_materials[static_cast<int>(StaticMatBucket::Concrete)], shadowPass);
+                    for (int tier = 0; tier < 4; ++tier)
+                    {
+                        float tk = static_cast<float>(tier) / 4.0f;
+                        float tw = b.width * (0.86f - 0.17f * tier);
+                        float td = b.depth * (0.84f - 0.17f * tier);
+                        float th = moundH * (0.25f + 0.0f * tk);
+                        float ox = b.fallDirX * (0.6f + 1.1f * tier) + ((tier % 2) ? 0.5f : -0.4f);
+                        float oz = b.fallDirZ * (0.6f + 1.1f * tier) + ((tier % 2) ? -0.3f : 0.45f);
+                        float yc = 0.35f + th * (static_cast<float>(tier) + 0.5f);
+                        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(tw, th, td) * XMMatrixRotationY(0.12f * tier - 0.18f) * XMMatrixTranslation(b.center.x + ox, b.center.y + yc, b.center.z + oz), (tier % 2) ? bMat : m_materials[static_cast<int>(StaticMatBucket::Concrete)], shadowPass);
+                    }
                 }
                 // Fresh poured concrete foundation slab (visible from 8% onward)
                 if (prog >= 0.08f)
