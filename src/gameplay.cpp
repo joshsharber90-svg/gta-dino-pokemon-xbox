@@ -1638,7 +1638,7 @@ void GameplayState::UpdateWorldGameplay(
         if (bt.isRocket)
         {
             if (dustPlumes.size() < 96)
-                dustPlumes.push_back({ bt.pos, { 0.0f, 1.1f, 0.0f }, 0.35f, 0.45f, 0.45f, { 0.85f, 0.82f, 0.78f, 0.7f } });
+                { DustPlume dp; dp.pos = bt.pos; dp.vel = { 0.0f, 1.1f, 0.0f }; dp.size = 0.35f; dp.life = 0.45f; dustPlumes.push_back(dp); }
             bool hit = (nextPos.y <= 0.2f);
             XMFLOAT3 hitNrm = { 0.0f, 1.0f, 0.0f };
             for (const auto& box : colliders)
