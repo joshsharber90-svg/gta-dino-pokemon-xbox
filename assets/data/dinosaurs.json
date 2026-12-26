@@ -57,8 +57,8 @@
         "Titan Aegis Plate"
       ],
       "canFly": false,
-      "saddleOffsetY": 6.1,
-      "saddleOffsetZ": 0.8,
+      "saddleOffsetY": 5.52,
+      "saddleOffsetZ": -0.4,
       "strideLength": 5.4
     },
     {
@@ -83,7 +83,7 @@
         "Apex Tyrant Exo-Plate"
       ],
       "canFly": false,
-      "saddleOffsetY": 4.06,
+      "saddleOffsetY": 4.03,
       "saddleOffsetZ": 0.15,
       "strideLength": 4.2
     },
@@ -109,7 +109,7 @@
         "Fortress Horn Barding"
       ],
       "canFly": false,
-      "saddleOffsetY": 2.92,
+      "saddleOffsetY": 2.74,
       "saddleOffsetZ": -0.35,
       "strideLength": 3
     },
@@ -135,7 +135,7 @@
         "Shadow Hunter Carbon"
       ],
       "canFly": false,
-      "saddleOffsetY": 1.32,
+      "saddleOffsetY": 1.28,
       "saddleOffsetZ": -0.2,
       "strideLength": 2.1
     },
@@ -161,7 +161,7 @@
         "Thagomizer Steel Guard"
       ],
       "canFly": false,
-      "saddleOffsetY": 3.22,
+      "saddleOffsetY": 3.55,
       "saddleOffsetZ": -0.5,
       "strideLength": 2.9
     },
@@ -187,8 +187,8 @@
         "Stormwing Titanium"
       ],
       "canFly": true,
-      "saddleOffsetY": 1.26,
-      "saddleOffsetZ": 0.1,
+      "saddleOffsetY": 1.22,
+      "saddleOffsetZ": -0.35,
       "strideLength": 1.8
     },
     {

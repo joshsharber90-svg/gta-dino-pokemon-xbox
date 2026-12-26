@@ -101,7 +101,7 @@ void CityWorld::ResetGpuResources()
     m_carModel = GltfModel{};
     m_eggModel = GltfModel{};
     m_dinoModels.clear();
-    m_playerIdle = m_playerWalk = m_playerRun = -1;
+    m_playerIdle = m_playerWalk = m_playerRun = m_playerRide = -1;
 }
 
 bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const AssetResolver& resolver, const GameplayState& gp)
@@ -187,6 +187,15 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
         m.roughnessFactor = 0.38f;
     }
 
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::SatelliteGround)];
+        m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_satellite.jpg"));
+        m.baseColorFactor = { 1.0f, 1.0f, 1.0f, 1.0f };
+        m.metallicFactor = 0.0f;
+        m.roughnessFactor = 0.94f;
+        m.uvScale = 1.0f;
+    }
+
     m_skySRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/sky_equirect.jpg"));
 
     // Build unit box for dynamic props
@@ -212,7 +221,36 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
     // ================================================================
     // REAL OKLAHOMA CITY 3D WORLD (1000m x 1000m, aligned 1:1 with okc_satellite.jpg!)
     // ================================================================
-    AddBatchedBox(buckets, StaticMatBucket::Asphalt, { 0, -0.25f, 0 }, { 1040.0f, 0.5f, 1040.0f }, false);
+    // Subtle outer apron slightly below y=0 outside the 1000m x 1000m satellite map
+    AddBatchedBox(buckets, StaticMatBucket::Asphalt, { 0, -0.35f, 0 }, { 1120.0f, 0.5f, 1120.0f }, false);
+    {
+        auto& sb = buckets[static_cast<int>(StaticMatBucket::SatelliteGround)];
+        const float halfW = 500.0f;
+        uint32_t base = static_cast<uint32_t>(sb.verts.size());
+        const XMFLOAT3 pts[4] = {
+            { -halfW, 0.0f, -halfW },
+            {  halfW, 0.0f, -halfW },
+            {  halfW, 0.0f,  halfW },
+            { -halfW, 0.0f,  halfW }
+        };
+        const XMFLOAT2 uvs[4] = {
+            { 0.0f, 0.0f },
+            { 1.0f, 0.0f },
+            { 1.0f, 1.0f },
+            { 0.0f, 1.0f }
+        };
+        for (int i = 0; i < 4; ++i)
+        {
+            PbrVertex v = {};
+            v.pos = pts[i];
+            v.normal = { 0.0f, 1.0f, 0.0f };
+            v.uv = uvs[i];
+            v.tangent = { 1.0f, 0.0f, 0.0f, 1.0f };
+            sb.verts.push_back(v);
+        }
+        sb.indices.push_back(base + 0); sb.indices.push_back(base + 2); sb.indices.push_back(base + 1);
+        sb.indices.push_back(base + 0); sb.indices.push_back(base + 3); sb.indices.push_back(base + 2);
+    }
 
     // Major OKC Arterials (Broadway Ave, Sheridan Ave, Robinson Ave, I-40 / I-35 corridors)
     const float okcAvenues[] = { -360.0f, -240.0f, -120.0f, 0.0f, 120.0f, 240.0f, 360.0f };
@@ -420,6 +458,7 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
     m_playerIdle = m_playerModel.FindAnimation("idle");
     m_playerWalk = m_playerModel.FindAnimation("walk");
     m_playerRun  = m_playerModel.FindAnimation("run");
+    m_playerRide = m_playerModel.FindAnimation("ride");
 
     m_carModel.Load(device, ctx, resolver.Resolve("models/car_concept.glb"));
     m_eggModel.Load(device, ctx, resolver.Resolve("models/dino_egg.glb"));
@@ -1144,7 +1183,8 @@ void CityWorld::Draw(
         const auto& sp = gp.species[std::clamp(wd.speciesIdx, 0, static_cast<int>(gp.species.size()) - 1)];
         int anim = mdl->FindAnimation(wd.aggro ? "run" : "walk");
         mdl->UpdateAnimation(anim, wd.animTime);
-        float sc = sp.targetHeight / 3.5f;
+        float nativeH = std::max(mdl->GetHeight(), 0.1f);
+        float sc = sp.targetHeight / nativeH;
         XMFLOAT4 tint = { sp.tint.x, sp.tint.y, sp.tint.z, 1.0f };
         if (wd.aggro) { tint.x *= 1.15f; tint.y *= 0.88f; tint.z *= 0.85f; }
         XMMATRIX w = XMMatrixScaling(sc, sc, sc) * XMMatrixRotationY(wd.yaw) * XMMatrixTranslation(wd.pos.x, 0.0f, wd.pos.z);
@@ -1164,7 +1204,7 @@ void CityWorld::Draw(
         if (m_playerModel.IsLoaded())
         {
             bool mounted = (p.ridingDinoIdx >= 0 && p.ridingDinoIdx < static_cast<int>(p.dinos.size()));
-            int anim = mounted ? (m_playerIdle >= 0 ? m_playerIdle : 0)
+            int anim = mounted ? (m_playerRide >= 0 ? m_playerRide : (m_playerIdle >= 0 ? m_playerIdle : 0))
                                : (p.isMoving ? (m_playerWalk >= 0 ? m_playerWalk : 0) : (m_playerIdle >= 0 ? m_playerIdle : 0));
             m_playerModel.UpdateAnimation(anim, p.animTime);
 
@@ -1198,20 +1238,17 @@ void CityWorld::Draw(
                 ubp.active = true;
                 ubp.armREuler = { -1.1f + std::sin(p.careActionTimer * 12.0f) * 0.25f, 0.0f, 0.0f };
             }
-            else if (mounted)
-            {
-                ubp.active = true;
-                ubp.chestEuler = { 0.14f, 0.0f, 0.0f };
-                ubp.armREuler = { -0.85f, 0.18f, 0.0f };
-                ubp.armLEuler = { -0.85f, -0.18f, 0.0f };
-            }
             if (ubp.active) m_playerModel.ApplyUpperBodyPose(ubp);
 
+            XMFLOAT3 saddlePos = p.pos;
             XMFLOAT3 riderPos = p.pos;
             XMMATRIX bank = XMMatrixIdentity();
             if (mounted)
             {
-                riderPos = gp.GetDinoSaddleWorldPos(p.dinos[p.ridingDinoIdx]);
+                saddlePos = gp.GetDinoSaddleWorldPos(p.dinos[p.ridingDinoIdx]);
+                // Ride clip drops Hips to y=0.56 (seat bottom ~0.50 above mesh origin),
+                // so placing mesh origin at saddlePos.y - 0.34 puts pelvis flush on top of the saddle!
+                riderPos = { saddlePos.x, saddlePos.y - 0.34f, saddlePos.z };
                 if (p.isFlying)
                     bank = XMMatrixRotationZ(p.flightRoll) * XMMatrixRotationX(p.flightPitch);
             }
@@ -1223,15 +1260,9 @@ void CityWorld::Draw(
 
             if (!transparentPass && p.equippedTool != ToolSlot::HandsRoar && p.respawnTimer <= 0.0f)
             {
-                XMMATRIX handW = XMMatrixTranslation(0.32f, 1.18f, 0.28f) * bank * XMMatrixRotationY(p.yaw) * XMMatrixTranslation(riderPos.x, riderPos.y, riderPos.z);
+                float handY = mounted ? 0.82f : 1.18f;
+                XMMATRIX handW = XMMatrixTranslation(0.32f, handY, 0.28f) * bank * XMMatrixRotationY(p.yaw) * XMMatrixTranslation(riderPos.x, riderPos.y, riderPos.z);
                 DrawHeldWeapon(ctx, objectCB, fallbackWhite, handW, p.equippedTool, shadowPass);
-            }
-
-            if (mounted && !transparentPass)
-            {
-                PbrMaterial sadMat; sadMat.baseColorFactor = { 0.44f, 0.24f, 0.12f, 1.0f }; sadMat.roughnessFactor = 0.72f;
-                XMMATRIX sw = XMMatrixScaling(0.85f, 0.22f, 1.05f) * bank * XMMatrixRotationY(p.yaw) * XMMatrixTranslation(riderPos.x, riderPos.y + 0.06f, riderPos.z);
-                DrawUnitBox(ctx, objectCB, fallbackWhite, sw, sadMat, shadowPass);
             }
 
             // Per-player 3D Hat Style (1=Baseball Cap, 2=Beanie, 3=Cowboy Hat)
@@ -1239,7 +1270,8 @@ void CityWorld::Draw(
             {
                 PbrMaterial hatMat;
                 hatMat.roughnessFactor = 0.72f;
-                XMMATRIX headBase = downed * bank * XMMatrixRotationY(p.yaw) * XMMatrixTranslation(riderPos.x, riderPos.y, riderPos.z);
+                float hatYOffset = mounted ? -0.38f : 0.0f;
+                XMMATRIX headBase = downed * bank * XMMatrixRotationY(p.yaw) * XMMatrixTranslation(riderPos.x, riderPos.y + hatYOffset, riderPos.z);
                 if (p.hatStyle == 1) // Baseball Cap (crown + forward brim)
                 {
                     hatMat.baseColorFactor = playerApp.jacket;
@@ -1268,25 +1300,25 @@ void CityWorld::Draw(
                 }
             }
 
-            // Visible leather saddle & side saddlebags on the mounted dinosaur's back!
+            // Visible leather saddle & side saddlebags seated flush on the mounted dinosaur's back!
             if (mounted && !transparentPass)
             {
                 PbrMaterial leatherMat;
                 leatherMat.baseColorFactor = { 0.38f, 0.21f, 0.10f, 1.0f };
                 leatherMat.roughnessFactor = 0.72f;
-                XMMATRIX seatW = XMMatrixScaling(0.95f, 0.22f, 1.15f) * bank * XMMatrixRotationY(p.yaw)
-                    * XMMatrixTranslation(riderPos.x, riderPos.y - 0.08f, riderPos.z);
+                XMMATRIX seatW = XMMatrixScaling(0.88f, 0.22f, 1.08f) * bank * XMMatrixRotationY(p.yaw)
+                    * XMMatrixTranslation(saddlePos.x, saddlePos.y + 0.07f, saddlePos.z);
                 DrawUnitBox(ctx, objectCB, fallbackWhite, seatW, leatherMat, shadowPass);
 
-                float sideX = std::cos(p.yaw) * 0.56f;
-                float sideZ = -std::sin(p.yaw) * 0.56f;
+                float sideX = std::cos(p.yaw) * 0.52f;
+                float sideZ = -std::sin(p.yaw) * 0.52f;
                 PbrMaterial bagMat;
                 bagMat.baseColorFactor = { 0.52f, 0.32f, 0.16f, 1.0f };
                 bagMat.roughnessFactor = 0.78f;
                 for (float sgn : { -1.0f, 1.0f })
                 {
-                    XMMATRIX bagW = XMMatrixScaling(0.28f, 0.42f, 0.55f) * bank * XMMatrixRotationY(p.yaw)
-                        * XMMatrixTranslation(riderPos.x + sideX * sgn, riderPos.y - 0.24f, riderPos.z + sideZ * sgn);
+                    XMMATRIX bagW = XMMatrixScaling(0.26f, 0.40f, 0.52f) * bank * XMMatrixRotationY(p.yaw)
+                        * XMMatrixTranslation(saddlePos.x + sideX * sgn, saddlePos.y - 0.16f, saddlePos.z + sideZ * sgn);
                     DrawUnitBox(ctx, objectCB, fallbackWhite, bagW, bagMat, shadowPass);
                 }
             }
@@ -1299,7 +1331,17 @@ void CityWorld::Draw(
             if (d.isEgg)
             {
                 if (!transparentPass)
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.55f, 0.75f, 0.55f) * XMMatrixTranslation(d.pos.x, 0.38f, d.pos.z), m_materials[static_cast<int>(StaticMatBucket::GoldAccent)], shadowPass);
+                {
+                    if (m_eggModel.IsLoaded())
+                    {
+                        XMMATRIX ew = XMMatrixScaling(0.85f, 0.85f, 0.85f) * XMMatrixTranslation(d.pos.x, d.pos.y + 0.06f, d.pos.z);
+                        m_eggModel.Draw(ctx, objectCB, boneCB, ew, fallbackWhite, shadowPass, false, { 1, 1, 1, 1 });
+                    }
+                    else
+                    {
+                        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.55f, 0.75f, 0.55f) * XMMatrixTranslation(d.pos.x, d.pos.y + 0.38f, d.pos.z), m_materials[static_cast<int>(StaticMatBucket::ArenaStone)], shadowPass);
+                    }
+                }
                 continue;
             }
             GltfModel* mdl = GetSpeciesModel(gp, d.speciesIdx);
@@ -1308,7 +1350,8 @@ void CityWorld::Draw(
             bool isThisRiddenFlyer = (static_cast<int>(di) == p.ridingDinoIdx && p.isFlying);
             int anim = mdl->FindAnimation(isThisRiddenFlyer ? "run" : "walk");
             mdl->UpdateAnimation(anim, d.animTime * (isThisRiddenFlyer ? 1.6f : 1.0f));
-            float sc = gp.GetDinoEffectiveHeight(d) / 3.5f;
+            float nativeH = std::max(mdl->GetHeight(), 0.1f);
+            float sc = gp.GetDinoEffectiveHeight(d) / nativeH;
             XMFLOAT4 tint = { sp.tint.x, sp.tint.y, sp.tint.z, 1.0f };
             if (d.armorTier > 0) { tint.x *= 1.08f; tint.y *= 1.04f; tint.z *= 0.96f; }
             XMMATRIX bank = isThisRiddenFlyer ? (XMMatrixRotationZ(p.flightRoll) * XMMatrixRotationX(p.flightPitch)) : XMMatrixIdentity();
@@ -1326,7 +1369,8 @@ void CityWorld::Draw(
                 if (!mdl || !mdl->IsLoaded()) continue;
                 const auto& sp = gp.species[std::clamp(nf.speciesIdx, 0, static_cast<int>(gp.species.size()) - 1)];
                 mdl->UpdateAnimation(mdl->FindAnimation("run"), nf.animTime);
-                float sc = sp.targetHeight / 3.3f;
+                float nativeH = std::max(mdl->GetHeight(), 0.1f);
+                float sc = sp.targetHeight / nativeH;
                 XMMATRIX w = XMMatrixScaling(sc, sc, sc) * XMMatrixRotationY(nf.yaw) * XMMatrixTranslation(nf.pos.x, 0.0f, nf.pos.z);
                 mdl->Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, { 1.18f, 0.76f, 0.74f, 1.0f });
             }

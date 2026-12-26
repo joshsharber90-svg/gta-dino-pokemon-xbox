@@ -687,9 +687,9 @@ void GameplayState::TriggerBuildingImpact(
             impactPos.z + pushNormal.z * (0.25f + randF() * 0.35f) + tanZ * lat
         };
         ch.vel = {
-            pushNormal.x * (1.2f + randF() * 2.3f) + tanX * (randF() - 0.5f) * 1.4f,
-            0.35f + randF() * 1.7f,
-            pushNormal.z * (1.2f + randF() * 2.3f) + tanZ * (randF() - 0.5f) * 1.4f
+            pushNormal.x * (0.35f + randF() * 0.65f) + tanX * (randF() - 0.5f) * 0.55f,
+            -0.55f - randF() * 1.15f,
+            pushNormal.z * (0.35f + randF() * 0.65f) + tanZ * (randF() - 0.5f) * 0.55f
         };
         ch.rot = randF() * 6.28f;
         ch.isGlass = (i % 4 == 0);
@@ -1177,7 +1177,9 @@ void GameplayState::UpdateWorldGameplay(
                 targetP.toastTimer = 2.2f;
                 audio.Play(SfxId::BattleHit, 0.8f, 0.9f);
             }
-            wd.animTime += dt * 1.45f;
+            float chasedDist = physics::Dist2D(prevPos, wd.pos);
+            if (chasedDist > 0.001f)
+                wd.animTime += chasedDist / GetDinoStrideLength(wd.speciesIdx, 2);
         }
         else
         {
@@ -1216,23 +1218,26 @@ void GameplayState::UpdateWorldGameplay(
         (void)prevPos;
     }
 
-    // 2. Flying debris chunk physics
+    // 2. Falling masonry/glass debris settles cleanly into wall-base rubble (no flying boxes)
     for (size_t i = 0; i < debris.size(); )
     {
         auto& ch = debris[i];
         ch.life -= dt;
         if (ch.life <= 0.0f) { debris.erase(debris.begin() + i); continue; }
-        ch.vel.y -= 20.0f * dt;
-        ch.pos.x += ch.vel.x * dt;
-        ch.pos.y += ch.vel.y * dt;
-        ch.pos.z += ch.vel.z * dt;
-        ch.rot += 4.5f * dt;
-        if (ch.pos.y < ch.size * 0.4f)
+        if (!ch.settled)
         {
-            ch.pos.y = ch.size * 0.4f;
-            ch.vel.y = -ch.vel.y * 0.32f;
-            ch.vel.x *= 0.65f;
-            ch.vel.z *= 0.65f;
+            ch.vel.y -= 22.0f * dt;
+            ch.pos.x += ch.vel.x * dt;
+            ch.pos.y += ch.vel.y * dt;
+            ch.pos.z += ch.vel.z * dt;
+            ch.rot += 2.2f * dt;
+            float restY = ch.size * 0.38f;
+            if (ch.pos.y <= restY)
+            {
+                ch.pos.y = restY;
+                ch.vel = { 0.0f, 0.0f, 0.0f };
+                ch.settled = true;
+            }
         }
         ++i;
     }
@@ -1794,7 +1799,7 @@ void GameplayState::HandleMenuInput(
     else if (p.menu == MenuMode::Pause) itemCount = 7; // includes CUSTOMIZE CHARACTER
     else if (p.menu == MenuMode::Settings) itemCount = 5; // + NEW GAME (RESET SAVE)
     else if (p.menu == MenuMode::Customize) itemCount = 6; // Skin, Hair, Jacket, Pants, Hat, Back
-    else if (p.menu == MenuMode::Inventory) itemCount = 1; // explicit [CLOSE]
+    else if (p.menu == MenuMode::Inventory) itemCount = 6 + static_cast<int>(p.dinos.size()) + 1; // items + dinos + [CLOSE]
     else if (p.menu == MenuMode::QuestBoard) itemCount = 1; // explicit [CLOSE]
 
     if (in.dpadUp || in.stickMenuUp)
@@ -1806,6 +1811,14 @@ void GameplayState::HandleMenuInput(
     {
         p.menuCursor = (p.menuCursor + 1) % itemCount;
         audio.Play(SfxId::UiClick, 0.45f, 0.95f);
+    }
+    if (p.menu == MenuMode::Inventory)
+    {
+        constexpr int kInvVisibleRows = 6;
+        if (p.menuCursor < p.menuScroll) p.menuScroll = p.menuCursor;
+        if (p.menuCursor >= p.menuScroll + kInvVisibleRows) p.menuScroll = p.menuCursor - kInvVisibleRows + 1;
+        int maxScroll = std::max(0, itemCount - kInvVisibleRows);
+        p.menuScroll = std::clamp(p.menuScroll, 0, maxScroll);
     }
     if ((in.dpadUp || in.stickMenuUp || in.dpadDown || in.stickMenuDown) && !(p.menu == MenuMode::Settings && p.menuCursor == 3))
         newGameConfirmArmed = false;
@@ -1851,8 +1864,11 @@ void GameplayState::HandleMenuInput(
 
     if (p.menu == MenuMode::Inventory || p.menu == MenuMode::QuestBoard)
     {
+        if (p.menu == MenuMode::Inventory && p.menuCursor < itemCount - 1)
+            return; // only close on [CLOSE INVENTORY] row or B button
         p.menu = MenuMode::None;
         p.menuCursor = 0;
+        p.menuScroll = 0;
         audio.Play(SfxId::UiClick, 0.5f, 0.9f);
         return;
     }
@@ -2974,7 +2990,7 @@ void GameplayState::UpdatePlayer(
     {
         if (in.btnMenu) { p.menu = MenuMode::Pause; p.menuCursor = 0; audio.Play(SfxId::UiClick, 0.5f, 1.0f); return; }
         if (in.btnView || in.dpadLeft) { p.menu = MenuMode::WorldMap; p.menuCursor = 0; audio.Play(SfxId::UiClick, 0.5f, 1.05f); return; }
-        if (in.dpadUp)  { p.menu = MenuMode::Inventory; p.menuCursor = 0; audio.Play(SfxId::UiClick, 0.5f, 1.0f); return; }
+        if (in.dpadUp)  { p.menu = MenuMode::Inventory; p.menuCursor = 0; p.menuScroll = 0; audio.Play(SfxId::UiClick, 0.5f, 1.0f); return; }
         if (in.dpadDown){ p.menu = MenuMode::DinoCare; p.menuCursor = 0; audio.Play(SfxId::UiClick, 0.5f, 1.0f); return; }
     }
     else
@@ -3461,15 +3477,16 @@ void GameplayState::UpdatePlayer(
         for (auto& nf : p.arenaNpcs)
         {
             if (nf.hp <= 0.0f) continue;
-            nf.animTime += dt * 1.2f;
             float dToP = physics::Dist2D(nf.pos, p.pos);
             if (dToP > 4.0f)
             {
                 float dx = (p.pos.x - nf.pos.x) / dToP;
                 float dz = (p.pos.z - nf.pos.z) / dToP;
-                nf.pos.x += dx * 5.2f * dt;
-                nf.pos.z += dz * 5.2f * dt;
+                float step = std::min(dToP - 4.0f, 5.2f * dt);
+                nf.pos.x += dx * step;
+                nf.pos.z += dz * step;
                 nf.yaw = std::atan2(dx, dz);
+                nf.animTime += step / GetDinoStrideLength(nf.speciesIdx, 2);
             }
             nf.attackTimer -= dt;
             if (nf.attackTimer <= 0.0f && dToP < 6.2f)

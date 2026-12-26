@@ -24,6 +24,7 @@ enum class StaticMatBucket
     GoldAccent,
     Water,
     RedAccent,
+    SatelliteGround,
     Count
 };
 
@@ -132,6 +133,7 @@ private:
     int m_playerIdle = -1;
     int m_playerWalk = -1;
     int m_playerRun = -1;
+    int m_playerRide = -1;
 
     std::vector<TrafficCar> m_cars;
     std::vector<SidewalkPedestrian> m_peds;

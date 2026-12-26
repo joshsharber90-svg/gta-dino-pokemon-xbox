@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>body{margin:0;overflow:hidden;background:#101824;}</style>
+<script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const params = new URLSearchParams(location.search);
+const mode = params.get('mode') || 'dinos';
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(1280, 720);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.1;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(mode === 'okc' ? 0x6ea6d8 : 0x162230);
+const camera = new THREE.PerspectiveCamera(45, 1280/720, 0.1, 2000);
+
+scene.add(new THREE.HemisphereLight(0xdbeeff, 0x3b4450, 1.0));
+const sun = new THREE.DirectionalLight(0xfff4e0, 2.2);
+sun.position.set(60, 110, 80);
+scene.add(sun);
+
+const loader = new GLTFLoader();
+const loadGlb = (url) => new Promise((res, rej) => loader.load(url, res, undefined, rej));
+
+function enforceStrictBackfaceCull(root) {
+  root.traverse(o => {
+    if (o.isMesh && o.material) {
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) { m.side = THREE.FrontSide; m.needsUpdate = true; }
+    }
+  });
+}
+
+(async () => {
+  if (mode === 'dinos') {
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 20), new THREE.MeshStandardMaterial({ color: 0x26323e, roughness: 0.9 }));
+    floor.rotation.x = -Math.PI/2;
+    scene.add(floor);
+    const items = [
+      ['brachiosaurus.glb', -8.5, 0, 0, 4.2],
+      ['trex.glb',          -4.5, 0, 0, 3.3],
+      ['triceratops.glb',   -1.0, 0, 0, 2.4],
+      ['stegosaurus.glb',    2.5, 0, 0, 2.5],
+      ['velociraptor.glb',   5.5, 0, 0, 1.7],
+      ['pteranodon.glb',     8.0, 1.6, 0, 1.8],
+      ['dino_egg.glb',       5.5, 0, 2.2, 0.9],
+    ];
+    for (const [fn, x, y, z, targetH] of items) {
+      const g = await loadGlb('/assets/models/' + fn);
+      const m = g.scene;
+      enforceStrictBackfaceCull(m);
+      const box = new THREE.Box3().setFromObject(m);
+      const sz = box.getSize(new THREE.Vector3());
+      const sc = targetH / Math.max(sz.y, 0.01);
+      m.scale.setScalar(sc);
+      const box2 = new THREE.Box3().setFromObject(m);
+      m.position.set(x, y - box2.min.y, z);
+      m.rotation.y = 0.45;
+      scene.add(m);
+    }
+    camera.position.set(0, 4.8, 16.5);
+    camera.lookAt(0, 1.8, 0);
+  } else if (mode === 'riding') {
+    // Render BOTH Brachiosaurus AND T-Rex with seated Ride-animated riders using EXACT C++ scale & saddleOffsetY/Z math!
+    const floor = new THREE.Mesh(new THREE.PlaneGeometry(50, 50), new THREE.MeshStandardMaterial({ color: 0x2d3d2e, roughness: 0.9 }));
+    floor.rotation.x = -Math.PI/2;
+    scene.add(floor);
+
+    const dinosResp = await fetch('/assets/data/dinosaurs.json');
+    const dinosData = await dinosResp.json();
+    const byId = Object.fromEntries(dinosData.species.map(s => [s.id, s]));
+
+    async function addMountedPair(speciesId, posX, posZ, yaw) {
+      const sp = byId[speciesId];
+      const dinoG = await loadGlb('/assets/' + sp.model);
+      const riderG = await loadGlb('/assets/models/soldier.glb');
+      enforceStrictBackfaceCull(dinoG.scene);
+      enforceStrictBackfaceCull(riderG.scene);
+
+      // Exact C++ scaling: targetHeight / nativeHeight
+      const db = new THREE.Box3().setFromObject(dinoG.scene);
+      const nativeH = Math.max(db.getSize(new THREE.Vector3()).y, 0.1);
+      const sc = sp.targetHeight / nativeH;
+      dinoG.scene.scale.setScalar(sc);
+      dinoG.scene.rotation.y = yaw;
+      dinoG.scene.position.set(posX, 0, posZ);
+      scene.add(dinoG.scene);
+
+      // Exact C++ saddlePos = GetDinoSaddleWorldPos(d)
+      const sx = posX + Math.sin(yaw) * sp.saddleOffsetZ;
+      const sy = sp.saddleOffsetY;
+      const sz = posZ + Math.cos(yaw) * sp.saddleOffsetZ;
+
+      const saddle = new THREE.Mesh(
+        new THREE.BoxGeometry(0.88, 0.22, 1.08),
+        new THREE.MeshStandardMaterial({ color: 0x61351a, roughness: 0.72 })
+      );
+      saddle.rotation.y = yaw;
+      saddle.position.set(sx, sy + 0.07, sz);
+      scene.add(saddle);
+
+      // Side saddlebags
+      const sideX = Math.cos(yaw) * 0.52;
+      const sideZ = -Math.sin(yaw) * 0.52;
+      for (const sgn of [-1, 1]) {
+        const bag = new THREE.Mesh(
+          new THREE.BoxGeometry(0.26, 0.40, 0.52),
+          new THREE.MeshStandardMaterial({ color: 0x855229, roughness: 0.78 })
+        );
+        bag.rotation.y = yaw;
+        bag.position.set(sx + sideX * sgn, sy - 0.16, sz + sideZ * sgn);
+        scene.add(bag);
+      }
+
+      // Play seated "Ride" clip on soldier.glb and place mesh origin at sy - 0.34 (exact C++ math!)
+      const mixer = new THREE.AnimationMixer(riderG.scene);
+      const rideClip = riderG.animations.find(a => a.name.toLowerCase().includes('ride')) || riderG.animations[0];
+      if (rideClip) {
+        mixer.clipAction(rideClip).play();
+        mixer.update(0.1);
+      }
+      riderG.scene.rotation.y = yaw;
+      riderG.scene.position.set(sx, sy - 0.34, sz);
+      scene.add(riderG.scene);
+    }
+
+    await addMountedPair('brachiosaurus', -5.2, -1.5, 0.55);
+    await addMountedPair('trex',           4.8,  1.2, -0.45);
+
+    camera.position.set(1.5, 8.2, 22.5);
+    camera.lookAt(0.2, 4.4, 0.0);
+  } else {
+    // OKC 3D World overview with real okc_satellite.jpg ground (awaited!) + Devon Tower, Paycom Center, Bricktown Canal, Myriad, Scissortail/Skydance, 807 SE 83rd St WD Distributing + 91 okc_layout.json buildings!
+    const tex = await new THREE.TextureLoader().loadAsync('/assets/textures/okc_satellite.jpg');
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(1000, 1000), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.94, metalness: 0.0 }));
+    ground.rotation.x = -Math.PI/2;
+    scene.add(ground);
+    const addBox = (x,y,z,w,h,d,col) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshStandardMaterial({ color: col, roughness: 0.45 }));
+      m.position.set(x,y,z);
+      scene.add(m);
+    };
+    // Devon Tower
+    addBox(-275, 6, -305, 36, 12, 32, 0x9aa4b0);
+    addBox(-275, 38, -305, 28, 54, 24, 0x7cb0d8);
+    addBox(-275, 84, -305, 23, 42, 19.5, 0x8bc2ea);
+    addBox(-275, 122, -305, 17.5, 36, 15, 0x9cd0f5);
+    addBox(-275, 143, -305, 15, 6, 12.5, 0xe8f6ff);
+    // Paycom Center
+    addBox(-45, 9, 45, 58, 18, 58, 0xd8c8a8);
+    addBox(-45, 18.5, 45, 60, 1.5, 60, 0xf0be3c);
+    // Bricktown Canal & Warehouses
+    addBox(272, 0.2, -60, 16, 0.4, 210, 0x24789c);
+    for (const wz of [-130, -80, -25]) addBox(304, 7.5, wz, 24, 15, 34, 0x9e4434);
+    // Myriad & Crystal Bridge
+    addBox(-305, 6.5, -145, 34, 10.5, 11.5, 0x8cd8e8);
+    // Scissortail & Skydance Bridge
+    addBox(-195, 16, 195, 12, 26, 36, 0xf4f6f8);
+    // WD Distributing (807 SE 83rd St)
+    addBox(40, 5.2, 381, 38, 10.4, 22, 0xb8bec6);
+    addBox(40, 10.2, 370, 38.6, 0.9, 0.6, 0xdc2828);
+    addBox(40, 12.2, 370, 20, 2.4, 0.6, 0xf0be3c);
+    // 91 okc_layout.json buildings
+    const resp = await fetch('/assets/data/okc_layout.json');
+    const layout = await resp.json();
+    for (const b of layout.buildings) {
+      const col = b.mat === 'brick' ? 0x9c4838 : (b.mat === 'glass' ? 0x6ea0c8 : 0xa8aeb6);
+      addBox(b.x, b.h*0.5, b.z, b.w, b.h, b.d, col);
+    }
+    camera.position.set(160, 320, 520);
+    camera.lookAt(-60, 15, -40);
+  }
+  renderer.render(scene, camera);
+  window.__V23_DONE = true;
+})();
+</script></body></html>

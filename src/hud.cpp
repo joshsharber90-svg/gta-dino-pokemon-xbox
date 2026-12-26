@@ -424,44 +424,7 @@ void HudRenderer::DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, c
         return std::fabs(wx - p.pos.x) < radarSpan * 0.48f && std::fabs(wz - p.pos.z) < radarSpan * 0.48f;
     };
 
-    // Major city avenues
-    const float avs[] = { -216.0f, -112.0f, -28.0f, 28.0f, 112.0f, 216.0f };
-    for (float av : avs)
-    {
-        if (std::fabs(av - p.pos.z) < radarSpan * 0.49f)
-        {
-            XMFLOAT2 r = toMap(p.pos.x, av);
-            DrawRect(mx, r.y - 2.0f, mapSize, 4.0f, { 0.28f, 0.30f, 0.34f, 0.85f });
-        }
-        if (std::fabs(av - p.pos.x) < radarSpan * 0.49f)
-        {
-            XMFLOAT2 r = toMap(av, p.pos.z);
-            DrawRect(r.x - 2.0f, my, 4.0f, mapSize, { 0.28f, 0.30f, 0.34f, 0.85f });
-        }
-    }
-
-    // City block building footprints on satellite radar!
-    const float blkC[] = { -268.0f, -164.0f, -70.0f, 70.0f, 164.0f, 268.0f };
-    float blkS = mapSize * (38.0f / radarSpan);
-    for (float bx : blkC)
-    {
-        for (float bz : blkC)
-        {
-            if (!inRadar(bx, bz)) continue;
-            XMFLOAT2 bp = toMap(bx, bz);
-            DrawRect(bp.x - blkS * 0.5f, bp.y - blkS * 0.5f, blkS, blkS, { 0.24f, 0.26f, 0.30f, 0.85f });
-        }
-    }
-
-    // Central Dinosaur Park + all 5 outer neighborhood parks (rich green!)
-    XMFLOAT2 allParks[6] = { {0,0}, {140,140}, {-140,140}, {140,-140}, {-180,20}, {220,10} };
-    for (int pi = 0; pi < 6; ++pi)
-    {
-        if (!inRadar(allParks[pi].x, allParks[pi].y)) continue;
-        XMFLOAT2 pk = toMap(allParks[pi].x, allParks[pi].y);
-        float parkS = mapSize * ((pi == 0 ? 36.0f : 48.0f) / radarSpan);
-        DrawRect(pk.x - parkS * 0.5f, pk.y - parkS * 0.5f, parkS, parkS, { 0.19f, 0.54f, 0.24f, 0.95f });
-    }
+    // Real Oklahoma City satellite imagery shines cleanly underneath landmark/player/dino/police pins!
 
     // 4x Colosseum Battle Arena (bright magenta/red icon, ALWAYS pinned/clamped to radar edge!)
     {
@@ -605,15 +568,36 @@ void HudRenderer::DrawMenuOverlay(
 
     if (p.menu == MenuMode::Inventory)
     {
-        DrawText(px + 18, y, sc * 1.15f, "INVENTORY & SADDLEBAGS [B CLOSE]", { 0.98f, 0.82f, 0.35f, 1 });
-        y += step * 1.4f;
-        DrawText(px + 20, y, sc, "COINS: " + std::to_string(p.coins) + "   WOOD: " + std::to_string(p.wood) + "   MINERALS: " + std::to_string(p.minerals), { 1, 1, 1, 1 }); y += step;
-        DrawText(px + 20, y, sc, "DINO TREATS: " + std::to_string(p.treats) + "   MEDKITS: " + std::to_string(p.medkits), { 0.85f, 1, 0.85f, 1 }); y += step;
-        DrawText(px + 20, y, sc, "TAMING ROPES: " + std::to_string(p.ropes) + "   TRANQ ARROWS: " + std::to_string(p.tranqAmmo), { 0.85f, 0.95f, 1, 1 }); y += step;
-        DrawText(px + 20, y, sc, "SADDLES: " + std::to_string(p.saddles) + "   HOUSE STAGE: " + std::to_string(p.houseLevel) + "/3", { 1, 0.9f, 0.7f, 1 }); y += step;
-        DrawText(px + 20, y, sc, "ARMOR TOKENS T1:" + std::to_string(p.armorTokens[0]) + " T2:" + std::to_string(p.armorTokens[1]) + " T3:" + std::to_string(p.armorTokens[2]), { 0.95f, 0.8f, 1, 1 }); y += step;
-        DrawText(px + 20, y, sc, "OWNED DINOSAURS: " + std::to_string(p.dinos.size()) + " (D-PAD DOWN: CARE)", { 0.6f, 0.95f, 0.65f, 1 }); y += step * 1.15f;
-        drawRow(0, y, "[CLOSE INVENTORY] (OR PRESS B)");
+        std::vector<std::string> invRows;
+        invRows.push_back("COINS: " + std::to_string(p.coins) + "   WOOD: " + std::to_string(p.wood) + "   MINERALS: " + std::to_string(p.minerals));
+        invRows.push_back("DINO TREATS: " + std::to_string(p.treats) + "   MEDKITS: " + std::to_string(p.medkits));
+        invRows.push_back("TAMING ROPES: " + std::to_string(p.ropes) + "   TRANQ ARROWS: " + std::to_string(p.tranqAmmo));
+        invRows.push_back("SADDLES: " + std::to_string(p.saddles) + "   HOUSE STAGE: " + std::to_string(p.houseLevel) + "/3");
+        invRows.push_back("ARMOR TOKENS T1:" + std::to_string(p.armorTokens[0]) + " T2:" + std::to_string(p.armorTokens[1]) + " T3:" + std::to_string(p.armorTokens[2]));
+        invRows.push_back("OWNED DINOSAURS: " + std::to_string(p.dinos.size()) + " (D-PAD DOWN: CARE)");
+        for (size_t di = 0; di < p.dinos.size(); ++di)
+        {
+            const auto& d = p.dinos[di];
+            const auto& sp = SafeSpecies(gp, d.speciesIdx);
+            invRows.push_back("  #" + std::to_string(di + 1) + " " + sp.name + (d.isEgg ? " (EGG)" : (" HP:" + std::to_string((int)d.hp) + "/" + std::to_string((int)d.maxHp))));
+        }
+        invRows.push_back("[CLOSE INVENTORY] (OR PRESS B)");
+
+        constexpr int kInvVisibleRows = 6;
+        int totalRows = static_cast<int>(invRows.size());
+        int scroll = std::clamp(p.menuScroll, 0, std::max(0, totalRows - kInvVisibleRows));
+        int endRow = std::min(totalRows, scroll + kInvVisibleRows);
+
+        std::string hdr = "INVENTORY & SADDLEBAGS [" + std::to_string(scroll + 1) + "-" + std::to_string(endRow) + "/" + std::to_string(totalRows) + "]";
+        DrawText(px + 18, y, sc * 1.1f, hdr, { 0.98f, 0.82f, 0.35f, 1 });
+        y += step * 1.35f;
+        for (int ri = scroll; ri < endRow; ++ri)
+        {
+            drawRow(ri, y, invRows[ri]);
+            y += step;
+        }
+        if (scroll > 0 || endRow < totalRows)
+            DrawText(px + 20, y + 2.0f, sc * 0.75f, "UP/DOWN TO SCROLL   B: CLOSE", { 0.65f, 0.88f, 1.0f, 1 });
     }
     else if (p.menu == MenuMode::DinoCare && !p.dinos.empty())
     {
@@ -689,7 +673,7 @@ void HudRenderer::DrawMenuOverlay(
     }
     else if (p.menu == MenuMode::Pause)
     {
-        DrawText(px + 18, y, sc * 1.1f, "PAUSE MENU (V2.2.0.0 XBOX SERIES S)", { 0.95f, 0.85f, 0.45f, 1 });
+        DrawText(px + 18, y, sc * 1.1f, "PAUSE MENU (V2.3.0.0 XBOX SERIES S)", { 0.95f, 0.85f, 0.45f, 1 });
         y += step * 1.2f;
         drawRow(0, y, "RESUME GAME"); y += step * 0.92f;
         drawRow(1, y, "SAVE GAME NOW"); y += step * 0.92f;
