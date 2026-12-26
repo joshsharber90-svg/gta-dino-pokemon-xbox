@@ -2664,10 +2664,12 @@ void GameplayState::HandleMenuInput(
             audio.Play(SfxId::UiClick, 0.5f, 1.0f);
             break;
         case 10:
+        {
             int partner = (p.playerIndex + 1) % MAX_LOCAL_PLAYERS;
             if (p.arenaActive || race.active) { p.toastText = "Finish match before trading!"; p.toastTimer = 2.5f; }
             else StartTrade(p.playerIndex, partner, audio);
             break;
+        }
         case 11:
             p.menu = MenuMode::None; p.menuCursor = 0; audio.Play(SfxId::UiClick, 0.5f, 0.9f);
             break;

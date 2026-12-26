@@ -771,13 +771,7 @@ public:
     float GetDinoStaminaMult(const OwnedDino& d) const { return 1.0f + 0.15f * static_cast<float>(std::clamp(d.staminaLv, 0, 5)); }
     float GetDinoHpMult(const OwnedDino& d) const      { return 1.0f + 0.15f * static_cast<float>(std::clamp(d.hpLv, 0, 5)) + 0.18f * static_cast<float>(std::clamp(d.armorTier, 0, 5)); }
     float GetDinoDamageReduction(const OwnedDino& d) const { return std::clamp(0.10f * static_cast<float>(std::clamp(d.armorTier, 0, 5)), 0.0f, 0.55f); }
-    float GetDinoStrideLength(int speciesIdx, int stage) const
-    {
-        if (species.empty()) return 2.8f;
-        const auto& sp = species[std::clamp(speciesIdx, 0, static_cast<int>(species.size()) - 1)];
-        float h = sp.targetHeight * (0.55f + 0.22f * static_cast<float>(std::clamp(stage, 0, 3)));
-        return std::clamp(h * 1.15f, 1.4f, 8.5f);
-    }
+
     int GetTradeSide(int playerIdx) const { if (!trade.active) return -1; if (trade.pA == playerIdx) return 0; if (trade.pB == playerIdx) return 1; return -1; }
     void StartTrade(int pA, int pB, AudioEngine& audio);
     void CancelTrade(AudioEngine& audio);
