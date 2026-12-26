@@ -39,6 +39,7 @@ public:
     );
 
     void DrawSplitDividers(float screenW, float screenH, int activePlayers);
+    void DrawFullScreenWorldMapIfOpen(const GameplayState& gp, int activePlayers, const std::string& updaterStatus, float daySpeed);
     void EndFrame(ID3D11DeviceContext* ctx);
 
 private:

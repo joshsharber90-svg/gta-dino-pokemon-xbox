@@ -32,7 +32,8 @@ struct alignas(16) FrameCB
     XMFLOAT4   sunDir;      // xyz = dir TO sun, w = sunIntensity
     XMFLOAT4   sunColor;    // rgb = color, w = fog density
     XMFLOAT4   fogColor;    // rgb = color, w = fog start
-    XMFLOAT4   skyParams;   // x = dayFactor(0..1), y = cascadeSplitDist, z = ambientIntensity, w = nightLampBoost
+    XMFLOAT4   skyParams;     // x = dayFactor(0..1), y = cascadeSplitDist, z = ambientIntensity, w = nightLampBoost
+    XMFLOAT4   weatherParams; // x = sunsetW(0..1), y = wetness(0..1), z = overcast(0..1), w = lightningFlash(0..1)
 };
 
 struct alignas(16) ObjectCB

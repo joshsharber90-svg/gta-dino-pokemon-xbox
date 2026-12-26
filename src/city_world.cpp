@@ -74,11 +74,13 @@ void CityWorld::AddStorefrontSign(
     uint32_t base = static_cast<uint32_t>(b.verts.size());
     float hw = width * 0.5f, hh = height * 0.5f;
 
-    XMFLOAT3 nrm = { 0, 0, 1 }, right = { 1, 0, 0 };
-    if (faceDir == 0)      { nrm = {  0, 0,  1 }; right = {  1, 0,  0 }; }
-    else if (faceDir == 1) { nrm = {  0, 0, -1 }; right = { -1, 0,  0 }; }
-    else if (faceDir == 2) { nrm = {  1, 0,  0 }; right = {  0, 0, -1 }; }
-    else                   { nrm = { -1, 0,  0 }; right = {  0, 0,  1 }; }
+    XMFLOAT3 nrm = { 0, 0, 1 }, right = { -1, 0, 0 };
+    // DirectX LH with D3D11_CULL_BACK + FrontCounterClockwise=FALSE:
+    // viewer-right looking at +nrm face is cross(up, -nrm), making (0,1,2) & (0,2,3) front-facing CW & un-mirrored!
+    if (faceDir == 0)      { nrm = {  0, 0,  1 }; right = { -1, 0,  0 }; }
+    else if (faceDir == 1) { nrm = {  0, 0, -1 }; right = {  1, 0,  0 }; }
+    else if (faceDir == 2) { nrm = {  1, 0,  0 }; right = {  0, 0,  1 }; }
+    else                   { nrm = { -1, 0,  0 }; right = {  0, 0, -1 }; }
 
     XMFLOAT3 pts[4] = {
         { center.x - right.x * hw, center.y + hh, center.z - right.z * hw },
@@ -1514,14 +1516,15 @@ void CityWorld::Draw(
     for (int pi = 0; pi < activePlayers; ++pi)
     {
         const auto& p = gp.players[pi];
-        if (m_playerModel.IsLoaded())
+        if (m_playerModel.IsLoaded() && p.drivingVehicleIdx < 0)
         {
-            bool mounted = (p.ridingDinoIdx >= 0 && p.ridingDinoIdx < static_cast<int>(p.dinos.size()));
+            bool ridingOwned = (p.ridingDinoIdx >= 0 && p.ridingDinoIdx < static_cast<int>(p.dinos.size()));
+            bool ridingWild  = (p.tamingWildIdx >= 0 && p.tamingWildIdx < static_cast<int>(gp.wildDinos.size())
+                                && !gp.wildDinos[p.tamingWildIdx].tamed && gp.wildDinos[p.tamingWildIdx].respawnTimer <= 0.0f);
+            bool mounted = ridingOwned || ridingWild;
             int anim = mounted ? (m_playerRide >= 0 ? m_playerRide : (m_playerIdle >= 0 ? m_playerIdle : 0))
                                : (p.isMoving ? (m_playerWalk >= 0 ? m_playerWalk : 0) : (m_playerIdle >= 0 ? m_playerIdle : 0));
             m_playerModel.UpdateAnimation(anim, p.animTime);
-
-            if (p.drivingVehicleIdx >= 0) continue;
 
             UpperBodyPose ubp;
             int magIdx = GameplayState::GetWeaponMagIndex(p.equippedTool);
@@ -1597,11 +1600,18 @@ void CityWorld::Draw(
 
             XMFLOAT3 saddlePos = p.pos, riderPos = p.pos;
             XMMATRIX bank = XMMatrixIdentity();
-            if (mounted)
+            if (ridingOwned)
             {
                 saddlePos = gp.GetDinoSaddleWorldPos(p.dinos[p.ridingDinoIdx]);
                 riderPos = { saddlePos.x, saddlePos.y - 0.34f, saddlePos.z };
                 if (p.isFlying) bank = XMMatrixRotationZ(p.flightRoll) * XMMatrixRotationX(p.flightPitch);
+            }
+            else if (ridingWild)
+            {
+                const auto& wd = gp.wildDinos[p.tamingWildIdx];
+                saddlePos = p.pos;
+                riderPos = { p.pos.x, p.pos.y - 0.34f, p.pos.z };
+                bank = XMMatrixRotationZ(wd.buckRoll) * XMMatrixRotationX(wd.buckPitch);
             }
             XMMATRIX downed = (p.respawnTimer > 0.0f) ? (XMMatrixRotationX(1.52f) * XMMatrixTranslation(0.0f, 0.28f, 0.0f)) : XMMatrixIdentity();
             XMMATRIX w = downed * bank * XMMatrixRotationY(p.yaw + 3.14159f) * XMMatrixTranslation(riderPos.x, riderPos.y, riderPos.z);
@@ -1653,26 +1663,35 @@ void CityWorld::Draw(
                 }
             }
 
-            // Visible leather saddle & side saddlebags seated flush on the mounted dinosaur's back!
-            if (mounted && !transparentPass)
+            // 3D Sculpted Leather Saddle (models/saddle.glb) seated flush on mounted owned dino's back (bareback rodeo has no saddle!)
+            if (ridingOwned && !transparentPass)
             {
-                PbrMaterial leatherMat;
-                leatherMat.baseColorFactor = { 0.38f, 0.21f, 0.10f, 1.0f };
-                leatherMat.roughnessFactor = 0.72f;
-                XMMATRIX seatW = XMMatrixScaling(0.88f, 0.22f, 1.08f) * bank * XMMatrixRotationY(p.yaw)
-                    * XMMatrixTranslation(saddlePos.x, saddlePos.y + 0.07f, saddlePos.z);
-                DrawUnitBox(ctx, objectCB, fallbackWhite, seatW, leatherMat, shadowPass);
-
-                float sideX = std::cos(p.yaw) * 0.52f;
-                float sideZ = -std::sin(p.yaw) * 0.52f;
-                PbrMaterial bagMat;
-                bagMat.baseColorFactor = { 0.52f, 0.32f, 0.16f, 1.0f };
-                bagMat.roughnessFactor = 0.78f;
-                for (float sgn : { -1.0f, 1.0f })
+                const auto& rd = p.dinos[p.ridingDinoIdx];
+                if (m_saddleModel.IsLoaded())
                 {
-                    XMMATRIX bagW = XMMatrixScaling(0.26f, 0.40f, 0.52f) * bank * XMMatrixRotationY(p.yaw)
-                        * XMMatrixTranslation(saddlePos.x + sideX * sgn, saddlePos.y - 0.16f, saddlePos.z + sideZ * sgn);
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, bagW, bagMat, shadowPass);
+                    float dinoH = gp.GetDinoEffectiveHeight(rd);
+                    float sScale = std::clamp(dinoH * 0.26f, 0.78f, 1.32f);
+                    static const XMFLOAT4 kArmorTints[6] = {
+                        { 1.00f, 1.00f, 1.00f, 1.0f }, // 0: Natural Leather
+                        { 1.06f, 0.92f, 0.80f, 1.0f }, // 1: Leather Barding
+                        { 0.82f, 0.86f, 0.92f, 1.0f }, // 2: Iron Plating
+                        { 0.94f, 0.98f, 1.08f, 1.0f }, // 3: Steel Plating
+                        { 0.72f, 0.94f, 1.18f, 1.0f }, // 4: Titanium
+                        { 1.28f, 1.06f, 0.46f, 1.0f }  // 5: Apex Gold
+                    };
+                    XMFLOAT4 sTint = kArmorTints[std::clamp(rd.armorTier, 0, 5)];
+                    XMMATRIX saddleW = XMMatrixScaling(sScale, sScale, sScale) * bank * XMMatrixRotationY(p.yaw)
+                        * XMMatrixTranslation(saddlePos.x, saddlePos.y - 0.05f, saddlePos.z);
+                    m_saddleModel.Draw(ctx, objectCB, boneCB, saddleW, fallbackWhite, shadowPass, false, sTint);
+                }
+                else
+                {
+                    PbrMaterial leatherMat;
+                    leatherMat.baseColorFactor = { 0.38f, 0.21f, 0.10f, 1.0f };
+                    leatherMat.roughnessFactor = 0.72f;
+                    XMMATRIX seatW = XMMatrixScaling(0.88f, 0.22f, 1.08f) * bank * XMMatrixRotationY(p.yaw)
+                        * XMMatrixTranslation(saddlePos.x, saddlePos.y + 0.07f, saddlePos.z);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, seatW, leatherMat, shadowPass);
                 }
             }
         }

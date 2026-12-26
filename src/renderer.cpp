@@ -608,7 +608,7 @@ HRESULT Renderer::RenderFrame(
 
         XMMATRIX view = XMMatrixLookAtLH(XMLoadFloat3(&camPos), XMLoadFloat3(&target), XMVectorSet(0, 1, 0, 0));
         float aspect = vr.w / std::max(vr.h, 1.0f);
-        XMMATRIX proj = XMMatrixPerspectiveFovLH(fov, aspect, 0.15f, 650.0f);
+        XMMATRIX proj = XMMatrixPerspectiveFovLH(fov, aspect, 0.15f, 2800.0f);
         XMMATRIX viewProj = view * proj;
         playerViewProjs[pi] = viewProj;
 
@@ -622,7 +622,10 @@ HRESULT Renderer::RenderFrame(
         fcb.sunDir = { sunDirF.x, sunDirF.y, sunDirF.z, sunIntensity };
         fcb.sunColor = { sunRgb.x, sunRgb.y, sunRgb.z, 0.00055f };
         fcb.fogColor = { fogRgb.x, fogRgb.y, fogRgb.z, 560.0f };
-        fcb.skyParams = { std::max(0.18f, dayFactor * (1.0f - gp.weather.overcast * 0.45f)) + gp.weather.lightningFlash * 0.9f, sunsetW, std::max(gp.weather.wetness, gp.weather.overcast * 0.75f), gp.weather.lightningFlash };
+        float skyDayF = std::clamp(dayFactor * (1.0f - gp.weather.overcast * 0.35f) + gp.weather.lightningFlash * 0.65f, 0.0f, 1.0f);
+        float ambInt  = std::max(0.32f, (0.38f + dayFactor * 0.62f) * gp.cfg.ambientIntensity * (1.0f - gp.weather.overcast * 0.22f) + gp.weather.lightningFlash * 0.45f);
+        fcb.skyParams     = { skyDayF, nearRadius, ambInt, nightLampBoost };
+        fcb.weatherParams = { sunsetW, gp.weather.wetness, gp.weather.overcast, gp.weather.lightningFlash };
         m_ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, &fcb, 0, 0);
 
         // 3a. Skybox
@@ -724,6 +727,7 @@ HRESULT Renderer::RenderFrame(
     }
     if (activePlayers > 1)
         hud.DrawSplitDividers(static_cast<float>(m_width), static_cast<float>(m_height), activePlayers);
+    hud.DrawFullScreenWorldMapIfOpen(gp, activePlayers, updaterStatus, daySpeed);
     hud.EndFrame(m_ctx.Get());
 
     return m_swapChain ? m_swapChain->Present(1, 0) : E_FAIL;

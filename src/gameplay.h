@@ -486,7 +486,11 @@ enum class PromptKind
     EnterArena,
     CareerMission,
     WdShopSupply,
-    StealCar
+    StealCar,
+    BuyOrOpenHouse,
+    BuyDealershipCar,
+    EnterDinoRace,
+    TameWildDino
 };
 
 struct CutsceneBeat
@@ -806,6 +810,7 @@ public:
     std::vector<BuyableHouse> houses;
     WeatherState weather;
     float lastTimeOfDay = 10.5f / 24.0f;
+    int   lastActivePlayers = 1;
 
     int  GetDinoReviveCost(const OwnedDino& d) const;
 

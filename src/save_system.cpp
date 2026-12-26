@@ -63,6 +63,11 @@ bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, floa
             dd["hunger"] = mjson::Value::Num(d.hunger);
             dd["rest"] = mjson::Value::Num(d.rest);
             dd["armorTier"] = mjson::Value::Num(d.armorTier);
+            dd["speedLv"] = mjson::Value::Num(d.speedLv);
+            dd["hpLv"] = mjson::Value::Num(d.hpLv);
+            dd["attackLv"] = mjson::Value::Num(d.attackLv);
+            dd["staminaLv"] = mjson::Value::Num(d.staminaLv);
+            dd["maxStamina"] = mjson::Value::Num(d.maxStamina);
             dd["isEgg"] = mjson::Value::Bool(d.isEgg);
             dd["following"] = mjson::Value::Bool(d.following);
             dd["x"] = mjson::Value::Num(d.pos.x);
@@ -83,6 +88,35 @@ bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, floa
         qArr.Push(std::move(qo));
     }
     root["quests"] = std::move(qArr);
+
+    mjson::Value hArr = mjson::Value::Arr();
+    for (const auto& h : gp.houses)
+    {
+        mjson::Value ho = mjson::Value::Obj();
+        ho["ownerPlayerIdx"] = mjson::Value::Num(h.ownerPlayerIdx);
+        ho["storedCoins"]    = mjson::Value::Num(h.storedCoins);
+        ho["storedMedkits"]  = mjson::Value::Num(h.storedMedkits);
+        ho["storedTreats"]   = mjson::Value::Num(h.storedTreats);
+        ho["storedWood"]     = mjson::Value::Num(h.storedWood);
+        ho["storedMinerals"] = mjson::Value::Num(h.storedMinerals);
+        hArr.Push(std::move(ho));
+    }
+    root["houses"] = std::move(hArr);
+
+    mjson::Value vArr = mjson::Value::Arr();
+    for (size_t vi = 0; vi < gp.vehicles.size(); ++vi)
+    {
+        const auto& v = gp.vehicles[vi];
+        if (!v.ownedByPlayer) continue;
+        mjson::Value vo = mjson::Value::Obj();
+        vo["idx"]  = mjson::Value::Num(static_cast<int>(vi));
+        vo["kind"] = mjson::Value::Num(static_cast<int>(v.kind));
+        vo["x"]    = mjson::Value::Num(v.pos.x);
+        vo["z"]    = mjson::Value::Num(v.pos.z);
+        vo["yaw"]  = mjson::Value::Num(v.yaw);
+        vArr.Push(std::move(vo));
+    }
+    root["ownedVehicles"] = std::move(vArr);
 
     return AssetResolver::WriteTextFileAtomic(savePath, mjson::Serialize(root));
 }
@@ -149,7 +183,13 @@ bool SaveSystem::Load(const std::string& savePath, GameplayState& gp, float& out
                     d.maxHp = dd.Get("maxHp").AsFloat(120.0f);
                     d.hunger = dd.Get("hunger").AsFloat(100.0f);
                     d.rest = dd.Get("rest").AsFloat(100.0f);
-                    d.armorTier = std::clamp(dd.Get("armorTier").AsInt(0), 0, 3);
+                    d.armorTier = std::clamp(dd.Get("armorTier").AsInt(0), 0, 5);
+                    d.speedLv   = std::clamp(dd.Get("speedLv").AsInt(0), 0, 5);
+                    d.hpLv      = std::clamp(dd.Get("hpLv").AsInt(0), 0, 5);
+                    d.attackLv  = std::clamp(dd.Get("attackLv").AsInt(0), 0, 5);
+                    d.staminaLv = std::clamp(dd.Get("staminaLv").AsInt(0), 0, 5);
+                    d.maxStamina = std::max(100.0f, dd.Get("maxStamina").AsFloat(100.0f * gp.GetDinoStaminaMult(d)));
+                    d.stamina    = d.maxStamina;
                     d.isEgg = dd.Get("isEgg").AsBool(false);
                     d.following = dd.Get("following").AsBool(true);
                     d.pos = { dd.Get("x").AsFloat(p.pos.x + 3.0f), 0.0f, dd.Get("z").AsFloat(p.pos.z) };
@@ -173,5 +213,38 @@ bool SaveSystem::Load(const std::string& savePath, GameplayState& gp, float& out
             gp.questProgress[i].completed = qArr.aVal[i].Get("completed").AsBool(false);
         }
     }
+    const auto& hArr = root.Get("houses");
+    if (hArr.IsArray())
+    {
+        for (size_t i = 0; i < hArr.aVal.size() && i < gp.houses.size(); ++i)
+        {
+            const auto& ho = hArr.aVal[i];
+            gp.houses[i].ownerPlayerIdx = std::clamp(ho.Get("ownerPlayerIdx").AsInt(-1), -1, static_cast<int>(MAX_LOCAL_PLAYERS) - 1);
+            gp.houses[i].storedCoins    = std::max(0, ho.Get("storedCoins").AsInt(0));
+            gp.houses[i].storedMedkits  = std::max(0, ho.Get("storedMedkits").AsInt(0));
+            gp.houses[i].storedTreats   = std::max(0, ho.Get("storedTreats").AsInt(0));
+            gp.houses[i].storedWood     = std::max(0, ho.Get("storedWood").AsInt(0));
+            gp.houses[i].storedMinerals = std::max(0, ho.Get("storedMinerals").AsInt(0));
+        }
+    }
+
+    const auto& vArr = root.Get("ownedVehicles");
+    if (vArr.IsArray())
+    {
+        for (const auto& vo : vArr.aVal)
+        {
+            int idx = vo.Get("idx").AsInt(-1);
+            if (idx >= 0 && idx < static_cast<int>(gp.vehicles.size()))
+            {
+                auto& v = gp.vehicles[idx];
+                v.ownedByPlayer = true;
+                v.forSale = false;
+                v.pos.x = vo.Get("x").AsFloat(v.pos.x);
+                v.pos.z = vo.Get("z").AsFloat(v.pos.z);
+                v.yaw   = vo.Get("yaw").AsFloat(v.yaw);
+            }
+        }
+    }
+
     return true;
 }

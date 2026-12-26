@@ -722,7 +722,7 @@ void HudRenderer::DrawMenuOverlay(
         drawRow(7,  y, attrRow("UPGRADE STAMINA", d.staminaLv)); y += uStep;
         drawRow(8,  y, d.armorTier >= 5 ? "ARMOR: APEX GOLD [MAX]" : (std::string("UPGRADE ARMOR -> ") + GameplayState::GetArmorTierName(d.armorTier + 1) + " (" + std::to_string(gp.GetDinoArmorUpgradeCost(d.armorTier)) + "C)")); y += uStep;
         drawRow(9,  y, d.following ? "FOLLOWING (SET TO STAY)" : "STAYING (SUMMON & FOLLOW)"); y += uStep;
-        drawRow(10, y, "TRADE DINOS / ITEMS (SPLIT-SCREEN)"); y += uStep;
+        drawRow(10, y, gp.lastActivePlayers >= 2 ? "TRADE DINOS / ITEMS (SPLIT-SCREEN)" : "TRADE DINOS / ITEMS (2P+ REQUIRED)"); y += uStep;
         drawRow(11, y, "[CLOSE] (OR PRESS B)");
     }
     else if (p.menu == MenuMode::Shop && p.activeShopIdx < static_cast<int>(gp.shops.size()))
@@ -826,7 +826,7 @@ void HudRenderer::DrawMenuOverlay(
     }
     else if (p.menu == MenuMode::Pause)
     {
-        DrawText(px + 18, y, sc * 1.1f, "PAUSE MENU (V2.3.0.0 XBOX SERIES S)", { 0.95f, 0.85f, 0.45f, 1 });
+        DrawText(px + 18, y, sc * 1.1f, "PAUSE MENU (V2.4.0.0 XBOX SERIES S)", { 0.95f, 0.85f, 0.45f, 1 });
         y += step * 1.2f;
         drawRow(0, y, "RESUME GAME"); y += step * 0.92f;
         drawRow(1, y, "SAVE GAME NOW"); y += step * 0.92f;
@@ -1198,8 +1198,8 @@ void HudRenderer::DrawPlayerViewportHud(
         DrawText(tx + 12, ty + 7, sc, p.toastText, { 0.95f, 0.98f, 1.0f, 1.0f });
     }
 
-    // Modal overlay if open
-    if (p.menu != MenuMode::None)
+    // Modal overlay if open (full-screen WorldMap is deferred after all split-screen HUDs for clean z-order!)
+    if (p.menu != MenuMode::None && p.menu != MenuMode::WorldMap)
         DrawMenuOverlay(vp, gp, p, updaterStatus, daySpeed);
 
     // Record this player's vertex range with a scissor rect equal to their viewport,
@@ -1233,6 +1233,26 @@ void HudRenderer::DrawSplitDividers(float screenW, float screenH, int activePlay
     rg.count = static_cast<UINT>(m_verts.size()) - rangeStart;
     rg.useScissor = false;
     if (rg.count > 0) m_ranges.push_back(rg);
+}
+
+void HudRenderer::DrawFullScreenWorldMapIfOpen(const GameplayState& gp, int activePlayers, const std::string& updaterStatus, float daySpeed)
+{
+    int count = std::clamp(activePlayers, 1, static_cast<int>(MAX_LOCAL_PLAYERS));
+    for (int pi = 0; pi < count; ++pi)
+    {
+        if (gp.players[pi].menu == MenuMode::WorldMap)
+        {
+            const UINT rangeStart = static_cast<UINT>(m_verts.size());
+            ViewportRect fullVp = { 0.0f, 0.0f, m_screenW, m_screenH };
+            DrawMenuOverlay(fullVp, gp, gp.players[pi], updaterStatus, daySpeed);
+            HudRange rg;
+            rg.start = rangeStart;
+            rg.count = static_cast<UINT>(m_verts.size()) - rangeStart;
+            rg.useScissor = false;
+            if (rg.count > 0) m_ranges.push_back(rg);
+            break;
+        }
+    }
 }
 
 void HudRenderer::EndFrame(ID3D11DeviceContext* ctx)

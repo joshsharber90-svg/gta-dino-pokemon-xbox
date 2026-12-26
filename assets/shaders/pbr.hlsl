@@ -12,7 +12,8 @@ cbuffer FrameCB : register(b0)
     float4   gSunDir;      // xyz = dir TO sun, w = sunIntensity
     float4   gSunColor;    // rgb = color, w = fog density
     float4   gFogColor;    // rgb = color, w = fog start
-    float4   gSkyParams;   // x = dayFactor, y = cascadeSplitDist, z = ambientIntensity, w = nightLampBoost
+    float4   gSkyParams;     // x = dayFactor, y = cascadeSplitDist, z = ambientIntensity, w = nightLampBoost
+    float4   gWeatherParams; // x = sunsetW, y = wetness, z = overcast, w = lightningFlash
 };
 
 cbuffer ObjectCB : register(b1)
@@ -367,6 +368,16 @@ float4 MainPS(VSOutput input) : SV_TARGET
             albedo = max(albedo * (1.0f + fg * detailFade * 0.65f), 0.005f);
         }
     }
+    // v2.4: Dynamic Oklahoma Rain Wet-Road Sheen & Roughness Modulation
+    float wet = saturate(gWeatherParams.y);
+    if (wet > 0.05f && input.worldNormal.y > 0.85f && input.worldPos.y < 0.35f)
+    {
+        float puddle = smoothstep(0.38f, 0.68f, ValueNoise2D(input.worldPos.xz * 0.14f));
+        float wetLocal = saturate(wet * (0.68f + 0.32f * puddle));
+        albedo *= (1.0f - wetLocal * 0.24f);
+        roughness = lerp(roughness, 0.12f, wetLocal * 0.82f);
+    }
+
     float3 V = camVec / max(camDist, 0.0001f);
     float3 L = normalize(gSunDir.xyz);
     float3 H = normalize(V + L);
@@ -455,8 +466,8 @@ float4 SkyPS(SkyVSOut input) : SV_TARGET
     float yUp = saturate(dir.y);
 
     // v2.4: True Multi-Band Oklahoma Golden-Hour Sunset & Sunrise Sky!
-    // gSkyParams.y = sunsetWeight (0..1), gSkyParams.z = wetness/overcast, gSkyParams.w = lightningFlash
-    float sunsetW = saturate(gSkyParams.y);
+    // gWeatherParams: x = sunsetW (0..1), y = wetness (0..1), z = overcast (0..1), w = lightningFlash (0..1)
+    float sunsetW = saturate(gWeatherParams.x);
     if (sunsetW > 0.01f)
     {
         float3 colHorizon = float3(1.05f, 0.42f, 0.16f); // Molten tangerine / coral horizon
@@ -471,10 +482,10 @@ float4 SkyPS(SkyVSOut input) : SV_TARGET
     }
 
     // Overcast & Oklahoma Storm Cloud darkening + Lightning Sky Flash!
-    float stormW = saturate(gSkyParams.z);
+    float stormW = saturate(max(gWeatherParams.y, gWeatherParams.z * 0.75f));
     float3 stormSky = lerp(float3(0.28f, 0.32f, 0.38f), float3(0.12f, 0.14f, 0.20f), yUp);
     sky = lerp(sky, stormSky, stormW * 0.65f);
-    sky += float3(0.75f, 0.82f, 1.0f) * saturate(gSkyParams.w) * (0.45f + 0.55f * (1.0f - yUp));
+    sky += float3(0.75f, 0.82f, 1.0f) * saturate(gWeatherParams.w) * (0.45f + 0.55f * (1.0f - yUp));
 
     // Molten gold sun disc + HDR Mie halo for ACES bloom!
     float sunDisc = pow(sunDot, 260.0f) * 4.2f + pow(sunDot, 14.0f) * (0.38f + 0.55f * sunsetW);
