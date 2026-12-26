@@ -3,7 +3,7 @@
   "contentVersion": "2.4.0",
   "minEngineVersion": "2.4.0.0",
   "baseUrl": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/",
-  "notes": "v2.4.0 Oklahoma City Gold Standard Update: 15 rigged dinosaurs (6 new species), bareback rodeo taming, living carnivore/herbivore ecosystem with clumsy building crashes, dynamic Oklahoma weather (3600s linear day/night clock, multi-band sunsets, wet-road PBR sheen, thunderstorms), 6 realistic vehicle types + Auto Alley Car Lot (buy or steal), 5 buyable OKC houses with persistent Home Stash, OKC Dino Street Races, 4-tier Arena NPC tactics, 3D leather saddle & Tier 1-5 armor, and 2800m skyline visibility.",
+  "notes": "v2.4.1 Wi-Fi balance update: slowed dinosaur evolution leveling (~10x slower to Apex: Juvenile 450 XP, Adult 1600 XP, Apex 4800 XP, agingRate 0.10).",
   "files": [
     {
       "path": "data/game_config.json",
@@ -123,5 +123,5 @@
       "version": "2.4.0"
     }
   ],
-  "version": "2.4.0"
+  "version": "2.4.1"
 }

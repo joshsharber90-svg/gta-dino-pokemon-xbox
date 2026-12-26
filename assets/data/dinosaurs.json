@@ -1,5 +1,5 @@
 {
-  "version": "2.4.0",
+  "version": "2.4.1",
   "stages": [
     {
       "name": "Infant",
@@ -14,7 +14,7 @@
       "scaleMul": 0.65,
       "hpMul": 0.85,
       "dmgMul": 0.8,
-      "xpRequired": 100,
+      "xpRequired": 450,
       "rideable": false
     },
     {
@@ -22,7 +22,7 @@
       "scaleMul": 1,
       "hpMul": 1.25,
       "dmgMul": 1.2,
-      "xpRequired": 300,
+      "xpRequired": 1600,
       "rideable": true
     },
     {
@@ -30,7 +30,7 @@
       "scaleMul": 1.18,
       "hpMul": 1.75,
       "dmgMul": 1.65,
-      "xpRequired": 700,
+      "xpRequired": 4800,
       "rideable": true
     }
   ],

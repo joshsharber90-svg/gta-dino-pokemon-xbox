@@ -1,5 +1,5 @@
 {
-  "version": "2.4.0",
+  "version": "2.4.1",
   "walkSpeed": 4.8,
   "sprintSpeed": 7.8,
   "dinoRideSpeed": 7.5,
@@ -25,7 +25,7 @@
   "exposure": 1.05,
   "hungerDrainRate": 0.18,
   "restDrainRate": 0.12,
-  "agingRate": 0.15,
+  "agingRate": 0.1,
   "xpMultiplier": 1,
   "flightSpeed": 22,
   "flightClimbSpeed": 12,
