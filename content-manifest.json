@@ -80,10 +80,10 @@
     },
     {
       "path": "shaders/pbr.hlsl",
-      "sha256": "8ee885c9537850fb80a1c2bc605dd9366ca50d96c98705fd57fae2fa54d64caf",
+      "sha256": "fb4c04840c56869416489b81d2588c4ce64e0ba10ca8e6e08b6f8b36a73010ec",
       "size": 20461,
       "version": "2.4.0",
-      "bytes": 37131
+      "bytes": 37133
     },
     {
       "path": "models/saddle.glb",

@@ -703,9 +703,9 @@ float4 MainPS(VSOutput input) : SV_TARGET
         metallic  = lerp(metallic, 0.65f, scratch * 0.50f);
         roughness = lerp(roughness, 0.46f, scratch * 0.65f);
     }
-    if (gCarDamageMeta.y > 0.02f)
+    if (gCarDamageFlags.y > 0.02f)
     {
-        float charW = saturate(gCarDamageMeta.y);
+        float charW = saturate(gCarDamageFlags.y);
         albedo    = lerp(albedo, float3(0.03f, 0.03f, 0.035f), charW * 0.85f);
         roughness = lerp(roughness, 0.94f, charW * 0.85f);
         metallic *= (1.0f - charW * 0.8f);
