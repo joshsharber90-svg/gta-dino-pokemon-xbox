@@ -325,13 +325,14 @@ float3 SampleSkyColor(float3 dir)
 
 float4 MainPS(VSOutput input) : SV_TARGET
 {
-    int surfType = (int)round(gExtraFlags.y); // 0=Std, 1=Glass, 2=Water, 3=DinoSkin, 4=SatGround, 5=Facade, 6=Road
+    int surfType = (int)round(gExtraFlags.y); // 0=Std, 1=Glass, 2=Water, 3=DinoSkin, 4=SatGround, 5=Facade, 6=Road, 7=SoftParticle
     bool isGlass      = (surfType == 1);
     bool isWaterSurf  = (surfType == 2);
     bool isDinoSkin   = (surfType == 3);
     bool isSatGround  = (surfType == 4);
     bool isFacade     = (surfType == 5);
     bool isRoadSurf   = (surfType == 6);
+    bool isSoftPart   = (surfType == 7);
 
     float4 baseSample = float4(1.0f, 1.0f, 1.0f, 1.0f);
     if (gTexFlags.x > 0.5f)
@@ -353,6 +354,17 @@ float4 MainPS(VSOutput input) : SV_TARGET
     float4 baseCol = baseSample * gBaseColorFactor;
     if (gExtraFlags.z > 0.01f && baseCol.a < gExtraFlags.z)
         discard;
+    if (isSoftPart)
+    {
+        if (baseCol.a < 0.008f) discard;
+        // Soft billowing smoke/fire/dust billboard or radial ground contact shadow
+        float dayF = gSkyParams.x;
+        float3 lit = baseCol.rgb * lerp(float3(0.32f, 0.36f, 0.44f), float3(1.06f, 1.04f, 1.00f), dayF)
+                   + baseCol.rgb * gTexFlags.w;
+        float fogF = saturate((1.0f - exp(-max(length(gCameraPos.xyz - input.worldPos) - gFogColor.w, 0.0f) * gSunColor.w)) * 0.30f);
+        lit = lerp(lit, gFogColor.rgb, fogF);
+        return float4(max(lit, 0.0f), saturate(baseCol.a));
+    }
 
     float3 albedo = baseCol.rgb;
     float alpha = baseCol.a;
@@ -662,8 +674,9 @@ float4 MainPS(VSOutput input) : SV_TARGET
         }
         else
         {
-            // Solid, matte, textured masonry / concrete wall — ZERO glass shine!
-            albedo    = wallCol;
+            // Solid, matte, textured masonry / concrete wall with subtle ground-contact crevice AO!
+            float groundAO = lerp(0.72f, 1.0f, smoothstep(0.0f, 1.85f, max(input.worldPos.y, 0.0f)));
+            albedo    = wallCol * groundAO;
             metallic  = 0.0f;
             roughness = clamp(0.84f + (ValueNoise2D(fp * 2.3f) - 0.5f) * 0.14f, 0.78f, 0.95f);
             glassPaneStrength = 0.0f;

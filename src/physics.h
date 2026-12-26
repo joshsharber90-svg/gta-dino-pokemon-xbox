@@ -108,10 +108,10 @@ inline float GetSurfaceHeight(float x, float z, float currentY)
 // v2.5: Real Oklahoma City Street & District Compass Name for HUD!
 inline std::string GetOkcStreetAndDistrict(float x, float z, float y)
 {
-    if (x > 1600.0f) return "PAYCOM CENTER COLISEUM • BATTLE ARENA";
-    if (x < -1600.0f) return "INTERIOR • OKLAHOMA CITY";
+    if (x > 1600.0f) return "PAYCOM CENTER COLISEUM - BATTLE ARENA";
+    if (x < -1600.0f) return "INTERIOR - OKLAHOMA CITY";
     if (z >= 110.0f && z <= 140.0f && y > GetTerrainHeight(x, z) + 4.5f)
-        return "I-40 CROSSTOWN (ELEVATED) • DOWNTOWN OKC";
+        return "I-40 CROSSTOWN (ELEVATED) - DOWNTOWN OKC";
     const char* street = "N BROADWAY AVE";
     if (z > 400.0f) street = "SE 83RD ST / I-240";
     else if (z > 270.0f) street = "SW 29TH ST";
@@ -134,7 +134,7 @@ inline std::string GetOkcStreetAndDistrict(float x, float z, float y)
     else if (z > 360.0f && x > -40.0f) district = "SOUTH OKC / WD DISTRIBUTING";
     else if (z > 260.0f) district = "CAPITOL HILL / I-240";
     else if (z > 120.0f) district = "SCISSORTAIL PARK / RIVER";
-    return std::string(street) + "  •  " + district;
+    return std::string(street) + "  -  " + district;
 }
 
 }

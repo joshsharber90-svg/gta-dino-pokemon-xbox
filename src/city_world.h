@@ -62,7 +62,8 @@ struct SidewalkPedestrian
 class CityWorld
 {
 public:
-    bool Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const AssetResolver& resolver, const GameplayState& gp);
+    bool Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const AssetResolver& resolver, GameplayState& gp);
+    void RebuildStaticCityGeometry(ID3D11Device* device, const AssetResolver& resolver, GameplayState& gp);
     void UpdateAI(float dt, float totalTime, const GameplayState& gp, int activePlayers);
     void Draw(
         ID3D11DeviceContext* ctx,
@@ -112,6 +113,16 @@ private:
         bool addCollider
     );
 
+    void AddPitchedRoof(
+        BucketBuild buckets[],
+        StaticMatBucket bucket,
+        const XMFLOAT3& baseCenter,
+        float width,
+        float ridgeHeight,
+        float depth,
+        bool ridgeAlongX
+    );
+
     void DrawUnitBox(
         ID3D11DeviceContext* ctx,
         ID3D11Buffer* objectCB,
@@ -123,7 +134,8 @@ private:
 
     GltfModel* GetSpeciesModel(const GameplayState& gp, int speciesIdx);
     void DrawHeldWeapon(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11ShaderResourceView* fallbackWhite, const XMMATRIX& handWorld, ToolSlot tool, bool shadowPass) const;
-    void DrawDetailedVehicle(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11Buffer* boneCB, ID3D11Buffer* carDamageCB, ID3D11ShaderResourceView* fallbackWhite, const XMFLOAT3& pos, float yaw, float wheelSpin, const XMFLOAT4& bodyColor, bool isPolice, float sirenPhase, bool shadowPass, VehicleKind kind = VehicleKind::Sedan, float speed = 0.0f, float steer = 0.0f, const WorldVehicle* veh = nullptr) const;
+    void DrawTexturedQuad(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11ShaderResourceView* texSRV, ID3D11ShaderResourceView* fallbackWhite, const XMMATRIX& world, const XMFLOAT4& color, float emissiveBoost = 0.0f) const;
+    void DrawDetailedVehicle(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11Buffer* boneCB, ID3D11Buffer* carDamageCB, ID3D11ShaderResourceView* fallbackWhite, const XMFLOAT3& pos, float yaw, float wheelSpin, const XMFLOAT4& bodyColor, bool isPolice, float sirenPhase, bool shadowPass, bool transparentPass = false, VehicleKind kind = VehicleKind::Sedan, float speed = 0.0f, float steer = 0.0f, const WorldVehicle* veh = nullptr) const;
 
     BatchedStaticMesh m_batches[static_cast<int>(StaticMatBucket::Count)];
     PbrMaterial m_materials[static_cast<int>(StaticMatBucket::Count)];
@@ -132,8 +144,12 @@ private:
     ComPtr<ID3D11Buffer> m_unitBoxVB;
     ComPtr<ID3D11Buffer> m_unitBoxIB;
     uint32_t m_unitBoxIdxCount = 0;
+    ComPtr<ID3D11Buffer> m_quadVB;
+    ComPtr<ID3D11Buffer> m_quadIB;
 
     ComPtr<ID3D11ShaderResourceView> m_skySRV;
+    ComPtr<ID3D11ShaderResourceView> m_smokeSRV;
+    ComPtr<ID3D11ShaderResourceView> m_contactShadowSRV;
     std::vector<AABB> m_colliders;
     std::vector<BuildingDoor> m_buildingDoors;
 

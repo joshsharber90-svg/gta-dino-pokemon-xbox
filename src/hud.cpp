@@ -771,6 +771,18 @@ void HudRenderer::DrawMenuOverlay(
         drawRow(2, y, "MIXED RACE (PLAYERS + AI RACERS)"); y += step * 1.1f;
         drawRow(3, y, "[CANCEL]");
     }
+    else if (p.menu == MenuMode::BankAtm)
+    {
+        DrawText(px + 18, y, sc * 1.15f, "FIRST OKC BANK ATM  [A: SELECT  B: CLOSE]", { 0.34f, 0.96f, 0.62f, 1 });
+        y += step * 1.35f;
+        DrawText(px + 18, y, sc * 1.05f, "WALLET: " + std::to_string(p.coins) + "C   |   BANK ACCOUNT: " + std::to_string(p.bankBalance) + "C", { 1.0f, 0.90f, 0.42f, 1 });
+        y += step * 1.35f;
+        drawRow(0, y, "DEPOSIT 50C INTO BANK"); y += step;
+        drawRow(1, y, "DEPOSIT ALL WALLET CASH (" + std::to_string(p.coins) + "C)"); y += step;
+        drawRow(2, y, "WITHDRAW 50C FROM BANK"); y += step;
+        drawRow(3, y, "WITHDRAW ALL BANK FUNDS (" + std::to_string(p.bankBalance) + "C)"); y += step;
+        drawRow(4, y, "[CLOSE ATM]");
+    }
     else if (p.menu == MenuMode::HouseStorage && p.activeHouseIdx >= 0 && p.activeHouseIdx < static_cast<int>(gp.houses.size()))
     {
         const auto& h = gp.houses[p.activeHouseIdx];
@@ -865,7 +877,7 @@ void HudRenderer::DrawMenuOverlay(
     }
     else if (p.menu == MenuMode::Pause)
     {
-        DrawText(px + 18, y, sc * 1.08f, "PAUSE MENU (V2.5.0.0 XBOX SERIES S)", { 0.95f, 0.85f, 0.45f, 1 });
+        DrawText(px + 18, y, sc * 1.08f, "PAUSE MENU (V3.0.0.0 XBOX SERIES S)", { 0.95f, 0.85f, 0.45f, 1 });
         y += step * 1.12f;
         int rowOff = 0;
         drawRow(0, y, "RESUME GAME"); y += step * 0.84f;

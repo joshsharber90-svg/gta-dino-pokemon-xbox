@@ -499,7 +499,7 @@ void GameplayState::StartOrJoinInstancedArena(PlayerState& p, int activePlayers,
         p.arenaNpcMaxHp = totalMaxHp;
         p.arenaNpcHp = totalMaxHp;
         p.arenaNpcPos = p.arenaNpcs[0].pos;
-        p.toastText = "PAYCOM COLISEUM BATTLE! (" + std::to_string(cnt) + " Challengers — Stay Mounted!)";
+        p.toastText = "PAYCOM COLISEUM BATTLE! (" + std::to_string(cnt) + " Challengers - Stay Mounted!)";
         p.toastTimer = 4.2f;
     }
     audio.Play(SfxId::DinoRoar, 0.9f, 0.95f);
@@ -816,6 +816,65 @@ bool GameplayState::EvaluateBulletVsOccupiedVehicle(
     return true;
 }
 
+static constexpr int kNumHiddenEggSpots = 64;
+static const XMFLOAT2 kOkcHiddenEggSpots[kNumHiddenEggSpots] = {
+    // Downtown OKC deep back-alleys & behind dumpsters (12)
+    { -318.0f, -158.0f }, { -274.0f, -282.0f }, { -362.0f, -308.0f }, { -244.0f, -118.0f },
+    { -136.0f, -242.0f }, {  -62.0f, -148.0f }, { -214.0f,  -56.0f }, { -332.0f,  -44.0f },
+    { -152.0f,  -88.0f }, {  -88.0f, -296.0f }, { -286.0f, -214.0f }, { -418.0f, -224.0f },
+    // Bricktown warehouse alcoves, canal bushes & behind dumpsters (12)
+    {  292.0f,  -62.0f }, {  264.0f, -172.0f }, {  286.0f,   88.0f }, {  224.0f,  -28.0f },
+    {  342.0f, -124.0f }, {  388.0f,  -46.0f }, {  316.0f,   42.0f }, {  242.0f, -228.0f },
+    {  368.0f, -212.0f }, {  424.0f,   28.0f }, {  278.0f, -114.0f }, {  336.0f,  112.0f },
+    // Scissortail Park & Myriad Gardens dense foliage groves (10)
+    { -148.0f,  248.0f }, { -408.0f,   32.0f }, { -316.0f,  318.0f }, {  -72.0f,  294.0f },
+    { -234.0f,  218.0f }, { -114.0f,  186.0f }, { -268.0f,  286.0f }, {  -46.0f,  228.0f },
+    { -348.0f,  164.0f }, { -192.0f,  342.0f },
+    // Under I-40 Crosstown concrete piers & embankments (8)
+    { -212.0f,  112.0f }, { -292.0f,   96.0f }, {  118.0f,  114.0f }, {   42.0f,  122.0f },
+    {  -58.0f,  116.0f }, {  208.0f,  118.0f }, { -386.0f,  114.0f }, {  312.0f,  120.0f },
+    // Automobile Alley, Midtown & Film Row tucked bays (12)
+    {   38.0f, -432.0f }, {  104.0f, -396.0f }, { -228.0f, -402.0f }, {  -44.0f, -468.0f },
+    {  142.0f, -334.0f }, { -134.0f, -384.0f }, { -312.0f, -448.0f }, {   78.0f, -518.0f },
+    {  242.0f, -318.0f }, {  -96.0f, -512.0f }, {  164.0f, -462.0f }, { -438.0f, -364.0f },
+    // South OKC / WD Distributing (807 SE 83rd St) industrial loading yards (10)
+    {  236.0f,  252.0f }, {   74.0f,  398.0f }, {  162.0f,  412.0f }, {  392.0f,  188.0f },
+    {  -28.0f,  384.0f }, {  112.0f,  342.0f }, {  -92.0f,  428.0f }, {  218.0f,  368.0f },
+    {  314.0f,  296.0f }, {   24.0f,  456.0f }
+};
+
+int GameplayState::PickFreshEggSpot(const std::vector<int>& excludeSpots)
+{
+    std::vector<int> candidates;
+    candidates.reserve(kNumHiddenEggSpots);
+    for (int i = 0; i < kNumHiddenEggSpots; ++i)
+    {
+        bool blocked = false;
+        for (int ex : excludeSpots) if (ex == i) { blocked = true; break; }
+        if (!blocked)
+            for (int r : recentEggSpots) if (r == i) { blocked = true; break; }
+        if (!blocked) candidates.push_back(i);
+    }
+    if (candidates.empty())
+    {
+        // Only after rotating through nearly all 64 hiding spots, clear oldest half of history
+        if (recentEggSpots.size() > 16)
+            recentEggSpots.erase(recentEggSpots.begin(), recentEggSpots.begin() + recentEggSpots.size() / 2);
+        else
+            recentEggSpots.clear();
+        for (int i = 0; i < kNumHiddenEggSpots; ++i)
+        {
+            bool blocked = false;
+            for (int ex : excludeSpots) if (ex == i) { blocked = true; break; }
+            if (!blocked) candidates.push_back(i);
+        }
+    }
+    int chosen = candidates.empty() ? 0 : candidates[eggRng() % candidates.size()];
+    recentEggSpots.push_back(chosen);
+    while (recentEggSpots.size() > 48) recentEggSpots.erase(recentEggSpots.begin());
+    return chosen;
+}
+
 void GameplayState::InitNewGame(int activePlayers)
 {
     if (shops.size() >= 4)
@@ -919,27 +978,20 @@ void GameplayState::InitNewGame(int activePlayers)
     eggs.clear();
     eggSpeciesBag.clear();
     careerStage = 0;
-    const XMFLOAT2 okcEggSpots[] = {
-        { -295.0f, -140.0f }, { -260.0f, -265.0f }, { -345.0f, -290.0f },
-        { -185.0f,  125.0f }, { -160.0f,  215.0f }, { -270.0f,   85.0f },
-        {  255.0f,  -45.0f }, {  240.0f, -155.0f }, {  268.0f,   65.0f },
-        {   18.0f, -405.0f }, {   82.0f, -370.0f }, { -195.0f, -375.0f },
-        { -380.0f,   15.0f }, { -295.0f,  295.0f }, {  -85.0f,  260.0f },
-        {   95.0f,  165.0f }, {  210.0f,  235.0f }, {   62.0f,  362.0f },
-        {  148.0f,  390.0f }, {  365.0f,  165.0f }, {  215.0f, -295.0f }
-    };
-    const size_t numSpots = sizeof(okcEggSpots) / sizeof(okcEggSpots[0]);
-    std::vector<size_t> spotOrder(numSpots);
-    for (size_t i = 0; i < numSpots; ++i) spotOrder[i] = i;
+    // v3.0: 21 active concealed egg nests drawn from a 64-spot city-wide hidden pool with 48-spot anti-repeat history!
+    const size_t numActiveEggs = 21;
     (void)DrawRandomEggSpecies(); // seed eggRng
     eggSpeciesBag.clear();        // reset so first 15 spots cover all 15 species 100%!
-    std::shuffle(spotOrder.begin(), spotOrder.end(), eggRng);
-    eggs.resize(numSpots);
-    for (size_t i = 0; i < numSpots; ++i)
+    eggs.resize(numActiveEggs);
+    std::vector<int> usedNow;
+    usedNow.reserve(numActiveEggs);
+    for (size_t i = 0; i < numActiveEggs; ++i)
     {
-        size_t si = spotOrder[i];
+        int spot = PickFreshEggSpot(usedNow);
+        usedNow.push_back(spot);
         int spIdx = DrawRandomEggSpecies();
-        eggs[si] = { spIdx, { okcEggSpots[si].x, physics::GetTerrainHeight(okcEggSpots[si].x, okcEggSpots[si].y), okcEggSpots[si].y }, false, 0.0f };
+        const XMFLOAT2& pt = kOkcHiddenEggSpots[spot];
+        eggs[i] = { spIdx, { pt.x, physics::GetTerrainHeight(pt.x, pt.y), pt.y }, false, 0.0f, spot };
     }
     InitPedestrians();
 
@@ -1230,6 +1282,74 @@ void GameplayState::TriggerRpgExplosion(const XMFLOAT3& pos, const XMFLOAT3& nor
     }
 }
 
+void GameplayState::DamageDestructibleBuildingAt(
+    const XMFLOAT3& hitPos,
+    const XMFLOAT3& hitNormal,
+    float damage,
+    float hitHeight,
+    PlayerState* attacker,
+    AudioEngine& audio)
+{
+    if (damage <= 0.0f || destructibleBuildings.empty()) return;
+    int bestIdx = -1;
+    float bestDist = 4.5f;
+    for (size_t i = 0; i < destructibleBuildings.size(); ++i)
+    {
+        const auto& b = destructibleBuildings[i];
+        if (b.collapsing || b.collapsed || b.warningTimer > 0.0f) continue;
+        float dx = std::max(0.0f, std::fabs(hitPos.x - b.center.x) - b.width * 0.5f);
+        float dz = std::max(0.0f, std::fabs(hitPos.z - b.center.z) - b.depth * 0.5f);
+        float d = std::sqrt(dx * dx + dz * dz);
+        if (d < bestDist) { bestDist = d; bestIdx = static_cast<int>(i); }
+    }
+    if (bestIdx < 0) return;
+
+    auto& b = destructibleBuildings[bestIdx];
+    b.hp = std::max(0.0f, b.hp - damage);
+    float pct = (b.maxHp > 1.0f) ? (b.hp / b.maxHp) : 0.0f;
+    int newStage = (pct <= 0.0f) ? 4 : (pct <= 0.25f ? 3 : (pct <= 0.50f ? 2 : (pct <= 0.75f ? 1 : 0)));
+
+    if (newStage > b.damageStage && newStage < 4)
+    {
+        b.damageStage = newStage;
+        XMFLOAT3 burstP = { hitPos.x, std::clamp(hitHeight, 2.0f, b.height * 0.75f), hitPos.z };
+        SpawnDustBurst(burstP, hitNormal, 10 + newStage * 4);
+        audio.Play(SfxId::Explosion, 0.55f + newStage * 0.12f, 0.72f);
+        if (attacker)
+        {
+            const char* lbl = (newStage == 1) ? "CRACKING!" : ((newStage == 2) ? "HEAVY STRUCTURAL DAMAGE!" : "CRITICAL - COLLAPSING SOON!");
+            attacker->toastText = "BUILDING INTEGRITY " + std::to_string(static_cast<int>(pct * 100.0f)) + "% (" + lbl + ")";
+            attacker->toastTimer = 2.6f;
+        }
+    }
+    else if (attacker && b.hp > 0.0f && damage >= 35.0f)
+    {
+        attacker->toastText = "BUILDING INTEGRITY: " + std::to_string(static_cast<int>(pct * 100.0f)) + "%";
+        attacker->toastTimer = 1.6f;
+    }
+
+    if (b.hp <= 0.0f && b.warningTimer <= 0.0f && !b.collapsing && !b.collapsed)
+    {
+        // 1.5s structural groan & rumble warning so anyone underneath has a split second to run clear!
+        b.damageStage = 4;
+        b.warningTimer = 1.50f;
+        b.collapseTiltX = (hitNormal.z >= 0.0f ? 0.16f : -0.16f);
+        b.collapseTiltZ = (hitNormal.x >= 0.0f ? -0.16f : 0.16f);
+        audio.Play(SfxId::Explosion, 1.0f, 0.52f);
+        for (int pi = 0; pi < MAX_LOCAL_PLAYERS; ++pi)
+        {
+            if (physics::Dist2D(players[pi].pos, b.center) < 55.0f)
+            {
+                players[pi].cameraShakeTimer = std::max(players[pi].cameraShakeTimer, 1.6f);
+                players[pi].toastText = "BUILDING COLLAPSING! GET CLEAR OF FALLING DEBRIS!";
+                players[pi].toastTimer = 3.2f;
+            }
+        }
+        if (attacker)
+            GrantXp(*attacker, 250, "BUILDING DEMOLISHED!", audio);
+    }
+}
+
 void GameplayState::TriggerBuildingImpact(
     const XMFLOAT3& impactPos,
     const XMFLOAT3& pushNormal,
@@ -1279,19 +1399,24 @@ void GameplayState::TriggerBuildingImpact(
         ch.rot = randF() * 6.28f;
         ch.isGlass = (i % 4 == 0);
         ch.isBrick = !ch.isGlass && ((i & 1) == 0);
-        ch.size = ch.isGlass ? (0.14f + randF() * 0.14f) : (0.22f + randF() * 0.28f);
-        ch.life = 14.0f + randF() * 8.0f;
+        ch.size = ch.isGlass ? (0.14f + randF() * 0.14f) : (0.24f + randF() * 0.34f);
+        ch.life = 16.0f + randF() * 10.0f;
         ch.settled = false;
+        ch.hazardActive = !ch.isGlass && (intensity >= 0.45f);
+        ch.mass = ch.isGlass ? 0.2f : (0.65f + randF() * 1.35f * std::clamp(intensity, 0.5f, 2.0f));
         debris.push_back(ch);
     }
+
+    // Apply structural HP damage to the exact hit building (progressive collapse!)
+    DamageDestructibleBuildingAt(impactPos, pushNormal, intensity * 155.0f, hitHeight, shaker, audio);
 
     for (auto& ds : damageSites)
     {
         if (physics::Dist2D(ds.pos, impactPos) < 5.5f)
         {
-            ds.damage = std::min(3.0f, ds.damage + 0.75f * intensity);
-            ds.breachW = std::min(5.6f, ds.breachW + 0.55f);
-            ds.breachH = std::min(4.8f, ds.breachH + 0.45f);
+            ds.damage = std::min(4.5f, ds.damage + 0.85f * intensity);
+            ds.breachW = std::min(8.5f, ds.breachW + 0.65f);
+            ds.breachH = std::min(7.2f, ds.breachH + 0.55f);
             ds.age = std::min(ds.age, cfg.crewArrivalSeconds * 0.5f);
             return;
         }
@@ -1363,6 +1488,7 @@ void GameplayState::EnsureEggsOutsideColliders(const std::vector<AABB>& collider
             }
             physics::ResolveCircleVsAABBs(e.pos, 1.65f, colliders);
         }
+        e.pos.y = physics::GetTerrainHeight(e.pos.x, e.pos.z);
     }
 }
 
@@ -1404,7 +1530,7 @@ void GameplayState::StartMissionCutscene(PlayerState& p, int chapterIdx, bool is
             break;
         default:
             p.cutsceneBeats.push_back({ "VICTOR 'VIPER' CRANE", "RED RIVER SYNDICATE LEADER", "Welcome to Paycom Center! Let's see if your dinosaur survives my Syndicate Champions!", { 9.0f, 5.5f, 11.0f }, arenaCenter });
-            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Stay mounted until your dino can't fight anymore — win this ring and Oklahoma City is ours!", { -6.0f, 3.5f, 8.5f }, focus });
+            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Stay mounted until your dino can't fight anymore - win this ring and Oklahoma City is ours!", { -6.0f, 3.5f, 8.5f }, focus });
             break;
         }
     }
@@ -1416,20 +1542,20 @@ void GameplayState::StartMissionCutscene(PlayerState& p, int chapterIdx, bool is
             p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Great work! Your Brachiosaurus trusts you now. Ray Dawson at 807 SE 83rd St just radioed in.", { 5.5f, 3.0f, 7.5f }, focus });
             break;
         case 1:
-            p.cutsceneBeats.push_back({ "RAY DAWSON", "SHOP FOREMAN - WD DISTRIBUTING", "Welcome to WD Distributing! Grab the heavy containment kit — Maya needs you back downtown.", { 6.5f, 3.2f, 8.0f }, wdShopPos });
+            p.cutsceneBeats.push_back({ "RAY DAWSON", "SHOP FOREMAN - WD DISTRIBUTING", "Welcome to WD Distributing! Grab the heavy containment kit - Maya needs you back downtown.", { 6.5f, 3.2f, 8.0f }, wdShopPos });
             break;
         case 2:
             p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Incredible lasso work! That wild dino is officially part of your pack.", { 6.0f, 3.4f, 8.0f }, focus });
             break;
         case 3:
-            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Clean getaway! OKC PD dropped the warrant — now we take the fight to Viper Crane.", { 6.5f, 3.4f, 8.0f }, focus });
+            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Clean getaway! OKC PD dropped the warrant - now we take the fight to Viper Crane.", { 6.5f, 3.4f, 8.0f }, focus });
             break;
         case 4:
             p.cutsceneBeats.push_back({ "RAY DAWSON", "SHOP FOREMAN - WD DISTRIBUTING", "Devon Tower recon complete! Viper Crane is waiting inside Paycom Center. Finish this!", { 7.5f, 4.5f, 9.5f }, arenaCenter });
             break;
         default:
-            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "You did it! Viper Crane's Syndicate is finished — you are the Champion of Oklahoma City!", { 8.5f, 5.0f, 10.5f }, arenaCenter });
-            p.cutsceneBeats.push_back({ "RAY DAWSON", "SHOP FOREMAN - WD DISTRIBUTING", "From Bricktown to 807 SE 83rd St to Paycom Center — OKC is proud of you, legend!", { -7.0f, 4.0f, 9.0f }, focus });
+            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "You did it! Viper Crane's Syndicate is finished - you are the Champion of Oklahoma City!", { 8.5f, 5.0f, 10.5f }, arenaCenter });
+            p.cutsceneBeats.push_back({ "RAY DAWSON", "SHOP FOREMAN - WD DISTRIBUTING", "From Bricktown to 807 SE 83rd St to Paycom Center - OKC is proud of you, legend!", { -7.0f, 4.0f, 9.0f }, focus });
             break;
         }
     }
@@ -1863,7 +1989,59 @@ void GameplayState::UpdateWorldGameplay(
             ch.pos.y += ch.vel.y * dt;
             ch.pos.z += ch.vel.z * dt;
             ch.rot += 2.2f * dt;
-            float restY = ch.size * 0.38f;
+            // v3.0: Real falling-debris hazard physics! Chunks falling onto players, NPCs, vehicles or dinos hurt/kill!
+            if (ch.hazardActive && ch.vel.y < -1.8f)
+            {
+                float hitR = ch.size + 0.78f;
+                float impactDmg = (11.0f + ch.mass * 22.0f) * std::clamp(-ch.vel.y * 0.13f, 0.5f, 2.2f);
+                for (int pi = 0; pi < MAX_LOCAL_PLAYERS; ++pi)
+                {
+                    auto& pl = players[pi];
+                    if (pl.respawnTimer > 0.0f || pl.drivingVehicleIdx >= 0) continue;
+                    if (physics::Dist2D(pl.pos, ch.pos) < hitR && ch.pos.y >= pl.pos.y && ch.pos.y <= pl.pos.y + 2.2f)
+                    {
+                        pl.hp = std::max(0.0f, pl.hp - impactDmg);
+                        pl.timeSinceLastDamage = 0.0f;
+                        pl.damageFlashTimer = 0.45f;
+                        pl.cameraShakeTimer = std::max(pl.cameraShakeTimer, 0.35f);
+                        audio.Play(SfxId::BattleHit, 0.85f, 0.72f);
+                        ch.hazardActive = false;
+                        if (pl.hp <= 0.0f)
+                            TriggerPlayerDown(pl, "CRUSHED BY FALLING DEBRIS!", false, audio);
+                        else { pl.toastText = "HIT BY FALLING DEBRIS! -" + std::to_string(static_cast<int>(impactDmg)) + " HP"; pl.toastTimer = 1.8f; }
+                        break;
+                    }
+                }
+                if (ch.hazardActive)
+                {
+                    for (auto& v : vehicles)
+                    {
+                        if (v.wrecked) continue;
+                        if (physics::Dist2D(v.pos, ch.pos) < hitR + 1.6f && ch.pos.y <= v.pos.y + 2.2f)
+                        {
+                            v.hp = std::max(0.0f, v.hp - impactDmg * 0.85f);
+                            ch.hazardActive = false;
+                            audio.Play(SfxId::MineralStrike, 0.7f, 0.8f);
+                            break;
+                        }
+                    }
+                }
+                if (ch.hazardActive)
+                {
+                    for (auto& ped : pedestrians)
+                    {
+                        if (ped.state == PedState::KnockedOut) continue;
+                        if (physics::Dist2D(ped.pos, ch.pos) < hitR && ch.pos.y <= ped.pos.y + 2.0f)
+                        {
+                            ped.hp = std::max(0.0f, ped.hp - impactDmg);
+                            if (ped.hp <= 0.0f) ped.state = PedState::KnockedOut;
+                            ch.hazardActive = false;
+                            break;
+                        }
+                    }
+                }
+            }
+            float restY = physics::GetTerrainHeight(ch.pos.x, ch.pos.z) + ch.size * 0.38f;
             if (ch.pos.y <= restY)
             {
                 ch.pos.y = restY;
@@ -2261,6 +2439,7 @@ void GameplayState::UpdateWorldGameplay(
                 if (blockedByWall)
                 {
                     impactSparks.push_back({ wallHit, { wallNrm.x * 4.0f, 3.0f, wallNrm.z * 4.0f }, 0.14f, 0.28f, { 1.0f, 0.85f, 0.45f, 1.0f } });
+                    DamageDestructibleBuildingAt(wallHit, wallNrm, 14.0f, wallHit.y, nullptr, audio);
                 }
                 else
                 {
@@ -2546,6 +2725,125 @@ void GameplayState::UpdateWorldGameplay(
         if (muzzleFlashes[i].life <= 0.0f) muzzleFlashes.erase(muzzleFlashes.begin() + i);
         else ++i;
     }
+    // 2b. v3.0: Destructible Buildings — 1.5s warning groan, full collapse with lethal debris avalanche, & multi-day construction rebuild!
+    {
+        float dayDelta = timeOfDay - lastTimeOfDay;
+        if (dayDelta < 0.0f) dayDelta += 1.0f;
+        dayDelta = std::clamp(dayDelta, 0.0f, 0.05f);
+
+        static uint32_t sColRng = 0x99F1A23u;
+        auto randF = [&]() {
+            sColRng = sColRng * 1664525u + 1013904223u;
+            return static_cast<float>((sColRng >> 8) & 0xFFFFu) / 65535.0f;
+        };
+
+        for (auto& b : destructibleBuildings)
+        {
+            if (b.warningTimer > 0.0f)
+            {
+                b.warningTimer -= dt;
+                // Warning debris chunks falling from upper cornice during the 1.5s groan
+                if (randF() < dt * 7.5f && debris.size() < 160)
+                {
+                    DebrisChunk ch;
+                    ch.pos = { b.center.x + (randF() - 0.5f) * b.width, b.center.y + b.height * (0.55f + randF() * 0.4f), b.center.z + (randF() - 0.5f) * b.depth };
+                    ch.vel = { (randF() - 0.5f) * 3.0f, -2.5f, (randF() - 0.5f) * 3.0f };
+                    ch.size = 0.35f + randF() * 0.45f; ch.life = 14.0f; ch.isBrick = (b.matKind == 1); ch.hazardActive = true; ch.mass = 1.6f;
+                    debris.push_back(ch);
+                }
+                if (b.warningTimer <= 0.0f)
+                {
+                    b.warningTimer = 0.0f;
+                    b.collapsing = true;
+                    b.collapseProgress = 0.0f;
+                    buildingMeshDirty = true; // Remove standing building from static batch!
+                    audio.Play(SfxId::Explosion, 1.0f, 0.45f);
+                }
+            }
+            else if (b.collapsing)
+            {
+                b.collapseProgress = std::min(1.0f, b.collapseProgress + dt / 3.2f);
+                // Massive billowing dust clouds & heavy falling debris avalanche around footprint!
+                if (randF() < dt * 16.0f && dustPlumes.size() < 140)
+                {
+                    DustPlume dp;
+                    dp.pos = { b.center.x + (randF() - 0.5f) * (b.width + 4.0f), b.center.y + 0.8f + randF() * 4.0f, b.center.z + (randF() - 0.5f) * (b.depth + 4.0f) };
+                    dp.vel = { (randF() - 0.5f) * 4.5f, 1.2f + randF() * 2.4f, (randF() - 0.5f) * 4.5f };
+                    dp.size = 1.6f + randF() * 2.2f; dp.maxLife = 3.2f; dp.life = dp.maxLife;
+                    dustPlumes.push_back(dp);
+                }
+                if (randF() < dt * 14.0f && debris.size() < 170)
+                {
+                    DebrisChunk ch;
+                    ch.pos = { b.center.x + (randF() - 0.5f) * (b.width + 3.0f), b.center.y + std::max(3.5f, b.height * (1.0f - b.collapseProgress * 0.8f)), b.center.z + (randF() - 0.5f) * (b.depth + 3.0f) };
+                    ch.vel = { (randF() - 0.5f) * 5.0f, -4.5f - randF() * 4.0f, (randF() - 0.5f) * 5.0f };
+                    ch.size = 0.45f + randF() * 0.65f; ch.life = 16.0f; ch.isBrick = (b.matKind == 1); ch.hazardActive = true; ch.mass = 2.6f;
+                    debris.push_back(ch);
+                }
+                // Lethal crush zone directly under collapsing building footprint (+2.5m fall zone)!
+                float halfW = b.width * 0.5f + 2.5f, halfD = b.depth * 0.5f + 2.5f;
+                for (int pi = 0; pi < MAX_LOCAL_PLAYERS; ++pi)
+                {
+                    auto& pl = players[pi];
+                    if (pl.respawnTimer > 0.0f) continue;
+                    if (std::fabs(pl.pos.x - b.center.x) < halfW && std::fabs(pl.pos.z - b.center.z) < halfD && pl.pos.y < b.center.y + b.height)
+                    {
+                        float crushDmg = (95.0f + std::min(b.height * 2.5f, 140.0f)) * dt;
+                        pl.hp = std::max(0.0f, pl.hp - crushDmg);
+                        pl.damageFlashTimer = 0.5f;
+                        pl.cameraShakeTimer = std::max(pl.cameraShakeTimer, 0.6f);
+                        if (pl.hp <= 0.0f)
+                            TriggerPlayerDown(pl, "CRUSHED UNDER COLLAPSING BUILDING!", false, audio);
+                    }
+                }
+                for (auto& v : vehicles)
+                {
+                    if (!v.wrecked && std::fabs(v.pos.x - b.center.x) < halfW && std::fabs(v.pos.z - b.center.z) < halfD)
+                        v.hp = std::max(0.0f, v.hp - 120.0f * dt);
+                }
+                if (b.collapseProgress >= 1.0f)
+                {
+                    b.collapsing = false;
+                    b.collapsed = true;
+                    b.rebuildDaysDone = 0.0f;
+                    buildingMeshDirty = true; // Lower collider to climbable rubble height!
+                }
+            }
+            else if (b.collapsed)
+            {
+                // Multi-day construction crew rebuild driven by real in-game day clock (2.5 to 6.5 in-game days)!
+                b.rebuildDaysDone += dayDelta;
+                if (b.rebuildDaysDone >= b.rebuildDaysTotal)
+                {
+                    // Construction complete! Restore intact building & gently push anyone on footprint out to sidewalk!
+                    b.collapsed = false;
+                    b.hp = b.maxHp;
+                    b.damageStage = 0;
+                    b.collapseProgress = 0.0f;
+                    b.rebuildDaysDone = 0.0f;
+                    b.justRestored = true;
+                    buildingMeshDirty = true;
+                    float pushW = b.width * 0.5f + 2.5f, pushD = b.depth * 0.5f + 2.5f;
+                    for (int pi = 0; pi < MAX_LOCAL_PLAYERS; ++pi)
+                    {
+                        auto& pl = players[pi];
+                        if (std::fabs(pl.pos.x - b.center.x) < pushW && std::fabs(pl.pos.z - b.center.z) < pushD)
+                        {
+                            pl.pos.z = b.center.z + pushD + 1.5f;
+                            pl.pos.y = physics::GetTerrainHeight(pl.pos.x, pl.pos.z);
+                        }
+                    }
+                    // Clear old wall damage sites on this rebuilt footprint
+                    damageSites.erase(std::remove_if(damageSites.begin(), damageSites.end(), [&](const BuildingDamageSite& ds) {
+                        return std::fabs(ds.pos.x - b.center.x) < pushW && std::fabs(ds.pos.z - b.center.z) < pushD;
+                    }), damageSites.end());
+                }
+            }
+        }
+    }
+
+
+
     for (size_t i = 0; i < dustPlumes.size(); )
     {
         auto& dp = dustPlumes[i];
@@ -2668,7 +2966,7 @@ void GameplayState::UpdateWorldGameplay(
         }
     }
 
-    // v2.5: Periodic egg respawns pull fresh random species from the 15-species bag!
+    // v3.0: Periodic egg respawns pull a fresh species AND relocate to a brand-new concealed hiding spot (48-spot anti-repeat history)!
     for (auto& eg : eggs)
     {
         if (eg.collected && eg.respawnTimer > 0.0f)
@@ -2677,6 +2975,13 @@ void GameplayState::UpdateWorldGameplay(
             if (eg.respawnTimer <= 0.0f)
             {
                 eg.respawnTimer = 0.0f;
+                std::vector<int> activeSpots;
+                for (const auto& other : eggs) if (!other.collected && other.spotIdx >= 0) activeSpots.push_back(other.spotIdx);
+                if (eg.spotIdx >= 0) activeSpots.push_back(eg.spotIdx);
+                int newSpot = PickFreshEggSpot(activeSpots);
+                const XMFLOAT2& pt = kOkcHiddenEggSpots[newSpot];
+                eg.spotIdx = newSpot;
+                eg.pos = { pt.x, physics::GetTerrainHeight(pt.x, pt.y), pt.y };
                 eg.collected = false;
                 eg.speciesIdx = DrawRandomEggSpecies();
             }
@@ -3046,6 +3351,7 @@ void GameplayState::HandleMenuInput(
     if (p.menu == MenuMode::DinoCare) itemCount = 12;
     else if (p.menu == MenuMode::RaceSetup) itemCount = 4;
     else if (p.menu == MenuMode::HouseStorage) itemCount = 7;
+    else if (p.menu == MenuMode::BankAtm) itemCount = 5;
     else if (p.menu == MenuMode::CarModGarage) itemCount = 7;
     else if (p.menu == MenuMode::Trade) itemCount = static_cast<int>(p.dinos.size()) + 7;
     else if (p.menu == MenuMode::Shop && p.activeShopIdx < static_cast<int>(shops.size()))
@@ -3156,6 +3462,41 @@ void GameplayState::HandleMenuInput(
         }
         return;
     }
+    if (p.menu == MenuMode::BankAtm)
+    {
+        if (in.btnA)
+        {
+            if (p.menuCursor == 0) // Deposit 50C
+            {
+                int mv = std::min(50, p.coins);
+                if (mv > 0) { p.coins -= mv; p.bankBalance += mv; p.toastText = "DEPOSITED " + std::to_string(mv) + "C INTO OKC BANK"; audio.Play(SfxId::CoinReward, 0.6f, 1.15f); }
+                else { p.toastText = "No cash in wallet to deposit!"; audio.Play(SfxId::UiClick, 0.5f, 0.8f); }
+                p.toastTimer = 2.2f;
+            }
+            else if (p.menuCursor == 1) // Deposit All
+            {
+                if (p.coins > 0) { int mv = p.coins; p.coins = 0; p.bankBalance += mv; p.toastText = "DEPOSITED ALL " + std::to_string(mv) + "C INTO OKC BANK"; audio.Play(SfxId::CoinReward, 0.65f, 1.18f); }
+                else { p.toastText = "Wallet is empty!"; audio.Play(SfxId::UiClick, 0.5f, 0.8f); }
+                p.toastTimer = 2.2f;
+            }
+            else if (p.menuCursor == 2) // Withdraw 50C (strictly from p.bankBalance!)
+            {
+                int mv = std::min(50, p.bankBalance);
+                if (mv > 0) { p.bankBalance -= mv; p.coins += mv; p.toastText = "WITHDREW " + std::to_string(mv) + "C FROM OKC BANK"; audio.Play(SfxId::CoinReward, 0.6f, 0.95f); }
+                else { p.toastText = "INSUFFICIENT BANK BALANCE (0C)!"; audio.Play(SfxId::UiClick, 0.5f, 0.72f); }
+                p.toastTimer = 2.2f;
+            }
+            else if (p.menuCursor == 3) // Withdraw All (strictly from p.bankBalance!)
+            {
+                if (p.bankBalance > 0) { int mv = p.bankBalance; p.bankBalance = 0; p.coins += mv; p.toastText = "WITHDREW ALL " + std::to_string(mv) + "C FROM OKC BANK"; audio.Play(SfxId::CoinReward, 0.65f, 0.98f); }
+                else { p.toastText = "INSUFFICIENT BANK BALANCE (0C)!"; audio.Play(SfxId::UiClick, 0.5f, 0.72f); }
+                p.toastTimer = 2.2f;
+            }
+            else if (p.menuCursor == 4) { p.menu = MenuMode::None; p.menuCursor = 0; audio.Play(SfxId::UiClick, 0.5f, 0.9f); }
+        }
+        return;
+    }
+
     if (p.menu == MenuMode::HouseStorage && p.activeHouseIdx >= 0 && p.activeHouseIdx < static_cast<int>(houses.size()))
     {
         auto& h = houses[p.activeHouseIdx];
@@ -3718,8 +4059,12 @@ void GameplayState::HandleMountToggle(PlayerState& p, AudioEngine& audio)
         auto& v = vehicles[p.drivingVehicleIdx];
         v.driverPlayerIdx = -1; v.parked = true;
         float rightX = std::cos(v.yaw), rightZ = -std::sin(v.yaw);
-        p.pos = { v.pos.x - rightX * 2.1f, v.pos.y, v.pos.z - rightZ * 2.1f };
+        float exX = v.pos.x - rightX * 2.1f, exZ = v.pos.z - rightZ * 2.1f;
+        float exY = physics::GetSurfaceHeight(exX, exZ, v.pos.y);
+        p.pos = { exX, exY, exZ };
         p.drivingVehicleIdx = -1;
+        p.isFlying = false; p.flightRoll = 0.0f; p.flightPitch = 0.0f; p.glideBlend = 0.0f; p.flapAmp = 0.0f;
+        p.velY = 0.0f; p.grounded = true; p.climbing = false; p.swimming = false;
         p.toastText = v.isPolice ? "Exited OKC Police Cruiser" : "Exited Vehicle";
         p.toastTimer = 1.8f;
         audio.Play(SfxId::UiClick, 0.55f, 0.9f);
@@ -3734,7 +4079,8 @@ void GameplayState::HandleMountToggle(PlayerState& p, AudioEngine& audio)
             audio.Play(SfxId::UiClick, 0.5f, 0.7f);
             return;
         }
-        if (p.isFlying && p.pos.y > 2.5f)
+        float curGroundY = physics::GetSurfaceHeight(p.pos.x, p.pos.z, p.pos.y);
+        if (p.isFlying && p.pos.y > curGroundY + 3.2f)
         {
             p.velY = -cfg.flightClimbSpeed * 0.85f;
             p.toastText = "Hold [B] to descend & land safely before dismounting!";
@@ -3745,7 +4091,14 @@ void GameplayState::HandleMountToggle(PlayerState& p, AudioEngine& audio)
         p.isFlying = false;
         p.flightRoll = 0.0f;
         p.flightPitch = 0.0f;
+        p.glideBlend = 0.0f;
+        p.flapAmp = 0.0f;
+        p.climbing = false;
+        p.swimming = false;
         p.pos.x += 2.4f;
+        float disGroundY = physics::GetSurfaceHeight(p.pos.x, p.pos.z, p.pos.y);
+        if (p.pos.y <= disGroundY + 3.5f) { p.pos.y = disGroundY; p.velY = 0.0f; p.grounded = true; }
+        else { p.grounded = false; p.velY = std::min(p.velY, 0.0f); }
         p.toastText = "Dismounted Dinosaur";
         p.toastTimer = 2.0f;
         audio.Play(SfxId::UiClick, 0.5f, 0.9f);
@@ -4041,7 +4394,7 @@ void GameplayState::HandleContextAction(PlayerState& p, AudioEngine& audio)
         break;
     case PromptKind::InteriorInteract:
         if (p.inInteriorSlot == 5) { p.activeShopIdx = 2; p.menu = MenuMode::Shop; p.menuCursor = 0; audio.Play(SfxId::UiClick, 0.6f, 1.1f); }
-        else if (p.inInteriorSlot == 6) { p.coins += 25; p.toastText = "OFFICE LOBBY ATM: +25 COINS!"; p.toastTimer = 2.4f; audio.Play(SfxId::CoinReward, 0.6f, 1.1f); }
+        else if (p.inInteriorSlot == 6) { p.menu = MenuMode::BankAtm; p.menuCursor = 0; audio.Play(SfxId::UiClick, 0.65f, 1.1f); }
         else if (p.inInteriorSlot == 7) {
             if (p.coins >= 25) { p.coins -= 25; p.hp = std::min(p.maxHp, p.hp + 45.0f); p.toastText = "OKC DINER MEAL: +45 HP (-25C)!"; audio.Play(SfxId::CoinReward, 0.6f, 1.15f); }
             else { p.toastText = "Need 25 Coins for a Diner Meal!"; audio.Play(SfxId::UiClick, 0.5f, 0.8f); }
@@ -4681,7 +5034,7 @@ void GameplayState::UpdateLookAtPrompt(PlayerState& p, const XMFLOAT3& camPos, c
         {
             static const char* kIntPrompts[5] = {
                 "[X] BROWSE STORE COUNTER",
-                "[X] USE LOBBY ATM (+25C)",
+                "[X] USE OKC BANK ATM (DEPOSIT / WITHDRAW)",
                 "[X] ORDER DINER MEAL (+45 HP / 25C)",
                 "[X] CHECK SUPPLY CRATE (+WOOD/MINERALS)",
                 "[X] AUTO SHOWROOM TOOL CHEST (+MEDKIT)"
@@ -5007,10 +5360,11 @@ void GameplayState::UpdatePlayer(
                 float wz = v.pos.z + fz * rearOff + rz * (side * sideOff);
                 if (std::fmod(totalTime + (side > 0 ? 0.04f : 0.0f), 0.06f) < dt)
                 {
-                    dustPlumes.push_back({ { wx, 0.22f, wz }, { -v.velX * 0.08f, 0.95f + v.slipIntensity * 0.8f, -v.velZ * 0.08f }, 0.42f + v.slipIntensity * 0.45f, 0.85f });
+                    float skidSurfY = physics::GetSurfaceHeight(wx, wz, v.pos.y);
+                    dustPlumes.push_back({ { wx, skidSurfY + 0.28f, wz }, { -v.velX * 0.08f, 0.95f + v.slipIntensity * 0.8f, -v.velZ * 0.08f }, 0.58f + v.slipIntensity * 0.65f, 1.15f });
                     float velYaw = std::atan2(v.velX, v.velZ);
                     if (skidMarks.size() >= 240) skidMarks.erase(skidMarks.begin());
-                    skidMarks.push_back({ { wx, 0.035f, wz }, velYaw, std::clamp(speedMag * dt * 2.2f, 0.55f, 1.85f), std::clamp(0.35f + v.slipIntensity * 0.45f, 0.35f, 0.80f) });
+                    skidMarks.push_back({ { wx, skidSurfY + 0.035f, wz }, velYaw, std::clamp(speedMag * dt * 2.2f, 0.55f, 1.85f), std::clamp(0.35f + v.slipIntensity * 0.45f, 0.35f, 0.80f) });
                 }
             }
             if (v.tireScreechTimer <= 0.0f)
@@ -5489,13 +5843,18 @@ void GameplayState::UpdatePlayer(
                 p.toastText = "FLYER COLLISION! -" + std::to_string((int)dmg) + " DINO HP!";
                 p.toastTimer = 2.0f;
                 audio.Play(SfxId::BattleHit, 0.85f, 0.82f);
-                if (dmg >= 38.0f) { p.isFlying = false; p.ridingDinoIdx = -1; p.toastText = "HIGH-SPEED CRASH! UNSEATED!"; }
+                if (dmg >= 38.0f) { p.isFlying = false; p.ridingDinoIdx = -1; p.flightRoll = 0.0f; p.flightPitch = 0.0f; p.glideBlend = 0.0f; p.flapAmp = 0.0f; p.grounded = false; p.toastText = "HIGH-SPEED CRASH! UNSEATED!"; }
             }
         }
 
         float roofSnapY = physics::GetRoofSupportY(p.pos, colRad, p.pos.y, colliders);
         float groundSnapY = std::max(surfY, roofSnapY);
-        if (p.grounded && !p.isFlying && !p.climbing && !p.swimming) p.pos.y = groundSnapY;
+        if (!p.isFlying && !p.climbing && !p.swimming && p.drivingVehicleIdx < 0)
+        {
+            if (p.grounded && p.pos.y > groundSnapY + 0.40f) p.grounded = false;
+            if (p.grounded) { p.pos.y = groundSnapY; p.velY = 0.0f; }
+            else if (p.pos.y <= groundSnapY) { p.pos.y = groundSnapY; p.velY = 0.0f; p.grounded = true; }
+        }
         else if (p.pos.y < surfY && !p.swimming) { p.pos.y = surfY; p.velY = 0.0f; p.grounded = true; }
         if (p.doorCooldown <= 0.0f && p.drivingVehicleIdx < 0 && p.ridingDinoIdx < 0 && p.menu == MenuMode::None && !p.climbing && !p.swimming)
         {
@@ -5751,7 +6110,7 @@ void GameplayState::UpdatePlayer(
             }
         }
 
-        // Comfortable farther follow distance (scaled to dino size — NEVER backs away when player approaches!)
+        // Comfortable farther follow distance (scaled to dino size - NEVER backs away when player approaches!)
         if (!engagedThreat && d.following)
         {
             float dist = physics::Dist2D(d.pos, p.pos);

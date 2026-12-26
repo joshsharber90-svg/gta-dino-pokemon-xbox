@@ -97,8 +97,68 @@ void CityWorld::AddStorefrontSign(
     }
     b.indices.push_back(base + 0); b.indices.push_back(base + 1); b.indices.push_back(base + 2);
     b.indices.push_back(base + 0); b.indices.push_back(base + 2); b.indices.push_back(base + 3);
-    XMFLOAT3 backSize = (faceDir <= 1) ? XMFLOAT3{ width + 0.35f, height + 0.35f, 0.25f } : XMFLOAT3{ 0.25f, height + 0.35f, width + 0.35f };
-    AddBatchedBox(buckets, StaticMatBucket::LampPole, { center.x - nrm.x * 0.16f, center.y, center.z - nrm.z * 0.16f }, backSize, false);
+    // Place dark steel sign cabinet strictly BEHIND the textured sign face (0.14m behind center, depth 0.16m -> front at -0.06m)
+    XMFLOAT3 backSize = (faceDir <= 1) ? XMFLOAT3{ width + 0.28f, height + 0.28f, 0.16f } : XMFLOAT3{ 0.16f, height + 0.28f, width + 0.28f };
+    AddBatchedBox(buckets, StaticMatBucket::LampPole, { center.x - nrm.x * 0.14f, center.y, center.z - nrm.z * 0.14f }, backSize, false);
+}
+
+void CityWorld::AddPitchedRoof(
+    BucketBuild buckets[],
+    StaticMatBucket bucket,
+    const XMFLOAT3& baseCenter,
+    float width,
+    float ridgeHeight,
+    float depth,
+    bool ridgeAlongX)
+{
+    auto& b = buckets[static_cast<int>(bucket)];
+    float hw = width * 0.5f, hd = depth * 0.5f;
+    float y0 = baseCenter.y, y1 = baseCenter.y + ridgeHeight;
+    float cx = baseCenter.x, cz = baseCenter.z;
+    auto pushTri = [&](XMFLOAT3 p0, XMFLOAT3 p1, XMFLOAT3 p2, XMFLOAT2 uv0, XMFLOAT2 uv1, XMFLOAT2 uv2) {
+        XMVECTOR v0 = XMLoadFloat3(&p0), v1 = XMLoadFloat3(&p1), v2 = XMLoadFloat3(&p2);
+        XMVECTOR n = XMVector3Normalize(XMVector3Cross(XMVectorSubtract(v1, v0), XMVectorSubtract(v2, v0)));
+        XMFLOAT3 nf; XMStoreFloat3(&nf, n);
+        uint32_t base = static_cast<uint32_t>(b.verts.size());
+        XMFLOAT3 pts[3] = { p0, p1, p2 };
+        XMFLOAT2 uvs[3] = { uv0, uv1, uv2 };
+        for (int i = 0; i < 3; ++i)
+        {
+            PbrVertex v = {}; v.pos = pts[i]; v.normal = nf; v.uv = uvs[i]; v.tangent = { 1, 0, 0, 1 };
+            b.verts.push_back(v);
+        }
+        b.indices.push_back(base); b.indices.push_back(base + 1); b.indices.push_back(base + 2);
+    };
+    if (ridgeAlongX)
+    {
+        XMFLOAT3 bl{ cx - hw, y0, cz - hd }, br{ cx + hw, y0, cz - hd };
+        XMFLOAT3 fl{ cx - hw, y0, cz + hd }, fr{ cx + hw, y0, cz + hd };
+        XMFLOAT3 rl{ cx - hw, y1, cz },      rr{ cx + hw, y1, cz };
+        // Front slope (+Z)
+        pushTri(fl, rr, fr, {0,1}, {width*0.25f,0}, {width*0.25f,1});
+        pushTri(fl, rl, rr, {0,1}, {0,0}, {width*0.25f,0});
+        // Back slope (-Z)
+        pushTri(br, rl, bl, {0,1}, {width*0.25f,0}, {width*0.25f,1});
+        pushTri(br, rr, rl, {0,1}, {0,0}, {width*0.25f,0});
+        // Left & Right gables
+        pushTri(bl, rl, fl, {0,1}, {0.5f,0}, {1,1});
+        pushTri(fr, rr, br, {0,1}, {0.5f,0}, {1,1});
+    }
+    else
+    {
+        XMFLOAT3 bl{ cx - hw, y0, cz - hd }, br{ cx + hw, y0, cz - hd };
+        XMFLOAT3 fl{ cx - hw, y0, cz + hd }, fr{ cx + hw, y0, cz + hd };
+        XMFLOAT3 rb{ cx, y1, cz - hd },      rf{ cx, y1, cz + hd };
+        // Right slope (+X)
+        pushTri(fr, rb, br, {0,1}, {depth*0.25f,0}, {depth*0.25f,1});
+        pushTri(fr, rf, rb, {0,1}, {0,0}, {depth*0.25f,0});
+        // Left slope (-X)
+        pushTri(bl, rf, fl, {0,1}, {depth*0.25f,0}, {depth*0.25f,1});
+        pushTri(bl, rb, rf, {0,1}, {0,0}, {depth*0.25f,0});
+        // Front & Back gables
+        pushTri(fl, rf, fr, {0,1}, {0.5f,0}, {1,1});
+        pushTri(br, rb, bl, {0,1}, {0.5f,0}, {1,1});
+    }
 }
 
 void CityWorld::AddBatchedBox(
@@ -140,7 +200,11 @@ void CityWorld::ResetGpuResources()
     m_unitBoxVB.Reset();
     m_unitBoxIB.Reset();
     m_unitBoxIdxCount = 0;
+    m_quadVB.Reset();
+    m_quadIB.Reset();
     m_skySRV.Reset();
+    m_smokeSRV.Reset();
+    m_contactShadowSRV.Reset();
 
     // Recreate the model objects so Load() starts from empty state (Load appends
     // primitives/nodes when called again on an already-loaded model).
@@ -152,133 +216,17 @@ void CityWorld::ResetGpuResources()
     m_playerIdle = m_playerWalk = m_playerRun = m_playerRide = -1;
 }
 
-bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const AssetResolver& resolver, const GameplayState& gp)
+void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResolver& resolver, GameplayState& gp)
 {
-    // Load Poly Haven 2K PBR textures (DirectX normal maps -> normalFlipY = true)
-    auto loadPbrMat = [&](StaticMatBucket id, const std::string& prefix, float rough, float metal, float uvScale) {
-        auto& m = m_materials[static_cast<int>(id)];
-        m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/" + prefix + "_diff.jpg"));
-        m.normalSRV    = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/" + prefix + "_nor.jpg"));
-        m.roughSRV     = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/" + prefix + "_rough.jpg"));
-        m.roughnessFactor = rough;
-        m.metallicFactor = metal;
-        m.uvScale = uvScale;
-        m.normalFlipY = true;
-    };
-
-    loadPbrMat(StaticMatBucket::Asphalt,  "asphalt",  0.88f, 0.0f, 1.0f);
-    loadPbrMat(StaticMatBucket::Concrete, "concrete", 0.85f, 0.0f, 1.0f);
-    loadPbrMat(StaticMatBucket::Brick,    "brick",    0.82f, 0.0f, 1.0f);
-    loadPbrMat(StaticMatBucket::Grass,    "grass",    0.92f, 0.0f, -0.34f); // negative uvScale = grass: larger tiles + macro variation in pbr.hlsl
-    loadPbrMat(StaticMatBucket::Bark,     "bark",     0.94f, 0.0f, 1.0f);
-    m_materials[static_cast<int>(StaticMatBucket::Asphalt)].surfaceType  = 6; // RoadAsphalt
-    m_materials[static_cast<int>(StaticMatBucket::Concrete)].surfaceType = 5; // BuildingFacade
-    m_materials[static_cast<int>(StaticMatBucket::Brick)].surfaceType    = 5; // BuildingFacade
-
-    // Transparent reflective storefront/skyscraper glass
-    {
-        auto& m = m_materials[static_cast<int>(StaticMatBucket::Glass)];
-        m.baseColorFactor = { 0.18f, 0.22f, 0.27f, 1.0f };
-        m.metallicFactor = 0.18f;
-        m.roughnessFactor = 0.22f;
-        m.isTransparent = false;
-        m.isGlass = true;
-    }
-    {
-        auto& m = m_materials[static_cast<int>(StaticMatBucket::Foliage)];
-        m.baseColorFactor = { 0.22f, 0.46f, 0.19f, 1.0f };
-        m.roughnessFactor = 0.88f;
-    }
-    {
-        auto& m = m_materials[static_cast<int>(StaticMatBucket::PaintWhite)];
-        m.baseColorFactor = { 0.92f, 0.92f, 0.90f, 1.0f };
-        m.roughnessFactor = 0.7f;
-    }
-    {
-        auto& m = m_materials[static_cast<int>(StaticMatBucket::PaintYellow)];
-        m.baseColorFactor = { 0.95f, 0.76f, 0.14f, 1.0f };
-        m.roughnessFactor = 0.65f;
-    }
-    {
-        auto& m = m_materials[static_cast<int>(StaticMatBucket::LampGlow)];
-        m.baseColorFactor = { 1.0f, 0.92f, 0.68f, 1.0f };
-        m.emissiveBoost = 3.2f;
-        m.nightEmissive = true; // turns on brightly at dusk/night!
-    }
-    {
-        auto& m = m_materials[static_cast<int>(StaticMatBucket::LampPole)];
-        m.baseColorFactor = { 0.18f, 0.20f, 0.23f, 1.0f };
-        m.metallicFactor = 0.85f;
-        m.roughnessFactor = 0.35f;
-    }
-    {
-        auto& m = m_materials[static_cast<int>(StaticMatBucket::ArenaStone)];
-        m.baseColorSRV = m_materials[static_cast<int>(StaticMatBucket::Concrete)].baseColorSRV;
-        m.normalSRV    = m_materials[static_cast<int>(StaticMatBucket::Concrete)].normalSRV;
-        m.baseColorFactor = { 0.88f, 0.80f, 0.66f, 1.0f };
-        m.roughnessFactor = 0.82f;
-        m.normalFlipY = true;
-    }
-    {
-        auto& m = m_materials[static_cast<int>(StaticMatBucket::GoldAccent)];
-        m.baseColorFactor = { 0.94f, 0.74f, 0.24f, 1.0f };
-        m.metallicFactor = 0.75f;
-        m.roughnessFactor = 0.28f;
-    }
-    {
-        auto& m = m_materials[static_cast<int>(StaticMatBucket::Water)];
-        m.baseColorFactor = { 0.08f, 0.28f, 0.38f, 1.0f };
-        m.metallicFactor = 0.08f;
-        m.roughnessFactor = 0.08f;
-        m.surfaceType = 2; // Explicit Water shader ONLY on actual water meshes!
-    }
-    {
-        auto& m = m_materials[static_cast<int>(StaticMatBucket::RedAccent)];
-        m.baseColorFactor = { 0.86f, 0.16f, 0.16f, 1.0f };
-        m.metallicFactor = 0.25f;
-        m.roughnessFactor = 0.38f;
-    }
-
-    {
-        auto& m = m_materials[static_cast<int>(StaticMatBucket::SatelliteGround)];
-        m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_ground.jpg"));
-        if (!m.baseColorSRV) m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_satellite.jpg"));
-        m.baseColorFactor = { 1.0f, 1.0f, 1.0f, 1.0f };
-        m.metallicFactor = 0.0f;
-        m.roughnessFactor = 0.92f;
-        m.uvScale = 1.0f;
-        m.surfaceType = 4; // Explicit SatelliteGround (crisp charcoal asphalt + concrete joints, ZERO cyan!)
-    }
-    {
-        auto& m = m_materials[static_cast<int>(StaticMatBucket::StorefrontSign)];
-        m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_storefronts.jpg"));
-        m.baseColorFactor = { 1.0f, 1.0f, 1.0f, 1.0f };
-        m.roughnessFactor = 0.42f;
-        m.emissiveBoost = 0.22f;
-        m.uvScale = 1.0f;
-    }
-
-    m_skySRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/sky_equirect.jpg"));
-
-    // Build unit box for dynamic props
-    {
-        std::vector<PbrVertex> v;
-        std::vector<uint32_t> idx;
-        AppendBoxGeometry(v, idx, { 0, 0, 0 }, { 1, 1, 1 });
-        m_unitBoxIdxCount = static_cast<uint32_t>(idx.size());
-        D3D11_BUFFER_DESC vbd = { static_cast<UINT>(v.size() * sizeof(PbrVertex)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER, 0, 0, 0 };
-        D3D11_SUBRESOURCE_DATA vi = { v.data(), 0, 0 };
-        device->CreateBuffer(&vbd, &vi, &m_unitBoxVB);
-        D3D11_BUFFER_DESC ibd = { static_cast<UINT>(idx.size() * sizeof(uint32_t)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER, 0, 0, 0 };
-        D3D11_SUBRESOURCE_DATA ii = { idx.data(), 0, 0 };
-        device->CreateBuffer(&ibd, &ii, &m_unitBoxIB);
-    }
-
     // ================================================================
     // BUILD BATCHED MULTI-BLOCK CITY GEOMETRY
     // ================================================================
+    for (int i = 0; i < static_cast<int>(StaticMatBucket::Count); ++i) { m_batches[i].vb.Reset(); m_batches[i].ib.Reset(); m_batches[i].indexCount = 0; }
     BucketBuild buckets[static_cast<int>(StaticMatBucket::Count)];
     m_colliders.clear();
+    m_buildingDoors.clear();
+    int okcBldSerial = 0;
+    bool populateDestructibles = gp.destructibleBuildings.empty();
 
     // ================================================================
     // REAL OKLAHOMA CITY 3D WORLD (1000m x 1000m, aligned 1:1 with okc_satellite.jpg!)
@@ -781,6 +729,38 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
                     StaticMatBucket bMat = (matStr == "brick") ? StaticMatBucket::Brick :
                                            (matStr == "glass" ? StaticMatBucket::Glass : StaticMatBucket::Concrete);
                     float by = physics::GetTerrainHeight(bx, bz);
+                    int bId = okcBldSerial++;
+                    uint8_t mk = (matStr == "brick") ? 1 : (matStr == "glass" ? 2 : 0);
+                    DestructibleBuilding* dbPtr = nullptr;
+                    if (populateDestructibles)
+                    {
+                        DestructibleBuilding db;
+                        db.id = bId;
+                        db.center = { bx, by, bz };
+                        db.width = bw; db.height = bh; db.depth = bd;
+                        db.matKind = mk;
+                        float vol = bw * bd * bh;
+                        db.maxHp = std::clamp(1200.0f + std::pow(vol, 0.72f) * 6.5f, 1600.0f, 38000.0f);
+                        db.hp = db.maxHp;
+                        db.rebuildDaysTotal = (vol < 3500.0f) ? 2.5f : ((vol < 20000.0f) ? 4.5f : 6.5f);
+                        db.colliderIdx = static_cast<int>(m_colliders.size());
+                        gp.destructibleBuildings.push_back(db);
+                        dbPtr = &gp.destructibleBuildings.back();
+                    }
+                    else if (bId < static_cast<int>(gp.destructibleBuildings.size()))
+                    {
+                        dbPtr = &gp.destructibleBuildings[bId];
+                        dbPtr->colliderIdx = static_cast<int>(m_colliders.size());
+                    }
+                    if (dbPtr && (dbPtr->collapsing || dbPtr->collapsed))
+                    {
+                        // Collapsed / under construction: add low climbable rubble collider instead of tall standing tower!
+                        AABB rBox;
+                        rBox.minPt = { bx - bw * 0.45f, by - 1.0f, bz - bd * 0.45f };
+                        rBox.maxPt = { bx + bw * 0.45f, by + 2.0f, bz + bd * 0.45f };
+                        m_colliders.push_back(rBox);
+                        continue;
+                    }
                     auto AddBldBox = [&](StaticMatBucket b, XMFLOAT3 c, XMFLOAT3 s, bool col) { AddBatchedBox(buckets, b, { c.x, c.y + by, c.z }, s, col); };
                     auto AddBldSign = [&](XMFLOAT3 c, float w, float h, int dir, int idx) { AddStorefrontSign(buckets, { c.x, c.y + by, c.z }, w, h, dir, idx); };
                     // Deep 6m concrete foundation skirt so buildings on slopes NEVER have floating corners!
@@ -831,23 +811,77 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
                         int tmpl = (bh >= 28.0f) ? 6 : (bMat == StaticMatBucket::Brick ? 7 : ((eraH == 0) ? 5 : ((eraH == 3) ? 8 : 9)));
                         static const char* kBldNames[5] = { "OKC RETAIL SHOP", "OKC OFFICE TOWER", "OKC DINER & CAFE", "OKC INDUSTRIAL WAREHOUSE", "OKC AUTO GARAGE" };
                         m_buildingDoors.push_back({ kBldNames[tmpl - 5], { bx, by, dZ + 1.0f }, { bx, by, dZ + 3.2f }, tmpl });
-                        AddBldBox(StaticMatBucket::Bark,       { bx - bw * 0.34f, 0.42f, dZ + 2.2f }, { 1.6f, 0.48f, 0.55f }, false);
-                        AddBldBox(StaticMatBucket::Brick,      { bx + bw * 0.34f, 0.40f, dZ + 2.2f }, { 1.2f, 0.80f, 1.20f }, false);
-                        AddBldBox(StaticMatBucket::Foliage,    { bx + bw * 0.34f, 1.15f, dZ + 2.2f }, { 1.0f, 0.90f, 1.00f }, false);
-                        // Back-alley Lived-In City Clutter (dumpsters, stacked wooden pallets, trash bags, AC units, yellow bollards & delivery box trucks!)
-                        AddBldBox(StaticMatBucket::Foliage,    { bx - bw * 0.28f, 0.72f, backZ - 1.35f }, { 2.2f, 1.45f, 1.55f }, false);
-                        AddBldBox(StaticMatBucket::Bark,       { bx + bw * 0.24f, 0.45f, backZ - 1.10f }, { 1.3f, 0.90f, 1.25f }, false);
-                        AddBldBox(StaticMatBucket::Asphalt,    { bx - bw * 0.10f, 0.34f, backZ - 1.15f }, { 0.8f, 0.68f, 0.75f }, false);
-                        AddBldBox(StaticMatBucket::LampPole,   { bx + bw * 0.38f, 0.55f, backZ - 0.85f }, { 1.0f, 1.10f, 0.85f }, false);
-                        AddBldBox(StaticMatBucket::GoldAccent, { bx - bw * 0.44f, 0.55f, backZ - 1.90f }, { 0.22f, 1.10f, 0.22f }, false);
-                        if (eraH == 3)
+                        // v3.0: Detailed Multi-Part Street & Sidewalk Furniture (wood-and-iron bench, brick tree planter, fire hydrant, parking meter, trash bin)
+                        float benchX = bx - bw * 0.34f;
+                        AddBldBox(StaticMatBucket::Bark,      { benchX, 0.46f, dZ + 2.2f }, { 1.75f, 0.08f, 0.46f }, false); // bench seat slats
+                        AddBldBox(StaticMatBucket::Bark,      { benchX, 0.78f, dZ + 1.98f }, { 1.75f, 0.36f, 0.07f }, false); // bench backrest
+                        AddBldBox(StaticMatBucket::LampPole,  { benchX - 0.72f, 0.25f, dZ + 2.2f }, { 0.09f, 0.50f, 0.48f }, false); // cast-iron leg L
+                        AddBldBox(StaticMatBucket::LampPole,  { benchX + 0.72f, 0.25f, dZ + 2.2f }, { 0.09f, 0.50f, 0.48f }, false); // cast-iron leg R
+                        // Brick street planter with multi-tiered ornamental tree
+                        float plX = bx + bw * 0.34f;
+                        AddBldBox(StaticMatBucket::Brick,      { plX, 0.34f, dZ + 2.2f }, { 1.45f, 0.68f, 1.45f }, false);
+                        AddBldBox(StaticMatBucket::ArenaStone, { plX, 0.71f, dZ + 2.2f }, { 1.56f, 0.09f, 1.56f }, false);
+                        AddBldBox(StaticMatBucket::Bark,       { plX, 1.65f, dZ + 2.2f }, { 0.24f, 1.90f, 0.24f }, false);
+                        AddBldBox(StaticMatBucket::Foliage,    { plX, 2.85f, dZ + 2.2f }, { 1.85f, 1.15f, 1.85f }, false);
+                        AddBldBox(StaticMatBucket::Foliage,    { plX + 0.32f, 3.45f, dZ + 2.05f }, { 1.25f, 0.88f, 1.25f }, false);
+                        // Curbside red fire hydrant & steel parking meter
+                        if ((eraH % 2) == 0)
                         {
-                            AddBldBox(StaticMatBucket::Concrete, { bx + 1.5f, 1.75f, backZ - 4.2f }, { 2.4f, 2.5f, 5.2f }, true);
-                            AddBldBox(StaticMatBucket::LampPole, { bx + 1.5f, 1.15f, backZ - 7.4f }, { 2.2f, 1.8f, 1.8f }, false);
+                            float hyX = bx + bw * 0.46f;
+                            AddBldBox(StaticMatBucket::RedAccent, { hyX, 0.40f, dZ + 3.05f }, { 0.24f, 0.72f, 0.24f }, false);
+                            AddBldBox(StaticMatBucket::RedAccent, { hyX, 0.80f, dZ + 3.05f }, { 0.30f, 0.14f, 0.30f }, false);
+                            AddBldBox(StaticMatBucket::LampPole,  { hyX, 0.56f, dZ + 3.05f }, { 0.38f, 0.10f, 0.10f }, false);
+                        }
+                        else
+                        {
+                            float pmX = bx - bw * 0.46f;
+                            AddBldBox(StaticMatBucket::LampPole,   { pmX, 0.62f, dZ + 3.05f }, { 0.08f, 1.24f, 0.08f }, false);
+                            AddBldBox(StaticMatBucket::Concrete,   { pmX, 1.32f, dZ + 3.05f }, { 0.18f, 0.26f, 0.14f }, false);
+                        }
+                        // v3.0: Detailed Multi-Part Back-Alley Clutter (weathered steel dumpster with black hinged lids, slatted wooden pallets, conduit pipes, AC condensers, iron fire escape!)
+                        float dmpX = bx - bw * 0.28f;
+                        AddBldBox(StaticMatBucket::LampPole,   { dmpX, 0.62f, backZ - 1.35f }, { 2.15f, 1.15f, 1.45f }, false); // dark steel dumpster body
+                        AddBldBox(StaticMatBucket::Asphalt,    { dmpX - 0.52f, 1.25f, backZ - 1.35f }, { 1.02f, 0.12f, 1.50f }, false); // black hinged lid L
+                        AddBldBox(StaticMatBucket::Asphalt,    { dmpX + 0.52f, 1.28f, backZ - 1.35f }, { 1.02f, 0.12f, 1.50f }, false); // black hinged lid R
+                        AddBldBox(StaticMatBucket::Concrete,   { dmpX, 0.62f, backZ - 1.35f }, { 2.28f, 0.16f, 0.24f }, false); // side fork lift pockets
+                        // Slatted wooden pallets + stacked supply crates
+                        float palX = bx + bw * 0.24f;
+                        AddBldBox(StaticMatBucket::Bark,       { palX, 0.08f, backZ - 1.15f }, { 1.35f, 0.14f, 1.20f }, false);
+                        AddBldBox(StaticMatBucket::Bark,       { palX, 0.24f, backZ - 1.15f }, { 1.35f, 0.14f, 1.20f }, false);
+                        AddBldBox(StaticMatBucket::ArenaStone, { palX - 0.18f, 0.62f, backZ - 1.18f }, { 0.72f, 0.62f, 0.68f }, false);
+                        // Wall-mounted AC condenser + vertical galvanized conduit pipe + safety bollards
+                        AddBldBox(StaticMatBucket::Concrete,   { bx + bw * 0.38f, 0.52f, backZ - 0.75f }, { 0.92f, 0.88f, 0.68f }, false);
+                        AddBldBox(StaticMatBucket::LampPole,   { bx + bw * 0.38f, 0.52f, backZ - 1.11f }, { 0.62f, 0.62f, 0.06f }, false); // fan grille
+                        AddBldBox(StaticMatBucket::LampPole,   { bx + bw * 0.44f, bh * 0.45f, backZ - 0.12f }, { 0.14f, bh * 0.85f, 0.14f }, false); // conduit pipe
+                        AddBldBox(StaticMatBucket::GoldAccent, { bx - bw * 0.44f, 0.52f, backZ - 1.95f }, { 0.18f, 1.04f, 0.18f }, false);
+                        // Bricktown iron fire escape balcony on multi-story brick buildings!
+                        if (matStr == "brick" && bh >= 10.5f)
+                        {
+                            AddBldBox(StaticMatBucket::LampPole, { bx, 5.2f, backZ - 0.65f }, { bw * 0.42f, 0.12f, 1.15f }, false);
+                            AddBldBox(StaticMatBucket::LampPole, { bx, 6.1f, backZ - 1.20f }, { bw * 0.42f, 0.08f, 0.08f }, false);
+                            AddBldBox(StaticMatBucket::LampPole, { bx - bw * 0.20f, 5.7f, backZ - 1.20f }, { 0.08f, 0.95f, 0.08f }, false);
+                            AddBldBox(StaticMatBucket::LampPole, { bx + bw * 0.20f, 5.7f, backZ - 1.20f }, { 0.08f, 0.95f, 0.08f }, false);
                         }
                     }
+                    // Break up cube silhouettes: pitched shingled roofs on low-rise buildings, stepped setbacks & water towers on mid/high-rise!
+                    if (bh < 15.5f && bw < 28.0f && bd < 28.0f)
+                    {
+                        AddPitchedRoof(buckets, (matStr == "brick") ? StaticMatBucket::Asphalt : StaticMatBucket::Concrete,
+                            { bx, by + bh + 0.15f, bz }, bw + 0.7f, std::clamp(std::min(bw, bd) * 0.22f, 1.8f, 4.2f), bd + 0.7f, bw >= bd);
+                    }
+                    else if (eraH == 3 && bh >= 18.0f)
+                    {
+                        // Classic OKC rooftop water tower on steel stilts!
+                        float wtx = bx - bw * 0.24f, wtz = bz - bd * 0.22f;
+                        AddBldBox(StaticMatBucket::LampPole, { wtx - 0.8f, bh + 1.4f, wtz - 0.8f }, { 0.18f, 2.8f, 0.18f }, false);
+                        AddBldBox(StaticMatBucket::LampPole, { wtx + 0.8f, bh + 1.4f, wtz - 0.8f }, { 0.18f, 2.8f, 0.18f }, false);
+                        AddBldBox(StaticMatBucket::LampPole, { wtx - 0.8f, bh + 1.4f, wtz + 0.8f }, { 0.18f, 2.8f, 0.18f }, false);
+                        AddBldBox(StaticMatBucket::LampPole, { wtx + 0.8f, bh + 1.4f, wtz + 0.8f }, { 0.18f, 2.8f, 0.18f }, false);
+                        AddBldBox(StaticMatBucket::Bark,     { wtx, bh + 4.1f, wtz }, { 2.5f, 2.8f, 2.5f }, false);
+                        AddPitchedRoof(buckets, StaticMatBucket::LampPole, { wtx, by + bh + 5.5f, wtz }, 2.9f, 1.2f, 2.9f, true);
+                    }
                     if (matStr == "brick")
-                        AddBldBox(StaticMatBucket::RedAccent, { bx, 4.0f, bz + bd * 0.5f + 0.45f }, { bw * 0.65f, 0.35f, 1.1f }, false);
+                        AddBldBox(StaticMatBucket::RedAccent, { bx, 3.65f, bz + bd * 0.5f + 0.52f }, { bw * 0.62f, 0.28f, 0.95f }, false);
 
                     int signIdx = -1;
                     if (!bName.empty())
@@ -875,25 +909,28 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
                         signIdx = 16 + (static_cast<int>(std::fabs(bx * 3.0f + bz * 5.0f)) % 32);
                     }
                     if (signIdx >= 0)
-                        AddBldSign({ bx, 5.2f, bz + bd * 0.5f + 0.35f }, std::clamp(bw * 0.55f, 5.5f, 13.0f), 2.2f, 0, signIdx);
+                        AddBldSign({ bx, 5.45f, bz + bd * 0.5f + 0.44f }, std::clamp(bw * 0.55f, 5.5f, 13.0f), 2.2f, 0, signIdx);
                     if ((static_cast<int>(std::fabs(bx)) % 4) == 0)
                     {
-                        AddBldBox(StaticMatBucket::Foliage,  { bx + bw * 0.5f + 1.4f, 0.72f, bz - bd * 0.3f }, { 1.6f, 1.45f, 2.2f }, true);
-                        AddBldBox(StaticMatBucket::LampPole, { bx - bw * 0.5f - 1.1f, 0.85f, bz + bd * 0.3f }, { 1.2f, 1.70f, 1.2f }, true);
+                        AddBldBox(StaticMatBucket::LampPole, { bx + bw * 0.5f + 1.4f, 0.62f, bz - bd * 0.3f }, { 1.55f, 1.15f, 2.10f }, true);
+                        AddBldBox(StaticMatBucket::Asphalt,  { bx + bw * 0.5f + 1.4f, 1.24f, bz - bd * 0.3f }, { 1.60f, 0.12f, 2.15f }, false);
+                        AddBldBox(StaticMatBucket::Concrete, { bx - bw * 0.5f - 1.1f, 0.78f, bz + bd * 0.3f }, { 1.10f, 1.50f, 0.95f }, true);
                     }
                 }
             }
         }
     }
 
-    // Streetlights along OKC boulevards (turn on at dusk/night)
+    // v3.0: Slender Realistic OKC Cobra-Head Streetlamps (dark galvanized pole + outreach arm + compact LED luminaire)
     for (float p = -360.0f; p <= 360.0f; p += 60.0f)
     {
         for (float av : { -120.0f, 0.0f, 120.0f })
         {
-            float ly = physics::GetTerrainHeight(p, av + 10.0f);
-            AddBatchedBox(buckets, StaticMatBucket::LampPole, { p, ly + 3.2f, av + 10.0f }, { 0.25f, 6.4f, 0.25f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::LampGlow, { p, ly + 6.5f, av + 10.0f }, { 0.85f, 0.4f, 0.85f }, false);
+            float ly = physics::GetTerrainHeight(p, av + 10.5f);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { p, ly + 3.6f, av + 10.5f }, { 0.16f, 7.2f, 0.16f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { p, ly + 7.15f, av + 9.6f }, { 0.10f, 0.10f, 1.85f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { p, ly + 7.18f, av + 8.65f }, { 0.36f, 0.11f, 0.52f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampGlow, { p, ly + 7.10f, av + 8.65f }, { 0.26f, 0.05f, 0.38f }, false);
         }
     }
 
@@ -913,6 +950,150 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
         D3D11_SUBRESOURCE_DATA ii = { b.indices.data(), 0, 0 };
         device->CreateBuffer(&ibd, &ii, &m_batches[i].ib);
     }
+
+
+    gp.buildingMeshDirty = false;
+}
+
+bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const AssetResolver& resolver, GameplayState& gp)
+{
+    // Load Poly Haven 2K PBR textures (DirectX normal maps -> normalFlipY = true)
+    auto loadPbrMat = [&](StaticMatBucket id, const std::string& prefix, float rough, float metal, float uvScale) {
+        auto& m = m_materials[static_cast<int>(id)];
+        m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/" + prefix + "_diff.jpg"));
+        m.normalSRV    = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/" + prefix + "_nor.jpg"));
+        m.roughSRV     = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/" + prefix + "_rough.jpg"));
+        m.roughnessFactor = rough;
+        m.metallicFactor = metal;
+        m.uvScale = uvScale;
+        m.normalFlipY = true;
+    };
+
+    loadPbrMat(StaticMatBucket::Asphalt,  "asphalt",  0.88f, 0.0f, 1.0f);
+    loadPbrMat(StaticMatBucket::Concrete, "concrete", 0.85f, 0.0f, 1.0f);
+    loadPbrMat(StaticMatBucket::Brick,    "brick",    0.82f, 0.0f, 1.0f);
+    loadPbrMat(StaticMatBucket::Grass,    "grass",    0.92f, 0.0f, -0.34f); // negative uvScale = grass: larger tiles + macro variation in pbr.hlsl
+    loadPbrMat(StaticMatBucket::Bark,     "bark",     0.94f, 0.0f, 1.0f);
+    m_materials[static_cast<int>(StaticMatBucket::Asphalt)].surfaceType  = 6; // RoadAsphalt
+    m_materials[static_cast<int>(StaticMatBucket::Concrete)].surfaceType = 5; // BuildingFacade
+    m_materials[static_cast<int>(StaticMatBucket::Brick)].surfaceType    = 5; // BuildingFacade
+
+    // Transparent reflective storefront/skyscraper glass
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::Glass)];
+        m.baseColorFactor = { 0.18f, 0.22f, 0.27f, 1.0f };
+        m.metallicFactor = 0.18f;
+        m.roughnessFactor = 0.22f;
+        m.isTransparent = false;
+        m.isGlass = true;
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::Foliage)];
+        m.baseColorFactor = { 0.22f, 0.46f, 0.19f, 1.0f };
+        m.roughnessFactor = 0.88f;
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::PaintWhite)];
+        m.baseColorFactor = { 0.92f, 0.92f, 0.90f, 1.0f };
+        m.roughnessFactor = 0.7f;
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::PaintYellow)];
+        m.baseColorFactor = { 0.95f, 0.76f, 0.14f, 1.0f };
+        m.roughnessFactor = 0.65f;
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::LampGlow)];
+        m.baseColorFactor = { 1.0f, 0.92f, 0.68f, 1.0f };
+        m.emissiveBoost = 3.2f;
+        m.nightEmissive = true; // turns on brightly at dusk/night!
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::LampPole)];
+        m.baseColorFactor = { 0.18f, 0.20f, 0.23f, 1.0f };
+        m.metallicFactor = 0.85f;
+        m.roughnessFactor = 0.35f;
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::ArenaStone)];
+        m.baseColorSRV = m_materials[static_cast<int>(StaticMatBucket::Concrete)].baseColorSRV;
+        m.normalSRV    = m_materials[static_cast<int>(StaticMatBucket::Concrete)].normalSRV;
+        m.baseColorFactor = { 0.88f, 0.80f, 0.66f, 1.0f };
+        m.roughnessFactor = 0.82f;
+        m.normalFlipY = true;
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::GoldAccent)];
+        m.baseColorFactor = { 0.94f, 0.74f, 0.24f, 1.0f };
+        m.metallicFactor = 0.75f;
+        m.roughnessFactor = 0.28f;
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::Water)];
+        m.baseColorFactor = { 0.08f, 0.28f, 0.38f, 1.0f };
+        m.metallicFactor = 0.08f;
+        m.roughnessFactor = 0.08f;
+        m.surfaceType = 2; // Explicit Water shader ONLY on actual water meshes!
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::RedAccent)];
+        m.baseColorFactor = { 0.86f, 0.16f, 0.16f, 1.0f };
+        m.metallicFactor = 0.25f;
+        m.roughnessFactor = 0.38f;
+    }
+
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::SatelliteGround)];
+        m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_ground.jpg"));
+        if (!m.baseColorSRV) m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_satellite.jpg"));
+        m.baseColorFactor = { 1.0f, 1.0f, 1.0f, 1.0f };
+        m.metallicFactor = 0.0f;
+        m.roughnessFactor = 0.92f;
+        m.uvScale = 1.0f;
+        m.surfaceType = 4; // Explicit SatelliteGround (crisp charcoal asphalt + concrete joints, ZERO cyan!)
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::StorefrontSign)];
+        m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_storefronts.jpg"));
+        m.baseColorFactor = { 1.0f, 1.0f, 1.0f, 1.0f };
+        m.roughnessFactor = 0.36f;
+        m.emissiveBoost = 0.08f;
+        m.uvScale = 1.0f;
+    }
+
+    m_skySRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/sky_equirect.jpg"));
+    m_smokeSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/smoke_puff.png"));
+    m_contactShadowSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/contact_shadow.png"));
+    {
+        PbrVertex qv[4] = {};
+        qv[0].pos = { -0.5f,  0.5f, 0.0f }; qv[0].normal = { 0, 0, -1 }; qv[0].uv = { 0, 0 }; qv[0].tangent = { 1, 0, 0, 1 };
+        qv[1].pos = {  0.5f,  0.5f, 0.0f }; qv[1].normal = { 0, 0, -1 }; qv[1].uv = { 1, 0 }; qv[1].tangent = { 1, 0, 0, 1 };
+        qv[2].pos = {  0.5f, -0.5f, 0.0f }; qv[2].normal = { 0, 0, -1 }; qv[2].uv = { 1, 1 }; qv[2].tangent = { 1, 0, 0, 1 };
+        qv[3].pos = { -0.5f, -0.5f, 0.0f }; qv[3].normal = { 0, 0, -1 }; qv[3].uv = { 0, 1 }; qv[3].tangent = { 1, 0, 0, 1 };
+        uint32_t qi[6] = { 0, 1, 2, 0, 2, 3 };
+        D3D11_BUFFER_DESC vbd = { sizeof(qv), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER, 0, 0, 0 };
+        D3D11_SUBRESOURCE_DATA vi = { qv, 0, 0 };
+        device->CreateBuffer(&vbd, &vi, &m_quadVB);
+        D3D11_BUFFER_DESC ibd = { sizeof(qi), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER, 0, 0, 0 };
+        D3D11_SUBRESOURCE_DATA ii = { qi, 0, 0 };
+        device->CreateBuffer(&ibd, &ii, &m_quadIB);
+    }
+
+    // Build unit box for dynamic props
+    {
+        std::vector<PbrVertex> v;
+        std::vector<uint32_t> idx;
+        AppendBoxGeometry(v, idx, { 0, 0, 0 }, { 1, 1, 1 });
+        m_unitBoxIdxCount = static_cast<uint32_t>(idx.size());
+        D3D11_BUFFER_DESC vbd = { static_cast<UINT>(v.size() * sizeof(PbrVertex)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER, 0, 0, 0 };
+        D3D11_SUBRESOURCE_DATA vi = { v.data(), 0, 0 };
+        device->CreateBuffer(&vbd, &vi, &m_unitBoxVB);
+        D3D11_BUFFER_DESC ibd = { static_cast<UINT>(idx.size() * sizeof(uint32_t)), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER, 0, 0, 0 };
+        D3D11_SUBRESOURCE_DATA ii = { idx.data(), 0, 0 };
+        device->CreateBuffer(&ibd, &ii, &m_unitBoxIB);
+    }
+
+    RebuildStaticCityGeometry(device, resolver, gp);
 
     // ================================================================
     // LOAD GLB MODELS VIA AssetResolver (Wi-Fi content override ready!)
@@ -1291,6 +1472,33 @@ void CityWorld::DrawHeldWeapon(
     }
 }
 
+void CityWorld::DrawTexturedQuad(
+    ID3D11DeviceContext* ctx,
+    ID3D11Buffer* objectCB,
+    ID3D11ShaderResourceView* texSRV,
+    ID3D11ShaderResourceView* fallbackWhite,
+    const XMMATRIX& world,
+    const XMFLOAT4& color,
+    float emissiveBoost) const
+{
+    if (!m_quadVB || !m_quadIB) return;
+    ObjectCB ocb = {};
+    XMStoreFloat4x4(&ocb.world, world);
+    XMStoreFloat4x4(&ocb.normalMatrix, XMMatrixTranspose(XMMatrixInverse(nullptr, world)));
+    ocb.baseColorFactor = color;
+    ocb.pbrFactors = { 0.0f, 0.95f, 0.0f, 0.0f };
+    ocb.texFlags = { texSRV ? 1.0f : 0.0f, 0.0f, 1.0f, emissiveBoost };
+    ocb.extraFlags = { 0.0f, 7.0f, 0.0f, 0.0f }; // surfaceType 7 = SoftParticle / ContactShadow
+    ctx->UpdateSubresource(objectCB, 0, nullptr, &ocb, 0, 0);
+    ID3D11ShaderResourceView* srvs[3] = { texSRV ? texSRV : fallbackWhite, fallbackWhite, fallbackWhite };
+    ctx->PSSetShaderResources(0, 3, srvs);
+    UINT stride = sizeof(PbrVertex), offset = 0;
+    ID3D11Buffer* vb = m_quadVB.Get();
+    ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
+    ctx->IASetIndexBuffer(m_quadIB.Get(), DXGI_FORMAT_R32_UINT, 0);
+    ctx->DrawIndexed(6, 0, 0);
+}
+
 void CityWorld::DrawDetailedVehicle(
     ID3D11DeviceContext* ctx,
     ID3D11Buffer* objectCB,
@@ -1304,6 +1512,7 @@ void CityWorld::DrawDetailedVehicle(
     bool isPolice,
     float sirenPhase,
     bool shadowPass,
+    bool transparentPass,
     VehicleKind kind,
     float speed,
     float steer,
@@ -1336,18 +1545,15 @@ void CityWorld::DrawDetailedVehicle(
         ctx->UpdateSubresource(carDamageCB, 0, nullptr, &cd, 0, 0);
     }
 
-    // Scale car_concept.glb cleanly to ~4.4m sports coupe length; our custom sculpted GLBs are native 1:1 meters!
-    XMMATRIX scaleM = XMMatrixIdentity();
-    if (modelIdx == 3 && mdl.IsLoaded())
-    {
-        float natH = std::max(mdl.GetHeight(), 0.1f);
-        float sc = 1.32f / natH;
-        scaleM = XMMatrixScaling(sc, sc, sc) * XMMatrixTranslation(0.0f, -mdl.GetMinY() * sc, 0.0f);
-    }
     XMMATRIX base = XMMatrixRotationZ(roll) * XMMatrixRotationX(pitch) * XMMatrixRotationY(yaw) * XMMatrixTranslation(pos.x, pos.y + roadBounce, pos.z);
     XMFLOAT4 tint = isPolice ? XMFLOAT4{ 1.0f, 1.0f, 1.0f, 1.0f } : bodyColor;
+    if (transparentPass && !shadowPass && m_contactShadowSRV)
+    {
+        XMMATRIX shW = XMMatrixScaling(2.45f, 5.25f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixRotationY(yaw) * XMMatrixTranslation(pos.x, pos.y + 0.045f, pos.z);
+        DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.72f });
+    }
     if (mdl.IsLoaded())
-        mdl.Draw(ctx, objectCB, boneCB, scaleM * base, fallbackWhite, shadowPass, false, tint);
+        mdl.Draw(ctx, objectCB, boneCB, base, fallbackWhite, shadowPass, transparentPass, tint);
 
     // Reset CarDamageCB to 0 immediately after drawing vehicle!
     if (carDamageCB)
@@ -1357,7 +1563,7 @@ void CityWorld::DrawDetailedVehicle(
     }
 
     // Dynamic flashing roof LED lightbar glow for OKC Police Cruisers!
-    if (isPolice && !shadowPass)
+    if (isPolice && !shadowPass && !transparentPass)
     {
         bool flashA = (std::sin(sirenPhase) >= 0.0f);
         PbrMaterial redL;  redL.baseColorFactor  = { 1.0f, 0.06f, 0.06f, 1.0f }; redL.emissiveBoost  = 5.0f;
@@ -1481,7 +1687,7 @@ void CityWorld::Draw(
     if (!transparentPass)
     {
         for (const auto& v : gp.vehicles)
-            DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, v.pos, v.yaw, v.wheelSpin, v.tint, v.isPolice, v.sirenPhase, shadowPass, v.kind, v.speed, v.steerAngle, &v);
+            DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, v.pos, v.yaw, v.wheelSpin, v.tint, v.isPolice, v.sirenPhase, shadowPass, false, v.kind, v.speed, v.steerAngle, &v);
         // Persistent dark rubber drift/brake skidmarks on asphalt!
         if (!shadowPass && !gp.skidMarks.empty())
         {
@@ -1618,11 +1824,25 @@ void CityWorld::Draw(
             float dmgScale = std::clamp(ds.damage, 0.15f, 1.0f);
             float yaw = std::atan2(ds.normal.x, ds.normal.z);
 
-            // Cracked/smashed wall damage mark + rubble pile at base
-            XMMATRIX scarW = XMMatrixScaling(3.2f * dmgScale, 2.8f * dmgScale, 0.38f)
+            // v3.0: Exact point-of-attack deepening breach crater + jagged masonry rim + exposed steel rebar!
+            float bwS = std::max(2.2f, ds.breachW);
+            float bhS = std::max(1.8f, ds.breachH);
+            float hitY = std::max(bhS * 0.52f, ds.pos.y > 0.2f ? ds.pos.y : bhS * 0.55f);
+            XMMATRIX scarW = XMMatrixScaling(bwS, bhS, 0.48f)
                 * XMMatrixRotationY(yaw)
-                * XMMatrixTranslation(ds.pos.x + ds.normal.x * 0.12f, 1.6f * dmgScale, ds.pos.z + ds.normal.z * 0.12f);
+                * XMMatrixTranslation(ds.pos.x + ds.normal.x * 0.10f, hitY, ds.pos.z + ds.normal.z * 0.10f);
             DrawUnitBox(ctx, objectCB, fallbackWhite, scarW, crackMat, shadowPass);
+            if (ds.damage >= 1.4f)
+            {
+                // Exposed dark bent steel rebar rods inside deep structural breach
+                PbrMaterial rebarMat; rebarMat.baseColorFactor = { 0.22f, 0.18f, 0.16f, 1.0f }; rebarMat.metallicFactor = 0.85f; rebarMat.roughnessFactor = 0.45f;
+                for (int ri = -1; ri <= 1; ++ri)
+                {
+                    XMMATRIX rbW = XMMatrixScaling(0.08f, bhS * 0.82f, 0.08f) * XMMatrixRotationZ(ri * 0.18f) * XMMatrixRotationY(yaw)
+                        * XMMatrixTranslation(ds.pos.x + ds.normal.x * 0.28f + (-ds.normal.z) * (ri * bwS * 0.22f), hitY, ds.pos.z + ds.normal.z * 0.28f + ds.normal.x * (ri * bwS * 0.22f));
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, rbW, rebarMat, shadowPass);
+                }
+            }
 
             const auto& rubMat = m_materials[static_cast<int>(ds.isBrick ? StaticMatBucket::Brick : StaticMatBucket::Concrete)];
             XMMATRIX rubW = XMMatrixScaling(2.6f * dmgScale, 0.55f * dmgScale, 1.3f * dmgScale)
@@ -1684,8 +1904,7 @@ void CityWorld::Draw(
             bool flashA = (std::sin(pu.sirenPhase) >= 0.0f);
             if (pu.isCruiser)
             {
-                if (!transparentPass)
-                    DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, { pu.pos.x, physics::GetSurfaceHeight(pu.pos.x, pu.pos.z, pu.pos.y), pu.pos.z }, pu.yaw, pu.animTime * 4.0f, { 0.10f, 0.12f, 0.16f, 1.0f }, true, pu.sirenPhase, shadowPass, VehicleKind::PoliceInterceptor, pu.moveSpeed, 0.0f, nullptr);
+                DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, { pu.pos.x, physics::GetSurfaceHeight(pu.pos.x, pu.pos.z, pu.pos.y), pu.pos.z }, pu.yaw, pu.animTime * 4.0f, { 0.10f, 0.12f, 0.16f, 1.0f }, true, pu.sirenPhase, shadowPass, transparentPass, VehicleKind::PoliceInterceptor, pu.moveSpeed, 0.0f, nullptr);
             }
             else
             {
@@ -1704,6 +1923,101 @@ void CityWorld::Draw(
                     DrawUnitBox(ctx, objectCB, fallbackWhite,
                         XMMatrixScaling(0.42f, 0.20f, 0.46f) * XMMatrixRotationY(pu.yaw)
                         * XMMatrixTranslation(pu.pos.x, pu.pos.y + 1.88f, pu.pos.z), capMat, shadowPass);
+                }
+            }
+        }
+    }
+
+    // 4a2a. v3.0: Collapsing Buildings & Multi-Day Construction Crew Rebuild Stages (0-100% day-by-day!)
+    if (!transparentPass)
+    {
+        PbrMaterial steelMat; steelMat.baseColorFactor = { 0.28f, 0.30f, 0.34f, 1.0f }; steelMat.metallicFactor = 0.82f; steelMat.roughnessFactor = 0.42f;
+        PbrMaterial coneMat2; coneMat2.baseColorFactor = { 0.98f, 0.42f, 0.05f, 1.0f }; coneMat2.roughnessFactor = 0.55f;
+        PbrMaterial hatMat2;  hatMat2.baseColorFactor  = { 0.98f, 0.84f, 0.10f, 1.0f }; hatMat2.roughnessFactor  = 0.35f;
+        for (const auto& b : gp.destructibleBuildings)
+        {
+            if (!b.collapsing && !b.collapsed && b.warningTimer <= 0.0f) continue;
+            const auto& bMat = m_materials[static_cast<int>(b.matKind == 1 ? StaticMatBucket::Brick : (b.matKind == 2 ? StaticMatBucket::Glass : StaticMatBucket::Concrete))];
+            if (b.collapsing)
+            {
+                float cp = b.collapseProgress;
+                float curH = std::max(1.8f, b.height * (1.0f - cp * 0.88f));
+                float shakeX = std::sin(cp * 85.0f) * 0.55f * (1.0f - cp);
+                float shakeZ = std::cos(cp * 73.0f) * 0.55f * (1.0f - cp);
+                XMMATRIX colW = XMMatrixScaling(b.width, curH, b.depth)
+                    * XMMatrixRotationX(b.collapseTiltX * cp) * XMMatrixRotationZ(b.collapseTiltZ * cp)
+                    * XMMatrixTranslation(b.center.x + shakeX, b.center.y + curH * 0.5f - cp * 1.2f, b.center.z + shakeZ);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, colW, bMat, shadowPass);
+            }
+            else if (b.collapsed)
+            {
+                float prog = std::clamp(b.rebuildDaysDone / std::max(b.rebuildDaysTotal, 0.1f), 0.0f, 1.0f);
+                // Stage 1 (0-15%): Concrete/brick rubble mound + orange safety cones/barricades + concrete foundation slab
+                if (prog < 0.22f)
+                {
+                    float rFade = 1.0f - std::clamp((prog - 0.10f) / 0.12f, 0.0f, 1.0f);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(b.width * 0.88f, 1.85f * rFade + 0.35f, b.depth * 0.88f) * XMMatrixTranslation(b.center.x, b.center.y + 0.85f * rFade + 0.18f, b.center.z), m_materials[static_cast<int>(StaticMatBucket::Concrete)], shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(b.width * 0.56f, 2.4f * rFade + 0.2f, b.depth * 0.54f) * XMMatrixRotationY(0.24f) * XMMatrixTranslation(b.center.x + 1.2f, b.center.y + 1.1f * rFade + 0.15f, b.center.z - 0.9f), bMat, shadowPass);
+                }
+                // Fresh poured concrete foundation slab (visible from 8% onward)
+                if (prog >= 0.08f)
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(b.width + 0.4f, 0.45f, b.depth + 0.4f) * XMMatrixTranslation(b.center.x, b.center.y + 0.22f, b.center.z), m_materials[static_cast<int>(StaticMatBucket::Concrete)], shadowPass);
+                // Perimeter orange safety cones & barricades throughout construction (5%..99%)
+                if (prog >= 0.05f && prog < 0.99f)
+                {
+                    for (int ci = -1; ci <= 1; ++ci)
+                    {
+                        float cx = b.center.x + ci * (b.width * 0.40f);
+                        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.42f, 0.72f, 0.42f) * XMMatrixTranslation(cx, b.center.y + 0.36f, b.center.z + b.depth * 0.5f + 1.4f), coneMat2, shadowPass);
+                        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.42f, 0.72f, 0.42f) * XMMatrixTranslation(cx, b.center.y + 0.36f, b.center.z - b.depth * 0.5f - 1.4f), coneMat2, shadowPass);
+                    }
+                }
+                // Stage 2 (15-99%): Steel I-beam column & girder skeleton rising floor-by-floor!
+                if (prog >= 0.15f)
+                {
+                    float steelFrac = std::clamp((prog - 0.15f) / 0.35f, 0.12f, 1.0f);
+                    float steelH = b.height * steelFrac;
+                    float hx = b.width * 0.46f, hz = b.depth * 0.46f;
+                    for (float sx : { -hx, hx })
+                        for (float sz : { -hz, hz })
+                            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.42f, steelH, 0.42f) * XMMatrixTranslation(b.center.x + sx, b.center.y + steelH * 0.5f, b.center.z + sz), steelMat, shadowPass);
+                    int floors = std::max(1, static_cast<int>(steelH / 4.0f));
+                    for (int fl = 1; fl <= floors; ++fl)
+                    {
+                        float fy = b.center.y + static_cast<float>(fl) * 4.0f;
+                        if (fy > b.center.y + steelH + 0.2f) break;
+                        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(b.width * 0.94f, 0.26f, 0.30f) * XMMatrixTranslation(b.center.x, fy, b.center.z + hz), steelMat, shadowPass);
+                        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(b.width * 0.94f, 0.26f, 0.30f) * XMMatrixTranslation(b.center.x, fy, b.center.z - hz), steelMat, shadowPass);
+                        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.30f, 0.26f, b.depth * 0.94f) * XMMatrixTranslation(b.center.x + hx, fy, b.center.z), steelMat, shadowPass);
+                        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.30f, 0.26f, b.depth * 0.94f) * XMMatrixTranslation(b.center.x - hx, fy, b.center.z), steelMat, shadowPass);
+                    }
+                }
+                // Stage 3 & 4 (45-99%): Exterior masonry/glass walls & floor slabs climbing upward day-by-day!
+                if (prog >= 0.45f)
+                {
+                    float wallFrac = std::clamp((prog - 0.45f) / 0.52f, 0.08f, 0.98f);
+                    float wallH = b.height * wallFrac;
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(b.width * 0.96f, wallH, b.depth * 0.96f) * XMMatrixTranslation(b.center.x, b.center.y + wallH * 0.5f, b.center.z), bMat, shadowPass);
+                }
+                // Active Hard-Hat Construction Crew working on site (10%..98%)!
+                if (prog >= 0.10f && prog < 0.98f && m_playerModel.IsLoaded())
+                {
+                    for (int wi = 0; wi < 2; ++wi)
+                    {
+                        float wx = b.center.x + (wi == 0 ? -2.2f : 2.2f);
+                        float wz = b.center.z + b.depth * 0.5f + 2.2f;
+                        float wy = physics::GetTerrainHeight(wx, wz);
+                        m_playerModel.UpdateAnimation(m_playerIdle, gp.lastTimeOfDay * 3600.0f + wi * 1.7f);
+                        XMMATRIX ww = XMMatrixRotationY(wi == 0 ? 3.14159f : 2.8f) * XMMatrixTranslation(wx, wy, wz);
+                        HumanAppearance crewApp;
+                        crewApp.skin = { 0.86f, 0.68f, 0.54f, 1.0f }; crewApp.hair = { 0.18f, 0.14f, 0.10f, 1.0f };
+                        crewApp.jacket = { 0.98f, 0.48f, 0.06f, 1.0f }; // High-vis construction vest!
+                        crewApp.pants  = { 0.18f, 0.24f, 0.36f, 1.0f };
+                        crewApp.shoes  = { 0.22f, 0.15f, 0.09f, 1.0f };
+                        m_playerModel.Draw(ctx, objectCB, boneCB, ww, fallbackWhite, shadowPass, false, { 1, 1, 1, 1 }, &crewApp);
+                        // Yellow safety hard hat
+                        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.28f, 0.14f, 0.30f) * XMMatrixTranslation(wx, wy + 1.80f, wz), hatMat2, shadowPass);
+                    }
                 }
             }
         }
@@ -1871,16 +2185,34 @@ void CityWorld::Draw(
                 float t = 1.0f - std::clamp(p.swingAnimTimer / p.swingAnimDuration, 0.0f, 1.0f);
                 if (p.swingAnimKind == 1 || p.swingAnimKind == 2)
                 {
-                    float arc = (t < 0.35f) ? (1.1f + (t / 0.35f) * 1.45f) : (2.55f - ((t - 0.35f) / 0.65f) * 2.15f);
-                    ubp.chestEuler = { (t < 0.35f ? -0.18f : 0.28f * ((t - 0.35f) / 0.65f)), -0.22f + t * 0.55f, 0.0f };
-                    ubp.armREuler = { arc, -0.18f, 0.12f }; ubp.foreArmREuler = { 0.35f, 0.0f, 0.0f };
-                    ubp.armLEuler = { arc * 0.92f, 0.38f, -0.15f }; ubp.foreArmLEuler = { 0.45f, 0.0f, 0.0f };
+                    // v3.0: Fluid 3-phase full-body two-handed axe/pickaxe swing (anticipation windup -> explosive torso twist & shoulder whip -> follow-through!)
+                    float wind = std::clamp(t / 0.30f, 0.0f, 1.0f);
+                    float strike = std::clamp((t - 0.30f) / 0.38f, 0.0f, 1.0f);
+                    float recov = std::clamp((t - 0.68f) / 0.32f, 0.0f, 1.0f);
+                    float sWind = wind * wind * (3.0f - 2.0f * wind);
+                    float sStrk = strike * strike * (3.0f - 2.0f * strike);
+                    float sRecv = recov * recov * (3.0f - 2.0f * recov);
+                    float spinePitch = -0.22f * sWind + 0.48f * sStrk - 0.26f * sRecv;
+                    float spineYaw   = -0.42f * sWind + 0.94f * sStrk - 0.52f * sRecv;
+                    float armPitch   = 0.35f + 2.25f * sWind - 2.45f * sStrk + 0.25f * sRecv;
+                    float elbowBend  = 0.95f * sWind - 0.68f * sStrk + 0.32f * sRecv;
+                    ubp.spineEuler    = { spinePitch * 0.45f, spineYaw * 0.42f, -0.08f * sWind + 0.14f * sStrk };
+                    ubp.chestEuler    = { spinePitch * 0.55f, spineYaw * 0.58f, -0.06f * sWind + 0.10f * sStrk };
+                    ubp.headEuler     = { -spinePitch * 0.35f, -spineYaw * 0.35f, 0.0f };
+                    ubp.armREuler     = { armPitch, -0.32f + 0.55f * sStrk, 0.28f * sWind - 0.18f * sStrk };
+                    ubp.foreArmREuler = { std::max(0.15f, elbowBend), 0.0f, 0.0f };
+                    ubp.armLEuler     = { armPitch * 0.92f, 0.46f + 0.32f * sStrk, -0.22f * sWind + 0.15f * sStrk };
+                    ubp.foreArmLEuler = { std::max(0.22f, elbowBend + 0.18f), 0.0f, 0.0f };
                 }
                 else if (p.swingAnimKind == 3)
                 {
-                    ubp.chestEuler = { 0.15f, -0.45f + t * 0.95f, 0.0f };
-                    ubp.armREuler = { 2.1f - t * 1.8f, -0.5f + t * 1.1f, 0.25f }; ubp.foreArmREuler = { 0.25f, 0.0f, 0.0f };
-                    ubp.armLEuler = { 0.55f, 0.25f, 0.0f };
+                    // Full-body diagonal sword slash with hip/spine twist & smooth recovery
+                    float sT = t * t * (3.0f - 2.0f * t);
+                    ubp.spineEuler    = { 0.08f + 0.14f * std::sin(sT * 3.14159f), -0.36f + sT * 0.78f, 0.0f };
+                    ubp.chestEuler    = { 0.12f, -0.52f + sT * 1.12f, 0.06f };
+                    ubp.armREuler     = { 2.25f - sT * 2.15f, -0.65f + sT * 1.35f, 0.35f - sT * 0.45f };
+                    ubp.foreArmREuler = { 0.45f - 0.25f * std::sin(sT * 3.14159f), 0.0f, 0.0f };
+                    ubp.armLEuler     = { 0.48f, 0.32f, -0.18f };
                 }
                 else if (p.swingAnimKind == 4)
                 {
@@ -1940,8 +2272,9 @@ void CityWorld::Draw(
             else if (p.equippedTool == ToolSlot::Axe || p.equippedTool == ToolSlot::Pickaxe || p.equippedTool == ToolSlot::Sword)
             {
                 ubp.active = true;
-                ubp.armREuler = { 0.72f, -0.15f, 0.0f }; ubp.foreArmREuler = { 0.58f, 0.0f, 0.0f };
-                if (p.equippedTool != ToolSlot::Sword) { ubp.armLEuler = { 0.68f, 0.36f, 0.0f }; ubp.foreArmLEuler = { 0.62f, 0.0f, 0.0f }; }
+                // Natural relaxed carry angled downward at the hip/side (NEVER straight vertical!)
+                ubp.armREuler = { 0.22f, -0.14f, -0.12f }; ubp.foreArmREuler = { 0.36f, 0.0f, 0.0f };
+                if (p.equippedTool != ToolSlot::Sword) { ubp.armLEuler = { 0.14f, 0.18f, 0.10f }; ubp.foreArmLEuler = { 0.26f, 0.0f, 0.0f }; }
             }
             else if (p.careActionTimer > 0.0f)
             {
@@ -1973,9 +2306,12 @@ void CityWorld::Draw(
 
             if (!transparentPass && p.equippedTool != ToolSlot::HandsRoar && p.respawnTimer <= 0.0f)
             {
+                bool swingingNow = (p.swingAnimTimer > 0.0f);
                 XMMATRIX gripOrient = (magIdx >= 0)
                     ? (XMMatrixRotationX(1.57079f) * XMMatrixRotationY(3.14159f))
-                    : (XMMatrixRotationX(1.35f) * XMMatrixRotationY(3.14159f));
+                    : (swingingNow
+                        ? (XMMatrixRotationX(1.35f) * XMMatrixRotationY(3.14159f))
+                        : (XMMatrixRotationX(0.55f) * XMMatrixRotationZ(-0.28f) * XMMatrixRotationY(3.14159f)));
                 XMMATRIX handW = gripOrient * m_playerModel.GetRightHandWorldMatrix(w);
                 DrawHeldWeapon(ctx, objectCB, fallbackWhite, handW, p.equippedTool, shadowPass);
             }
@@ -2133,18 +2469,68 @@ void CityWorld::Draw(
             DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(sp.size, sp.size, sp.size) * XMMatrixTranslation(sp.pos.x, sp.pos.y, sp.pos.z), spMat, false);
         }
 
-        PbrMaterial dustMat; dustMat.baseColorFactor = { 0.72f, 0.68f, 0.62f, 1.0f }; dustMat.roughnessFactor = 0.95f;
-        for (const auto& dp : gp.dustPlumes)
-            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(dp.size, dp.size * 0.85f, dp.size) * XMMatrixTranslation(dp.pos.x, dp.pos.y, dp.pos.z), dustMat, false);
+    }
 
-        for (const auto& ex : gp.explosions)
+    // 7. v3.0 Transparent Pass: Multi-Material Vehicle Tinted Glass + Soft Ground Contact Shadows + Soft Billowing Smoke/Fire/Dust Billboards (ZERO CUBE SMOKE!)
+    if (!shadowPass && transparentPass)
+    {
+        // Vehicle transparent tinted glass windows & soft radial ground contact shadows
+        for (const auto& v : gp.vehicles)
+            DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, v.pos, v.yaw, v.wheelSpin, v.tint, v.isPolice, v.sirenPhase, false, true, v.kind, v.speed, v.steerAngle, &v);
+
+        // Soft ground contact shadows under active players, pedestrians & wild dinosaurs
+        if (m_contactShadowSRV)
         {
+            for (int pi = 0; pi < activePlayers; ++pi)
+            {
+                const auto& p = gp.players[pi];
+                if (p.drivingVehicleIdx >= 0 || p.isFlying) continue;
+                float gy = physics::GetSurfaceHeight(p.pos.x, p.pos.z, p.pos.y);
+                XMMATRIX shW = XMMatrixScaling(1.25f, 1.25f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixTranslation(p.pos.x, gy + 0.04f, p.pos.z);
+                DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.58f });
+            }
+            for (const auto& wd : gp.wildDinos)
+            {
+                if (!wd.alive) continue;
+                float gy = physics::GetSurfaceHeight(wd.pos.x, wd.pos.z, wd.pos.y);
+                XMMATRIX shW = XMMatrixScaling(3.2f, 4.4f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixRotationY(wd.yaw) * XMMatrixTranslation(wd.pos.x, gy + 0.04f, wd.pos.z);
+                DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.62f });
+            }
+        }
+
+        // Camera-facing soft wispy smoke/tire-smoke/exhaust/fire billowing billboards (ZERO cubes!)
+        XMFLOAT3 refCam = gp.players[0].pos;
+        float refYaw = gp.players[0].camYaw;
+        auto drawSmokePuff = [&](const XMFLOAT3& pos, float sz, const XMFLOAT4& col, float emBoost, float spin) {
+            float dx = refCam.x - pos.x, dz = refCam.z - pos.z;
+            float billYaw = (dx * dx + dz * dz > 0.01f) ? std::atan2(dx, dz) : refYaw;
+            // Crossed dual-billboard puffs so smoke looks volumetric from any camera/split-screen angle!
+            XMMATRIX w1 = XMMatrixScaling(sz, sz, 1.0f) * XMMatrixRotationZ(spin) * XMMatrixRotationY(billYaw) * XMMatrixTranslation(pos.x, pos.y, pos.z);
+            XMMATRIX w2 = XMMatrixScaling(sz * 0.92f, sz * 0.92f, 1.0f) * XMMatrixRotationZ(-spin * 0.7f) * XMMatrixRotationY(billYaw + 1.05f) * XMMatrixTranslation(pos.x, pos.y, pos.z);
+            DrawTexturedQuad(ctx, objectCB, m_smokeSRV.Get(), fallbackWhite, w1, col, emBoost);
+            DrawTexturedQuad(ctx, objectCB, m_smokeSRV.Get(), fallbackWhite, w2, { col.x, col.y, col.z, col.w * 0.65f }, emBoost);
+        };
+
+        for (size_t di = 0; di < gp.dustPlumes.size(); ++di)
+        {
+            const auto& dp = gp.dustPlumes[di];
+            float lifeK = std::clamp(dp.life / 1.15f, 0.0f, 1.0f);
+            float expand = 1.0f + (1.0f - lifeK) * 1.45f;
+            float sz = std::max(0.45f, dp.size * 2.15f * expand);
+            float alpha = std::clamp(lifeK * 0.68f, 0.0f, 0.68f);
+            float spin = static_cast<float>(di) * 0.85f + (1.0f - lifeK) * 1.2f;
+            drawSmokePuff(dp.pos, sz, { 0.84f, 0.83f, 0.80f, alpha }, 0.0f, spin);
+        }
+
+        for (size_t ei = 0; ei < gp.explosions.size(); ++ei)
+        {
+            const auto& ex = gp.explosions[ei];
             float t = std::clamp(ex.age / std::max(ex.maxAge, 0.1f), 0.0f, 1.0f);
-            float r = ex.maxRadius * (0.25f + t * 0.85f) * (1.0f - t * 0.35f);
-            PbrMaterial fireMat;
-            fireMat.baseColorFactor = (t < 0.45f) ? XMFLOAT4{ 1.0f, 0.62f, 0.12f, 1.0f } : XMFLOAT4{ 0.32f, 0.28f, 0.26f, 1.0f };
-            fireMat.emissiveBoost = (t < 0.45f) ? 5.0f : 0.4f;
-            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(r, r * 0.9f, r) * XMMatrixTranslation(ex.pos.x, ex.pos.y + r * 0.35f, ex.pos.z), fireMat, false);
+            float r = ex.maxRadius * (0.55f + t * 1.35f);
+            float fade = std::clamp(1.0f - t, 0.0f, 1.0f);
+            if (t < 0.55f)
+                drawSmokePuff({ ex.pos.x, ex.pos.y + r * 0.35f, ex.pos.z }, r * 2.2f, { 1.0f, 0.58f, 0.14f, fade * 0.92f }, 3.8f, t * 2.4f);
+            drawSmokePuff({ ex.pos.x, ex.pos.y + r * (0.45f + t * 0.55f), ex.pos.z }, r * 2.65f, { 0.24f, 0.22f, 0.21f, fade * 0.78f }, 0.0f, -t * 1.6f);
         }
     }
 }

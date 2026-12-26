@@ -1,5 +1,5 @@
 {
-  "version": "2.5.0",
+  "version": "3.0.0",
   "careerChapters": [
     {
       "chapter": 1,
@@ -198,80 +198,3 @@
           "waypointX": -160,
           "waypointZ": -210,
           "speaker": "RAY DAWSON",
-          "dialogue": "Get high ground! Climb a building wall with [A] or soar up to spot the convoy."
-        },
-        {
-          "objective": "Reach Devon Energy Center plaza to lock onto Viper's signal",
-          "targetType": "reach",
-          "targetCount": 1,
-          "waypointX": -412.5,
-          "waypointZ": -457.5,
-          "speaker": "MAYA VANCE",
-          "dialogue": "Signal locked — Viper Crane is waiting inside Paycom Center Coliseum!"
-        }
-      ]
-    },
-    {
-      "chapter": 6,
-      "id": "ch6",
-      "title": "Ch 6: Showdown at Paycom Center",
-      "objective": "Storm Paycom Center Coliseum & defeat Viper Crane's Champion!",
-      "targetType": "arena_win",
-      "targetCount": 1,
-      "rewardCoins": 1800,
-      "rewardXp": 1800,
-      "waypointX": -45,
-      "waypointZ": 45,
-      "speaker": "VIPER CRANE",
-      "stages": [
-        {
-          "objective": "Rally at Paycom Center entrance with your strongest dinosaur",
-          "targetType": "reach",
-          "targetCount": 1,
-          "waypointX": -45,
-          "waypointZ": 45,
-          "speaker": "VIPER CRANE",
-          "dialogue": "Step inside Paycom Center Coliseum — let's see if your pack survives my Champion!"
-        },
-        {
-          "objective": "Win a Battle Arena match inside Paycom Center Coliseum",
-          "targetType": "arena_win",
-          "targetCount": 1,
-          "waypointX": -45,
-          "waypointZ": 45,
-          "speaker": "MAYA VANCE",
-          "dialogue": "This is it! Take down Viper Crane's challengers and save Oklahoma City!"
-        }
-      ]
-    }
-  ],
-  "sideQuests": [
-    {
-      "id": "sq_gather",
-      "title": "Bricktown Timber & Stone",
-      "objective": "Harvest 4 trees or rocks with Axe/Pickaxe",
-      "targetType": "gather",
-      "targetCount": 4,
-      "rewardCoins": 120,
-      "rewardXp": 180
-    },
-    {
-      "id": "sq_armory",
-      "title": "Armory Loadout",
-      "objective": "Visit City Armory and buy any firearm",
-      "targetType": "buy_weapon",
-      "targetCount": 1,
-      "rewardCoins": 140,
-      "rewardXp": 200
-    },
-    {
-      "id": "sq_hunt",
-      "title": "Calm a Wild Predator",
-      "objective": "Calm or tame a wild predator in OKC",
-      "targetType": "predator_handle",
-      "targetCount": 1,
-      "rewardCoins": 220,
-      "rewardXp": 300
-    }
-  ]
-}

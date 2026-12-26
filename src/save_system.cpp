@@ -12,7 +12,7 @@ static constexpr int kMinCompatSaveSchema = 240;
 bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, float timeOfDay)
 {
     mjson::Value root = mjson::Value::Obj();
-    root["version"] = mjson::Value::Str("2.5.0.0");
+    root["version"] = mjson::Value::Str("3.0.0.0");
     root["saveSchema"] = mjson::Value::Num(kSaveSchemaVersion);
     root["careerChapter"] = mjson::Value::Num(gp.careerChapter);
     root["careerStage"] = mjson::Value::Num(gp.careerStage);
@@ -35,6 +35,7 @@ bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, floa
         po["hp"] = mjson::Value::Num(p.hp);
         po["maxHp"] = mjson::Value::Num(p.maxHp);
         po["coins"] = mjson::Value::Num(p.coins);
+        po["bankBalance"] = mjson::Value::Num(p.bankBalance);
         po["wood"] = mjson::Value::Num(p.wood);
         po["minerals"] = mjson::Value::Num(p.minerals);
         po["treats"] = mjson::Value::Num(p.treats);
@@ -170,6 +171,7 @@ bool SaveSystem::Load(const std::string& savePath, GameplayState& gp, float& out
             p.hp = po.Get("hp").AsFloat(120.0f);
             p.maxHp = po.Get("maxHp").AsFloat(120.0f);
             p.coins = po.Get("coins").AsInt(150);
+            p.bankBalance = std::max(0, po.Get("bankBalance").AsInt(0));
             p.wood = po.Get("wood").AsInt(4);
             p.minerals = po.Get("minerals").AsInt(2);
             p.treats = po.Get("treats").AsInt(5);

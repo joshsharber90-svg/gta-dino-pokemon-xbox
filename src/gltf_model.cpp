@@ -221,12 +221,19 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
         if (src.name)
         {
             std::string mn(src.name);
-            if (mn == "Human_Skin")        dst.bodyPart = 1;
-            else if (mn == "Human_Hair")   dst.bodyPart = 2;
-            else if (mn == "Human_Jacket") dst.bodyPart = 3;
-            else if (mn == "Human_Pants")  dst.bodyPart = 4;
-            else if (mn == "Human_Shoes")  dst.bodyPart = 5;
-            else if (mn == "Human_Eyes")   dst.bodyPart = 6;
+            std::string lo = mn;
+            for (char& c : lo) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+            if (lo == "human_skin")        dst.bodyPart = 1;
+            else if (lo == "human_hair")   dst.bodyPart = 2;
+            else if (lo == "human_jacket") dst.bodyPart = 3;
+            else if (lo == "human_pants")  dst.bodyPart = 4;
+            else if (lo == "human_shoes")  dst.bodyPart = 5;
+            else if (lo == "human_eyes" || lo == "human_sclera" || lo == "human_lips" || lo == "human_belt") dst.bodyPart = 6;
+            else if (lo == "bodypaint" || lo.find("paint") != std::string::npos) dst.bodyPart = 10;
+            else if (lo == "darktrim" || lo == "interiordark" || lo == "tintedglass" || lo == "chrometrim" ||
+                     lo == "alloyrim" || lo == "rubbertire" || lo == "brakerotor" || lo == "headled" ||
+                     lo == "tailled" || lo == "licenseplate" || lo == "policewhite" || lo == "sirenred" || lo == "sirenblue")
+                dst.bodyPart = 11; // Non-tinted vehicle detail material (glass/chrome/lights/tires/interior)
         }
         bool glassName = NameLooksLikeGlass(src.name);
         if (src.alpha_mode == cgltf_alpha_mode_blend || dst.baseColorFactor.w < 0.96f || glassName)
@@ -631,11 +638,15 @@ void GltfModel::ApplyDinoAmbientPose(float timeSec, float seed, bool isHerbivore
 
 void GltfModel::ApplyFlyerWingPose(float flapPhase, float flapAmp, float glideBlend, float bankRoll, float pitch, float timeSec)
 {
-    auto mulRot = [](GltfNode& n, float rx, float ry, float rz) {
-        if (std::fabs(rx) + std::fabs(ry) + std::fabs(rz) < 1e-4f) return;
-        XMVECTOR qBase = XMLoadFloat4(&n.animR);
+    // v3.0: Compute wing rotations cleanly from bind pose (n.baseR), NEVER stacking onto glTF flap keyframes!
+    // Prevents vertex spiking, mesh stretching, and wing-to-body clipping during flight & landing.
+    auto setFromBase = [](GltfNode& n, float rx, float ry, float rz) {
+        XMVECTOR qBind = XMLoadFloat4(&n.baseR);
         XMVECTOR qAdd  = XMQuaternionRotationRollPitchYaw(rx, ry, rz);
-        XMStoreFloat4(&n.animR, XMQuaternionNormalize(XMQuaternionMultiply(qAdd, qBase)));
+        XMStoreFloat4(&n.animR, XMQuaternionNormalize(XMQuaternionMultiply(qAdd, qBind)));
+    };
+    auto mulRot = [&](GltfNode& n, float rx, float ry, float rz) {
+        setFromBase(n, std::clamp(rx, -0.75f, 0.75f), std::clamp(ry, -0.55f, 0.55f), std::clamp(rz, -0.88f, 0.88f));
     };
 
     // Asymmetric bird/pterosaur wingbeat: faster powerful downstroke, arched slower recovery upstroke!
@@ -668,7 +679,7 @@ void GltfModel::ApplyFlyerWingPose(float flapPhase, float flapAmp, float glideBl
             mulRot(n, 0.0f, -wingSweep * 0.6f, outerAngle);
         else if (n.name == "Torso")
         {
-            n.animT.y += bodyHeave;
+            n.animT.y = n.baseT.y + std::clamp(bodyHeave, -0.16f, 0.16f);
             mulRot(n, bodyPitch, 0.0f, 0.0f);
         }
         else if (n.name == "Head")
@@ -1075,9 +1086,9 @@ void GltfModel::DrawLegacy(
                     default: ocb.baseColorFactor = mat->baseColorFactor; break;
                     }
                 }
-                else if (mat->bodyPart != 0 && mat->bodyPart != 3)
+                else if ((mat->bodyPart != 0 && mat->bodyPart != 3 && mat->bodyPart != 10) || mat->bodyPart == 11)
                 {
-                    // Preserve realistic skin/hair/eyes/pants/shoes when only jacket tint is supplied
+                    // Preserve realistic skin/hair/eyes/pants/shoes AND car glass/chrome/lights/tires/interior!
                     ocb.baseColorFactor = mat->baseColorFactor;
                 }
                 else
@@ -1199,12 +1210,19 @@ void GltfModel::Draw(
         fillCommon(ocb);
         if (mat)
         {
-            ocb.baseColorFactor = {
-                mat->baseColorFactor.x * tintMul.x,
-                mat->baseColorFactor.y * tintMul.y,
-                mat->baseColorFactor.z * tintMul.z,
-                mat->baseColorFactor.w * tintMul.w
-            };
+            if (mat->bodyPart == 11)
+            {
+                ocb.baseColorFactor = mat->baseColorFactor;
+            }
+            else
+            {
+                ocb.baseColorFactor = {
+                    mat->baseColorFactor.x * tintMul.x,
+                    mat->baseColorFactor.y * tintMul.y,
+                    mat->baseColorFactor.z * tintMul.z,
+                    mat->baseColorFactor.w * tintMul.w
+                };
+            }
             ocb.pbrFactors = {
                 mat->metallicFactor,
                 mat->roughnessFactor,

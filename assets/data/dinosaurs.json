@@ -1,5 +1,5 @@
 {
-  "version": "2.5.0",
+  "version": "3.0.0",
   "stages": [
     {
       "name": "Infant",
@@ -398,50 +398,3 @@
       "roarPitch": 0.54,
       "tint": [
         0.72,
-        0.74,
-        0.52
-      ],
-      "armorTiers": [
-        "None",
-        "Leather Howdah",
-        "Iron Rib Guard",
-        "Steel Bastion",
-        "Titanium Fortress",
-        "Apex Gold"
-      ],
-      "baseDamage": 34,
-      "baseSpeed": 3.4,
-      "predator": false,
-      "strideLength": 4.8
-    },
-    {
-      "id": "quetzalcoatlus",
-      "name": "Quetzalcoatlus",
-      "model": "models/quetzalcoatlus.glb",
-      "targetHeight": 3.4,
-      "baseHp": 230,
-      "saddleOffsetY": 1.65,
-      "saddleOffsetZ": -0.32,
-      "saddleScale": 1.05,
-      "canFly": true,
-      "roarPitch": 1.12,
-      "tint": [
-        0.64,
-        0.52,
-        0.42
-      ],
-      "armorTiers": [
-        "None",
-        "Aero Leather",
-        "Light Iron",
-        "Sky Steel",
-        "Titanium Wings",
-        "Apex Gold"
-      ],
-      "baseDamage": 34,
-      "baseSpeed": 4.8,
-      "predator": false,
-      "strideLength": 2.2
-    }
-  ]
-}

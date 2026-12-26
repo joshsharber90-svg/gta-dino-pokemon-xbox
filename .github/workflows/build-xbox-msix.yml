@@ -93,7 +93,7 @@ jobs:
           Export-Certificate -Cert $cert -FilePath "dist-xbox\GtaDinoPokemonXbox.cer" | Out-Null
 
           # Pack MSIX
-          $msixPath = "dist-xbox\GtaDinoPokemonXbox_2.5.0.0_x64.msix"
+          $msixPath = "dist-xbox\GtaDinoPokemonXbox_3.0.0.0_x64.msix"
           & "$sdkBin\MakeAppx.exe" pack /d msix_layout /p $msixPath /o
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 

@@ -197,6 +197,11 @@ public:
 
             m_gameplay.lastTimeOfDay = timeOfDay;
             m_gameplay.UpdateWorldGameplay(dt, totalTime, activePlayers, m_world.GetColliders(), m_audio);
+            if (m_gameplay.buildingMeshDirty)
+            {
+                m_world.RebuildStaticCityGeometry(m_renderer.GetDevice(), m_resolver, m_gameplay);
+                m_gameplay.buildingDoors = m_world.GetBuildingDoors();
+            }
             m_world.UpdateAI(dt, totalTime, m_gameplay, activePlayers);
             }
 

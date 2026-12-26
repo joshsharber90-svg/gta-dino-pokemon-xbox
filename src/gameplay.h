@@ -323,6 +323,31 @@ struct DebrisChunk
     bool isBrick = true;
     bool isGlass = false;
     bool settled = false; // settles into rubble pile at base of wall!
+    bool hazardActive = false; // v3.0: falling masonry deals real crush damage!
+    float mass = 1.0f;
+};
+
+struct DestructibleBuilding
+{
+    int id = 0;
+    XMFLOAT3 center = { 0, 0, 0 }; // (bx, baseY, bz)
+    float width = 16.0f;
+    float height = 18.0f;
+    float depth = 16.0f;
+    uint8_t matKind = 0; // 0=Concrete, 1=Brick, 2=Glass
+    float maxHp = 2500.0f;
+    float hp = 2500.0f;
+    int damageStage = 0;           // 0=intact, 1=<75%, 2=<50%, 3=<25%, 4=warning/collapsing/collapsed/rebuilding
+    float warningTimer = 0.0f;     // ~1.5s structural groan & shake warning before collapse!
+    bool collapsing = false;
+    bool collapsed = false;
+    float collapseProgress = 0.0f; // 0..1 downward crumble animation
+    float collapseTiltX = 0.0f;
+    float collapseTiltZ = 0.0f;
+    float rebuildDaysTotal = 3.0f; // 2.5d small, 4.5d mid-rise, 6.5d tower
+    float rebuildDaysDone = 0.0f;  // advances with in-game day clock, persisted in save_system!
+    int colliderIdx = -1;
+    bool justRestored = false;
 };
 
 struct DustPlume
@@ -537,6 +562,7 @@ enum class MenuMode
     Settings,
     Customize,
     WorldMap,
+    BankAtm,
     Trade,
     RaceSetup,
     HouseStorage,
@@ -650,6 +676,7 @@ struct PlayerState
     float maxHp = 120.0f;
     float stamina = 100.0f;
     int   coins = 150;
+    int   bankBalance = 0;
 
     // Inventory & Saddlebags
     int wood = 4;
