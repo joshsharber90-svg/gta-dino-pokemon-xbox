@@ -625,6 +625,82 @@ void CityWorld::DrawUnitBox(
     ctx->DrawIndexed(m_unitBoxIdxCount, 0, 0);
 }
 
+
+static HumanAppearance MakePlayerAppearance(const PlayerState& p)
+{
+    static const XMFLOAT4 kSkins[6] = {
+        { 0.96f, 0.82f, 0.72f, 1.0f }, // Light
+        { 0.92f, 0.74f, 0.60f, 1.0f }, // Fair
+        { 0.84f, 0.64f, 0.48f, 1.0f }, // Tan
+        { 0.76f, 0.57f, 0.41f, 1.0f }, // Olive
+        { 0.58f, 0.39f, 0.27f, 1.0f }, // Brown
+        { 0.38f, 0.24f, 0.16f, 1.0f }, // Deep
+    };
+    static const XMFLOAT4 kHairs[7] = {
+        { 0.24f, 0.15f, 0.09f, 1.0f }, // Brown
+        { 0.09f, 0.09f, 0.10f, 1.0f }, // Black
+        { 0.85f, 0.72f, 0.38f, 1.0f }, // Blonde
+        { 0.68f, 0.22f, 0.11f, 1.0f }, // Red
+        { 0.92f, 0.36f, 0.66f, 1.0f }, // Pink
+        { 0.20f, 0.52f, 0.92f, 1.0f }, // Blue
+        { 0.78f, 0.80f, 0.84f, 1.0f }, // Silver
+    };
+    static const XMFLOAT4 kJackets[10] = {
+        { 0.78f, 0.18f, 0.18f, 1.0f }, // Red
+        { 0.18f, 0.42f, 0.82f, 1.0f }, // Blue
+        { 0.18f, 0.58f, 0.32f, 1.0f }, // Green
+        { 0.14f, 0.15f, 0.18f, 1.0f }, // Black
+        { 0.88f, 0.88f, 0.90f, 1.0f }, // White
+        { 0.88f, 0.68f, 0.16f, 1.0f }, // Gold
+        { 0.52f, 0.22f, 0.76f, 1.0f }, // Purple
+        { 0.92f, 0.44f, 0.12f, 1.0f }, // Orange
+        { 0.14f, 0.64f, 0.66f, 1.0f }, // Teal
+        { 0.58f, 0.10f, 0.22f, 1.0f }, // Crimson
+    };
+    static const XMFLOAT4 kPants[8] = {
+        { 0.22f, 0.34f, 0.54f, 1.0f }, // Denim
+        { 0.13f, 0.14f, 0.16f, 1.0f }, // Black
+        { 0.72f, 0.64f, 0.48f, 1.0f }, // Khaki
+        { 0.42f, 0.44f, 0.48f, 1.0f }, // Gray
+        { 0.32f, 0.38f, 0.24f, 1.0f }, // Olive
+        { 0.58f, 0.18f, 0.18f, 1.0f }, // Red
+        { 0.14f, 0.20f, 0.36f, 1.0f }, // Navy
+        { 0.64f, 0.52f, 0.36f, 1.0f }, // Tan
+    };
+    HumanAppearance a;
+    a.skin   = kSkins[std::clamp(p.skinIdx, 0, 5)];
+    a.hair   = kHairs[std::clamp(p.hairIdx, 0, 6)];
+    a.jacket = kJackets[std::clamp(p.jacketIdx, 0, 9)];
+    a.pants  = kPants[std::clamp(p.pantsIdx, 0, 7)];
+    a.shoes  = { 0.88f, 0.88f, 0.90f, 1.0f };
+    return a;
+}
+
+static HumanAppearance MakePedAppearance(size_t idx, const XMFLOAT4& jacketTint)
+{
+    static const XMFLOAT4 kSkins[6] = {
+        { 0.95f, 0.81f, 0.70f, 1.0f }, { 0.88f, 0.70f, 0.56f, 1.0f }, { 0.80f, 0.60f, 0.45f, 1.0f },
+        { 0.70f, 0.50f, 0.36f, 1.0f }, { 0.54f, 0.36f, 0.24f, 1.0f }, { 0.36f, 0.22f, 0.15f, 1.0f },
+    };
+    static const XMFLOAT4 kHairs[5] = {
+        { 0.20f, 0.13f, 0.08f, 1.0f }, { 0.09f, 0.09f, 0.10f, 1.0f }, { 0.78f, 0.65f, 0.34f, 1.0f },
+        { 0.55f, 0.20f, 0.12f, 1.0f }, { 0.52f, 0.53f, 0.56f, 1.0f },
+    };
+    static const XMFLOAT4 kPants[4] = {
+        { 0.22f, 0.34f, 0.54f, 1.0f }, { 0.15f, 0.16f, 0.19f, 1.0f },
+        { 0.68f, 0.60f, 0.45f, 1.0f }, { 0.36f, 0.38f, 0.42f, 1.0f },
+    };
+    HumanAppearance a;
+    a.skin   = kSkins[idx % 6];
+    a.hair   = kHairs[(idx * 3 + 1) % 5];
+    a.jacket = { std::clamp(jacketTint.x * 0.78f, 0.12f, 0.92f),
+                 std::clamp(jacketTint.y * 0.78f, 0.12f, 0.92f),
+                 std::clamp(jacketTint.z * 0.78f, 0.12f, 0.92f), 1.0f };
+    a.pants  = kPants[(idx * 2 + 1) % 4];
+    a.shoes  = { 0.85f, 0.85f, 0.88f, 1.0f };
+    return a;
+}
+
 void CityWorld::Draw(
     ID3D11DeviceContext* ctx,
     ID3D11Buffer* objectCB,

@@ -941,7 +941,8 @@ void GltfModel::Draw(
     ID3D11ShaderResourceView* fallbackWhite,
     bool shadowPass,
     bool transparentPass,
-    const XMFLOAT4& tintMul) const
+    const XMFLOAT4& tintMul,
+    const HumanAppearance* appearance) const
 {
     if (!m_batched)
     {
