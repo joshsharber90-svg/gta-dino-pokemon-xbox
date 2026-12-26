@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "contentVersion": "2.3.0",
+  "contentVersion": "2.3.1",
   "minEngineVersion": "2.3.0.0",
   "baseUrl": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/",
-  "notes": "v2.3.0.0 Oklahoma City content manifest. Push updated game_config.json, dinosaurs/shops/quests/okc_layout JSON, models, textures, shaders (.hlsl), or SFX (.wav) here and Xbox clients pull them automatically over Wi-Fi.",
+  "notes": "v2.3.1 Wi-Fi content update for v2.3.0.0 Xbox Series S: crisp 2048x2048 OKC ground texture with asphalt/curbs/grass/canal detail + readable street & landmark labels for minimap, expanded 3D OKC skyline in okc_layout.json with zero road/building overlaps, and Frame 1 Spinosaurus aggro range polish in game_config.json.",
   "files": [
     {
       "path": "data/game_config.json",
-      "version": "2.3.0",
-      "sha256": "8f9eff53848ca96cca2ed084a65789cf5797a41dc409e917f6428a3424878f73",
+      "version": "2.3.1",
+      "sha256": "d1ad384744278ab4a268703abdfd7e95c1029dab982daaca52ae4c6256488b48",
       "size": 1088
     },
     {
@@ -32,14 +32,16 @@
     {
       "path": "data/okc_layout.json",
       "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/data/okc_layout.json",
-      "sha256": "2e587243866c6b78afe12818defadfdc0e6bc9c968b4674bb23cbfda020a47f9",
-      "size": 14106
+      "sha256": "50f70b7dea66e19250c93eb0803b2ff39aeece7343660c088bb5220d76cd4e4d",
+      "size": 48084,
+      "version": "2.3.1"
     },
     {
       "path": "textures/okc_satellite.jpg",
       "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/textures/okc_satellite.jpg",
-      "sha256": "54d272f4b3a6fbd90a768be6070c94b198fbef11be5e9ac5463059ec31e1f39a",
-      "size": 464623
+      "sha256": "3f6516c401935f398c73e5efca9df2590ce1a591883b7fa676c5c07db8b90b07",
+      "size": 1298869,
+      "version": "2.3.1"
     },
     {
       "path": "models/dino_egg.glb",
@@ -48,5 +50,5 @@
       "size": 67068
     }
   ],
-  "version": "2.3.0"
+  "version": "2.3.1"
 }

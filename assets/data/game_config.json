@@ -1,5 +1,5 @@
 {
-  "version": "2.3.0",
+  "version": "2.3.1",
   "walkSpeed": 4.8,
   "sprintSpeed": 7.8,
   "dinoRideSpeed": 7.5,
@@ -10,7 +10,7 @@
   "deadzone": 0.15,
   "cityGridHalfExtent": 470,
   "wildDinoCount": 6,
-  "predatorAggroRange": 34,
+  "predatorAggroRange": 21,
   "predatorChaseSpeed": 12.5,
   "trafficCount": 12,
   "pedestrianCount": 64,
