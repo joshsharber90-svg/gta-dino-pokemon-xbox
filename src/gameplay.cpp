@@ -1346,7 +1346,7 @@ void GameplayState::DamageDestructibleBuildingAt(
             }
         }
         if (attacker)
-            GrantXp(*attacker, 250, "BUILDING DEMOLISHED!", audio);
+            attacker->xp += 120;
     }
 }
 
@@ -2727,7 +2727,9 @@ void GameplayState::UpdateWorldGameplay(
     }
     // 2b. v3.0: Destructible Buildings — 1.5s warning groan, full collapse with lethal debris avalanche, & multi-day construction rebuild!
     {
-        float dayDelta = timeOfDay - lastTimeOfDay;
+        static float s_prevBldTod = lastTimeOfDay;
+    float dayDelta = lastTimeOfDay - s_prevBldTod;
+    s_prevBldTod = lastTimeOfDay;
         if (dayDelta < 0.0f) dayDelta += 1.0f;
         dayDelta = std::clamp(dayDelta, 0.0f, 0.05f);
 
@@ -2976,11 +2978,11 @@ void GameplayState::UpdateWorldGameplay(
             {
                 eg.respawnTimer = 0.0f;
                 std::vector<int> activeSpots;
-                for (const auto& other : eggs) if (!other.collected && other.spotIdx >= 0) activeSpots.push_back(other.spotIdx);
-                if (eg.spotIdx >= 0) activeSpots.push_back(eg.spotIdx);
+                for (const auto& other : eggs) if (!other.collected && other.spotIndex >= 0) activeSpots.push_back(other.spotIndex);
+                if (eg.spotIndex >= 0) activeSpots.push_back(eg.spotIndex);
                 int newSpot = PickFreshEggSpot(activeSpots);
                 const XMFLOAT2& pt = kOkcHiddenEggSpots[newSpot];
-                eg.spotIdx = newSpot;
+                eg.spotIndex = newSpot;
                 eg.pos = { pt.x, physics::GetTerrainHeight(pt.x, pt.y), pt.y };
                 eg.collected = false;
                 eg.speciesIdx = DrawRandomEggSpecies();
