@@ -109,7 +109,7 @@ VSOutput MainVS(VSInput input)
     o.posH          = mul(worldP, gViewProj);
     o.worldNormal   = normalize(mul(ln, (float3x3)gNormalMatrix));
     o.worldTangent  = float4(normalize(mul(lt, (float3x3)gWorld)), input.tangent.w);
-    o.uv            = input.uv * gTexFlags.z;
+    o.uv            = input.uv * abs(gTexFlags.z); // negative uvScale marks grass (see MainPS)
     o.shadowPosNear = mul(worldP, gLightViewProjNear);
     o.shadowPosFar  = mul(worldP, gLightViewProjFar);
     return o;
@@ -219,6 +219,18 @@ float4 MainPS(VSOutput input) : SV_TARGET
     {
         baseSample = gBaseColorTex.Sample(gLinearWrap, input.uv);
         baseSample.rgb = pow(max(baseSample.rgb, 0.0001f), 2.2f);
+        if (gTexFlags.z < 0.0f)
+        {
+            // Grass: break up the repeating tile by blending a rotated, rescaled second sample,
+            // plus subtle large-scale world-space brightness variation.
+            float2 uvB = float2(input.uv.x * 0.62f - input.uv.y * 0.78f, input.uv.x * 0.78f + input.uv.y * 0.62f) * 0.53f + float2(0.37f, 0.61f);
+            float3 sampleB = pow(max(gBaseColorTex.Sample(gLinearWrap, uvB).rgb, 0.0001f), 2.2f);
+            float2 wp = input.worldPos.xz;
+            float macro = sin(wp.x * 0.071f + sin(wp.y * 0.053f) * 1.7f) * sin(wp.y * 0.067f - sin(wp.x * 0.041f) * 1.3f);
+            float blend = saturate(0.5f + 0.5f * sin(wp.x * 0.113f + wp.y * 0.089f) * cos(wp.y * 0.097f - wp.x * 0.059f));
+            baseSample.rgb = lerp(baseSample.rgb, sampleB, 0.35f + 0.3f * blend);
+            baseSample.rgb *= 1.0f + 0.10f * macro;
+        }
     }
     float4 baseCol = baseSample * gBaseColorFactor;
     if (gExtraFlags.z > 0.01f && baseCol.a < gExtraFlags.z)

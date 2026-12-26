@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <utility>
+#include <vector>
 
 ViewportRect Renderer::GetSplitViewport(int playerIdx, int activePlayers, uint32_t width, uint32_t height)
 {
@@ -131,19 +133,23 @@ bool Renderer::LoadShaderFile(
         }
     }
     // Prefer precompiled .cso directly (zero runtime D3DCompile overhead on Xbox!)
-    std::string csoPath = resolver.Resolve(csoRel);
-    std::ifstream cf(csoPath, std::ios::binary | std::ios::ate);
-    if (cf)
+    // Only accept a bytecode blob that starts with the 4-byte "DXBC" header; a corrupt
+    // Wi-Fi override in LocalFolder/content falls back to the packaged .cso.
+    auto readValidCso = [&](const std::string& path) -> bool
     {
+        std::ifstream cf(path, std::ios::binary | std::ios::ate);
+        if (!cf) return false;
         auto sz = cf.tellg();
-        if (sz > 0)
-        {
-            out.resize(static_cast<size_t>(sz));
-            cf.seekg(0);
-            cf.read(reinterpret_cast<char*>(out.data()), sz);
-            return true;
-        }
-    }
+        if (sz < 4) return false;
+        std::vector<uint8_t> bytes(static_cast<size_t>(sz));
+        cf.seekg(0);
+        cf.read(reinterpret_cast<char*>(bytes.data()), sz);
+        if (!cf || bytes[0] != 'D' || bytes[1] != 'X' || bytes[2] != 'B' || bytes[3] != 'C') return false;
+        out = std::move(bytes);
+        return true;
+    };
+    if (readValidCso(resolver.Resolve(csoRel))) return true;
+    if (resolver.HasOverride(csoRel) && readValidCso(resolver.PackageAssetsDir() + "/" + csoRel)) return true;
     // Fallback to runtime HLSL compile
     std::string hlslPath = resolver.Resolve(hlslRel);
     std::string src;

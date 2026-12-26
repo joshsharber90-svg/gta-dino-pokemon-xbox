@@ -411,6 +411,7 @@ public:
         bool& outRequestSave,
         bool& outRequestUpdateCheck,
         bool& outRequestExit,
+        bool& outRequestNewGame,
         float& inOutDaySpeed
     );
 
@@ -454,6 +455,7 @@ public:
     float userCameraSensMul = 1.0f; // adjustable in Pause -> Settings (0.5x..2.0x)
     float userSoundVolume = 1.0f;   // adjustable in Pause -> Settings (0%..100%)
     bool  userGoreEffects = true;   // adjustable in Pause -> Settings & game_config.json
+    bool  newGameConfirmArmed = false; // Settings -> NEW GAME (RESET SAVE) needs a second A press
 
     std::vector<CareerChapterDef> careerChapters;
     int  careerChapter = 0;
@@ -488,6 +490,7 @@ private:
         bool& outRequestSave,
         bool& outRequestUpdateCheck,
         bool& outRequestExit,
+        bool& outRequestNewGame,
         float& inOutDaySpeed
     );
     void HandleMountToggle(PlayerState& p, AudioEngine& audio);

@@ -3,6 +3,8 @@
 #include <cmath>
 #include <cstring>
 #include <fstream>
+#include <utility>
+#include <vector>
 
 // Compact 5x7 bitmap font for ASCII 32..95 (uppercase + digits + symbols; lowercase maps to uppercase)
 static const uint8_t FONT5X7[64][5] = {
@@ -72,20 +74,23 @@ static const uint8_t FONT5X7[64][5] = {
     {0x40,0x40,0x40,0x40,0x40}  // '_'
 };
 
-static bool LoadShaderBytes(const std::string& csoPath, const std::string& hlslPath, const char* entry, const char* target, std::vector<uint8_t>& outBytes)
+static bool ReadValidCso(const std::string& csoPath, std::vector<uint8_t>& outBytes)
 {
     std::ifstream cf(csoPath, std::ios::binary | std::ios::ate);
-    if (cf)
-    {
-        auto sz = cf.tellg();
-        if (sz > 0)
-        {
-            outBytes.resize(static_cast<size_t>(sz));
-            cf.seekg(0);
-            cf.read(reinterpret_cast<char*>(outBytes.data()), sz);
-            return true;
-        }
-    }
+    if (!cf) return false;
+    auto sz = cf.tellg();
+    if (sz < 4) return false;
+    std::vector<uint8_t> bytes(static_cast<size_t>(sz));
+    cf.seekg(0);
+    cf.read(reinterpret_cast<char*>(bytes.data()), sz);
+    // Reject truncated/corrupt bytecode: compiled shaders start with the "DXBC" header.
+    if (!cf || bytes[0] != 'D' || bytes[1] != 'X' || bytes[2] != 'B' || bytes[3] != 'C') return false;
+    outBytes = std::move(bytes);
+    return true;
+}
+
+static bool CompileHlslFile(const std::string& hlslPath, const char* entry, const char* target, std::vector<uint8_t>& outBytes)
+{
     std::string src;
     if (!AssetResolver::ReadTextFile(hlslPath, src)) return false;
     ComPtr<ID3DBlob> blob, err;
@@ -94,6 +99,19 @@ static bool LoadShaderBytes(const std::string& csoPath, const std::string& hlslP
     outBytes.resize(blob->GetBufferSize());
     std::memcpy(outBytes.data(), blob->GetBufferPointer(), outBytes.size());
     return true;
+}
+
+// Same priority as Renderer::LoadShaderFile:
+//  1) Wi-Fi .hlsl override (compiled at runtime), 2) resolved .cso if it has a valid DXBC header,
+//  3) packaged .cso if the override .cso was corrupt, 4) packaged/resolved .hlsl runtime compile.
+static bool LoadShaderBytes(const AssetResolver& resolver, const std::string& csoRel, const std::string& hlslRel,
+                            const char* entry, const char* target, std::vector<uint8_t>& outBytes)
+{
+    if (resolver.HasOverride(hlslRel) && CompileHlslFile(resolver.Resolve(hlslRel), entry, target, outBytes))
+        return true;
+    if (ReadValidCso(resolver.Resolve(csoRel), outBytes)) return true;
+    if (resolver.HasOverride(csoRel) && ReadValidCso(resolver.PackageAssetsDir() + "/" + csoRel, outBytes)) return true;
+    return CompileHlslFile(resolver.Resolve(hlslRel), entry, target, outBytes);
 }
 
 // v2.1: bounds-safe species lookup. A shrunken remote dinosaurs.json (Wi-Fi content
@@ -181,8 +199,8 @@ bool HudRenderer::Init(ID3D11Device* device, ID3D11DeviceContext* /*ctx*/, const
     Reset(); // start from clean ComPtrs if re-initialized on a fresh device
 
     std::vector<uint8_t> vsBytes, psBytes;
-    if (!LoadShaderBytes(resolver.Resolve("shaders/HudVS.cso"), resolver.Resolve("shaders/hud.hlsl"), "HudVS", "vs_5_0", vsBytes)) return false;
-    if (!LoadShaderBytes(resolver.Resolve("shaders/HudPS.cso"), resolver.Resolve("shaders/hud.hlsl"), "HudPS", "ps_5_0", psBytes)) return false;
+    if (!LoadShaderBytes(resolver, "shaders/HudVS.cso", "shaders/hud.hlsl", "HudVS", "vs_5_0", vsBytes)) return false;
+    if (!LoadShaderBytes(resolver, "shaders/HudPS.cso", "shaders/hud.hlsl", "HudPS", "ps_5_0", psBytes)) return false;
 
     if (FAILED(device->CreateVertexShader(vsBytes.data(), vsBytes.size(), nullptr, &m_vs))) return false;
     if (FAILED(device->CreatePixelShader(psBytes.data(), psBytes.size(), nullptr, &m_ps))) return false;
@@ -559,7 +577,8 @@ void HudRenderer::DrawMenuOverlay(
         drawRow(0, y, "CAMERA SENSITIVITY: " + std::to_string(sensPct) + "%"); y += step * 1.1f;
         drawRow(1, y, "SOUND VOLUME: " + std::to_string(volPct) + "%"); y += step * 1.0f;
         drawRow(2, y, std::string("COMBAT EFFECTS: ") + (gp.userGoreEffects ? "ON" : "OFF")); y += step * 1.0f;
-        drawRow(3, y, "BACK TO PAUSE MENU");
+        drawRow(3, y, gp.newGameConfirmArmed ? "NEW GAME (RESET SAVE): PRESS A AGAIN TO CONFIRM" : "NEW GAME (RESET SAVE)"); y += step * 1.0f;
+        drawRow(4, y, "BACK TO PAUSE MENU");
     }
     else if (p.menu == MenuMode::Customize)
     {

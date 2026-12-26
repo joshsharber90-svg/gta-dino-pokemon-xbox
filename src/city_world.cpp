@@ -119,7 +119,7 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
     loadPbrMat(StaticMatBucket::Asphalt,  "asphalt",  0.88f, 0.0f, 1.0f);
     loadPbrMat(StaticMatBucket::Concrete, "concrete", 0.85f, 0.0f, 1.0f);
     loadPbrMat(StaticMatBucket::Brick,    "brick",    0.82f, 0.0f, 1.0f);
-    loadPbrMat(StaticMatBucket::Grass,    "grass",    0.92f, 0.0f, 1.0f);
+    loadPbrMat(StaticMatBucket::Grass,    "grass",    0.92f, 0.0f, -0.34f); // negative uvScale = grass: larger tiles + macro variation in pbr.hlsl
     loadPbrMat(StaticMatBucket::Bark,     "bark",     0.94f, 0.0f, 1.0f);
 
     // Transparent reflective storefront/skyscraper glass

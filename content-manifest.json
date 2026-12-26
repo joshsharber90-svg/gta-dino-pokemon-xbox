@@ -8,22 +8,22 @@
     {
       "path": "data/game_config.json",
       "version": "2.2.0",
-      "sha256": ""
+      "sha256": "e522a44c1fb3a016d35bdb0add31059d3ef6d1f35d46878cb950180c2461aebc"
     },
     {
       "path": "data/dinosaurs.json",
       "version": "2.2.0",
-      "sha256": ""
+      "sha256": "fc74479e97b2a9ec4dac136c11179e8928fb90df1aa2a58ef70673290771d261"
     },
     {
       "path": "data/shops.json",
       "version": "2.2.0",
-      "sha256": ""
+      "sha256": "c89dda167fab1e93ded5394f12683dbfc9283f885c734d2afd1e416bbbbd58aa"
     },
     {
       "path": "data/quests.json",
       "version": "2.2.0",
-      "sha256": ""
+      "sha256": "179c346e53322b8d0160777468b7c1e3d1f67ed0fb41167caed90030366cc957"
     }
   ]
 }

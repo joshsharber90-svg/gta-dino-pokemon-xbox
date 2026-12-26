@@ -620,4 +620,8 @@ if __name__ == "__main__":
     for fn in ["brachiosaurus.glb", "trex.glb", "triceratops.glb", "velociraptor.glb", "stegosaurus.glb"]:
         remesh_dinosaur(fn)
     build_pteranodon_glb()
+    # v2.2.0 polish: drop tiny detached specks, bridge detached extremities (brachio tail tip, ptera crest/wingtip),
+    # bridge velociraptor ankles, and smooth the pteranodon trailing wing edges.
+    import subprocess
+    subprocess.run([sys.executable, os.path.join(REPO, "tools", "polish_dino_meshes.py"), OUT_DIR], check=True)
     print("ALL 6 SEAMLESS DINOSAURS COMPLETE!")

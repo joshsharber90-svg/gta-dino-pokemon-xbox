@@ -1011,11 +1011,13 @@ void GameplayState::HandleMenuInput(
     bool& outRequestSave,
     bool& outRequestUpdateCheck,
     bool& outRequestExit,
+    bool& outRequestNewGame,
     float& inOutDaySpeed)
 {
     if (in.btnB || (p.menu == MenuMode::Pause && in.btnMenu) ||
         (p.menu == MenuMode::WorldMap && (in.btnView || in.dpadLeft)))
     {
+        newGameConfirmArmed = false;
         p.menu = (p.menu == MenuMode::Settings || p.menu == MenuMode::Customize) ? MenuMode::Pause : MenuMode::None;
         p.menuCursor = 0;
         audio.Play(SfxId::UiClick, 0.5f, 0.9f);
@@ -1028,7 +1030,7 @@ void GameplayState::HandleMenuInput(
         itemCount = static_cast<int>(shops[p.activeShopIdx].items.size()) + 1; // +1 for explicit [EXIT SHOP]
     else if (p.menu == MenuMode::ArenaSetup) itemCount = 5;
     else if (p.menu == MenuMode::Pause) itemCount = 7; // includes CUSTOMIZE CHARACTER
-    else if (p.menu == MenuMode::Settings) itemCount = 4;
+    else if (p.menu == MenuMode::Settings) itemCount = 5; // + NEW GAME (RESET SAVE)
     else if (p.menu == MenuMode::Customize) itemCount = 6; // Skin, Hair, Jacket, Pants, Hat, Back
     else if (p.menu == MenuMode::Inventory) itemCount = 1; // explicit [CLOSE]
     else if (p.menu == MenuMode::QuestBoard) itemCount = 1; // explicit [CLOSE]
@@ -1043,6 +1045,8 @@ void GameplayState::HandleMenuInput(
         p.menuCursor = (p.menuCursor + 1) % itemCount;
         audio.Play(SfxId::UiClick, 0.45f, 0.95f);
     }
+    if ((in.dpadUp || in.stickMenuUp || in.dpadDown || in.stickMenuDown) && !(p.menu == MenuMode::Settings && p.menuCursor == 3))
+        newGameConfirmArmed = false;
 
     // In Dino Care, LB/RB or D-Pad Left/Right switches which owned dinosaur is selected
     if (p.menu == MenuMode::DinoCare && !p.dinos.empty())
@@ -1407,8 +1411,25 @@ void GameplayState::HandleMenuInput(
             userGoreEffects = !userGoreEffects;
             audio.Play(SfxId::UiClick, 0.55f, userGoreEffects ? 1.1f : 0.85f);
         }
-        else if (p.menuCursor == 3)
+        else if (p.menuCursor == 3) // NEW GAME (RESET SAVE) - press A twice to confirm
         {
+            if (!newGameConfirmArmed)
+            {
+                newGameConfirmArmed = true;
+                p.toastText = "Press A again to RESET ALL PLAYERS to the beginning!";
+                p.toastTimer = 4.0f;
+                audio.Play(SfxId::UiClick, 0.6f, 0.8f);
+            }
+            else
+            {
+                newGameConfirmArmed = false;
+                outRequestNewGame = true;
+                audio.Play(SfxId::CoinReward, 0.7f, 0.9f);
+            }
+        }
+        else if (p.menuCursor == 4)
+        {
+            newGameConfirmArmed = false;
             p.menu = MenuMode::Pause;
             p.menuCursor = 4;
             audio.Play(SfxId::UiClick, 0.5f, 0.9f);
@@ -2006,6 +2027,7 @@ void GameplayState::UpdatePlayer(
     bool& outRequestSave,
     bool& outRequestUpdateCheck,
     bool& outRequestExit,
+    bool& outRequestNewGame,
     float& inOutDaySpeed)
 {
     PlayerState& p = players[pIdx];
@@ -2046,7 +2068,7 @@ void GameplayState::UpdatePlayer(
     }
     else
     {
-        HandleMenuInput(p, in, audio, outRequestSave, outRequestUpdateCheck, outRequestExit, inOutDaySpeed);
+        HandleMenuInput(p, in, audio, outRequestSave, outRequestUpdateCheck, outRequestExit, outRequestNewGame, inOutDaySpeed);
         return;
     }
 
@@ -2243,9 +2265,25 @@ void GameplayState::UpdatePlayer(
             float d2 = dx * dx + dz * dz;
             if (d2 < colRad * colRad)
             {
-                float d = std::sqrt(std::max(d2, 1e-6f));
-                p.pos.x = cx + (dx / d) * colRad;
-                p.pos.z = cz + (dz / d) * colRad;
+                if (d2 > 1e-6f)
+                {
+                    float d = std::sqrt(d2);
+                    p.pos.x = cx + (dx / d) * colRad;
+                    p.pos.z = cz + (dz / d) * colRad;
+                }
+                else
+                {
+                    // Airborne flyer whose center is inside the building footprint: eject outward horizontally along the nearest face.
+                    float left  = p.pos.x - box.minPt.x;
+                    float right = box.maxPt.x - p.pos.x;
+                    float back  = p.pos.z - box.minPt.z;
+                    float front = box.maxPt.z - p.pos.z;
+                    float m = std::min(std::min(left, right), std::min(back, front));
+                    if (m == left)       p.pos.x = box.minPt.x - colRad;
+                    else if (m == right) p.pos.x = box.maxPt.x + colRad;
+                    else if (m == back)  p.pos.z = box.minPt.z - colRad;
+                    else                 p.pos.z = box.maxPt.z + colRad;
+                }
             }
         }
     }
@@ -2326,6 +2364,11 @@ void GameplayState::UpdatePlayer(
     {
         p.inArenaZone = false;
         p.arenaActive = false;
+        if (p.menu == MenuMode::ArenaSetup)
+        {
+            p.menu = MenuMode::None; // walked out of the ring: close Battle Setup for this player only
+            p.menuCursor = 0;
+        }
     }
 
     // Active Arena NPC combat AI (supports 1..6 simultaneous NPC fighters!)

@@ -148,6 +148,7 @@ public:
             bool requestSave = false;
             bool requestUpdateCheck = false;
             bool requestExit = false;
+            bool requestNewGame = false;
             for (int pi = 0; pi < activePlayers; ++pi)
             {
                 m_gameplay.UpdatePlayer(
@@ -160,8 +161,27 @@ public:
                     requestSave,
                     requestUpdateCheck,
                     requestExit,
+                    requestNewGame,
                     daySpeed
                 );
+            }
+            if (requestNewGame)
+            {
+                // Settings -> NEW GAME (RESET SAVE): wipe progress for ALL players and start fresh.
+                m_gameplay.InitNewGame(1);
+                m_gameplay.questProgress.assign(m_gameplay.quests.size(), QuestProgress{});
+                m_gameplay.newGameConfirmArmed = false;
+                timeOfDay = 0.24f;
+                for (int i = 0; i < MAX_LOCAL_PLAYERS; ++i)
+                {
+                    m_gameplay.players[i].menu = MenuMode::None;
+                    m_gameplay.players[i].menuCursor = 0;
+                    m_gameplay.players[i].toastText = "NEW GAME! All players reset to the beginning.";
+                    m_gameplay.players[i].toastTimer = 5.0f;
+                }
+                SaveSystem::Save(savePath, m_gameplay, timeOfDay);
+                autoSaveTimer = 60.0f;
+                requestSave = false;
             }
             if (requestExit)
             {

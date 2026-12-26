@@ -265,6 +265,7 @@ for sx in (-1.0, 1.0):
 
 # 4. HUMAN_JACKET: Modern GTA-style everyday jacket / hoodie (torso + collar + both sleeves)
 p, n, u, t = make_loft([
+    (0.0, 0.78,  0.00, 0.178, 0.126),  # extended hem: overlaps the pelvis so no dark waist/hip gap
     (0.0, 0.87,  0.00, 0.172, 0.122),  # jacket hem cleanly over hips
     (0.0, 0.97,  0.00, 0.162, 0.114),  # waist
     (0.0, 1.12,  0.00, 0.172, 0.120),  # mid torso
@@ -297,6 +298,7 @@ p, n, u, t = make_loft([
     (0.0, 0.82, 0.00, 0.155, 0.106),
     (0.0, 0.89, 0.00, 0.162, 0.112),
     (0.0, 0.95, 0.00, 0.158, 0.110),
+    (0.0, 1.02, 0.00, 0.152, 0.106),  # raised waist: tucks up inside the jacket torso
 ], segs=24)
 pants_parts.append((p, n, u, t, *rigid_weights(len(p), 0)))
 

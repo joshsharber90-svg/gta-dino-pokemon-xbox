@@ -3,10 +3,15 @@
 #include "mini_json.h"
 #include <algorithm>
 
+// v2.2.0 save schema. Saves written before v2.2.0 (no "saveSchema" or < 220) are ignored so every
+// player starts fresh at the beginning when v2.2.0.0 is installed.
+static constexpr int kSaveSchemaVersion = 220;
+
 bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, float timeOfDay)
 {
     mjson::Value root = mjson::Value::Obj();
     root["version"] = mjson::Value::Str("2.2.0.0");
+    root["saveSchema"] = mjson::Value::Num(kSaveSchemaVersion);
     root["careerChapter"] = mjson::Value::Num(gp.careerChapter);
     root["careerActive"] = mjson::Value::Bool(gp.careerActive);
     root["careerProgress"] = mjson::Value::Num(gp.careerProgress);
@@ -88,6 +93,9 @@ bool SaveSystem::Load(const std::string& savePath, GameplayState& gp, float& out
     if (!AssetResolver::ReadTextFile(savePath, raw)) return false;
     mjson::Value root;
     if (!mjson::Parse(raw, root) || !root.IsObject()) return false;
+
+    if (root.Get("saveSchema").AsInt(0) < kSaveSchemaVersion)
+        return false; // older save: keep the fresh InitNewGame state (Chapter 1, starter kit, baby Brachiosaurus egg)
 
     outTimeOfDay = root.Get("timeOfDay").AsFloat(0.32f);
 
