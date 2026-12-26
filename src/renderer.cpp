@@ -539,21 +539,61 @@ HRESULT Renderer::RenderFrame(
 
         bool mounted = (p.ridingDinoIdx >= 0 && p.ridingDinoIdx < static_cast<int>(p.dinos.size()));
         float riderHeight = 1.75f;
-        float camDist = pin.holdLT ? 3.2f : 6.2f;
-        if (mounted)
-        {
-            XMFLOAT3 seat = gp.GetDinoSaddleWorldPos(p.dinos[p.ridingDinoIdx]);
-            riderHeight = (seat.y - p.pos.y) + 1.65f;
-            camDist = pin.holdLT ? 5.0f : std::clamp(7.5f + (seat.y - p.pos.y) * 1.15f, 8.5f, 15.0f);
-        }
-        float aimFovDeg = (p.equippedTool == ToolSlot::SniperRifle && !mounted) ? 24.0f : gp.cfg.aimFov;
-        float fov = pin.holdLT ? XMConvertToRadians(aimFovDeg) : XMConvertToRadians(58.0f);
+        float camDist = 7.4f;
         XMFLOAT3 target = { p.pos.x, p.pos.y + riderHeight, p.pos.z };
-        XMFLOAT3 desiredCam = {
-            target.x - std::sin(p.camYaw) * std::cos(p.camPitch) * camDist,
-            target.y + std::sin(p.camPitch) * camDist + 1.0f,
-            target.z - std::cos(p.camYaw) * std::cos(p.camPitch) * camDist
-        };
+        XMFLOAT3 desiredCam = target;
+        float aimFovDeg = (p.equippedTool == ToolSlot::SniperRifle) ? 24.0f : gp.cfg.aimFov;
+        float fov = pin.holdLT ? XMConvertToRadians(aimFovDeg) : XMConvertToRadians(58.0f);
+
+        if (p.inCutscene && p.cutsceneBeatIdx >= 0 && p.cutsceneBeatIdx < static_cast<int>(p.cutsceneBeats.size()))
+        {
+            const auto& beat = p.cutsceneBeats[p.cutsceneBeatIdx];
+            float sweep = p.cutsceneTimer * 0.22f;
+            float cs = std::cos(sweep), sn = std::sin(sweep);
+            target = { beat.lookAt.x, beat.lookAt.y + 2.0f, beat.lookAt.z };
+            desiredCam = {
+                target.x + beat.camOffset.x * cs - beat.camOffset.z * sn,
+                target.y + beat.camOffset.y,
+                target.z + beat.camOffset.x * sn + beat.camOffset.z * cs
+            };
+            fov = XMConvertToRadians(50.0f);
+        }
+        else
+        {
+            static const float kFootDist[4] = { 7.6f, 11.2f, 4.3f, 0.20f };
+            static const float kRideScale[4] = { 1.35f, 1.85f, 0.85f, 0.0f };
+            int cm = std::clamp(p.cameraMode, 0, 3);
+            bool isFP = (cm == 3);
+            if (mounted)
+            {
+                XMFLOAT3 seat = gp.GetDinoSaddleWorldPos(p.dinos[p.ridingDinoIdx]);
+                riderHeight = (seat.y - p.pos.y) + 1.55f;
+                target = { seat.x, seat.y + 1.45f, seat.z };
+                float baseRide = std::clamp(8.4f + (seat.y - p.pos.y) * 1.25f, 9.2f, 18.0f);
+                camDist = isFP ? 0.20f : (pin.holdLT ? baseRide * 0.60f : baseRide * kRideScale[cm]);
+            }
+            else
+            {
+                camDist = isFP ? 0.20f : (pin.holdLT ? 3.2f : kFootDist[cm]);
+            }
+            if (isFP)
+            {
+                desiredCam = { target.x, target.y + 0.14f, target.z };
+                target = {
+                    desiredCam.x + std::sin(p.camYaw) * std::cos(p.camPitch) * 12.0f,
+                    desiredCam.y - std::sin(p.camPitch) * 12.0f,
+                    desiredCam.z + std::cos(p.camYaw) * std::cos(p.camPitch) * 12.0f
+                };
+            }
+            else
+            {
+                desiredCam = {
+                    target.x - std::sin(p.camYaw) * std::cos(p.camPitch) * camDist,
+                    target.y + std::sin(p.camPitch) * camDist + 1.05f,
+                    target.z - std::cos(p.camYaw) * std::cos(p.camPitch) * camDist
+                };
+            }
+        }
         XMFLOAT3 camPos = physics::ClampCameraAgainstAABBs(target, desiredCam, world.GetColliders());
         if (p.cameraShakeTimer > 0.0f)
         {

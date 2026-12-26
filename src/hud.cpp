@@ -1,4 +1,5 @@
 #include "hud.h"
+#include "gltf_model.h"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -186,7 +187,9 @@ void HudRenderer::Reset()
     m_cb.Reset();
     m_vb.Reset();
     m_fontSRV.Reset();
+    m_mapSRV.Reset();
     m_pointSampler.Reset();
+    m_linearSampler.Reset();
     m_alphaBlend.Reset();
     m_noDepth.Reset();
     m_rsScissor.Reset();
@@ -194,7 +197,7 @@ void HudRenderer::Reset()
     m_verts.clear();
 }
 
-bool HudRenderer::Init(ID3D11Device* device, ID3D11DeviceContext* /*ctx*/, const AssetResolver& resolver)
+bool HudRenderer::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const AssetResolver& resolver)
 {
     Reset(); // start from clean ComPtrs if re-initialized on a fresh device
 
@@ -251,6 +254,12 @@ bool HudRenderer::Init(ID3D11Device* device, ID3D11DeviceContext* /*ctx*/, const
     device->CreateRasterizerState(&rsd, &m_rsScissor);
 
     BuildFontTexture(device);
+    D3D11_SAMPLER_DESC lsd = {};
+    lsd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    lsd.AddressU = lsd.AddressV = lsd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    device->CreateSamplerState(&lsd, &m_linearSampler);
+    if (ctx)
+        m_mapSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_satellite.jpg"));
     m_verts.reserve(8192);
     return true;
 }
@@ -300,18 +309,112 @@ void HudRenderer::DrawText(float x, float y, float scale, const std::string& tex
     }
 }
 
+void HudRenderer::DrawStar5(float cx, float cy, float rOuter, float rInner, const XMFLOAT4& col)
+{
+    if (m_verts.size() + 30 > MAX_HUD_VERTS) return;
+    float u = 1.0f / 512.0f, v = 1.0f / 16.0f;
+    for (int i = 0; i < 10; ++i)
+    {
+        float a0 = -1.570796f + i * 0.6283185f;
+        float a1 = -1.570796f + (i + 1) * 0.6283185f;
+        float r0 = (i % 2 == 0) ? rOuter : rInner;
+        float r1 = (i % 2 == 0) ? rInner : rOuter;
+        HudVertex vc = { { cx, cy }, { u, v }, col };
+        HudVertex v0 = { { cx + std::cos(a0) * r0, cy + std::sin(a0) * r0 }, { u, v }, col };
+        HudVertex v1 = { { cx + std::cos(a1) * r1, cy + std::sin(a1) * r1 }, { u, v }, col };
+        m_verts.push_back(vc); m_verts.push_back(v0); m_verts.push_back(v1);
+    }
+}
+
+void HudRenderer::DrawButtonBadge(float x, float y, char letter, const XMFLOAT4& bgCol, float sc)
+{
+    float sz = 11.0f * sc;
+    DrawRect(x, y, sz, sz, { 0.05f, 0.06f, 0.09f, 0.95f });
+    DrawRect(x + 1.5f, y + 1.5f, sz - 3.0f, sz - 3.0f, bgCol);
+    std::string s(1, letter);
+    DrawText(x + sz * 0.28f, y + sz * 0.16f, sc * 0.85f, s, { 0.05f, 0.05f, 0.06f, 1.0f });
+}
+
+void HudRenderer::DrawMapImageQuad(const ViewportRect& vp, float x, float y, float w, float h, float u0, float v0, float u1, float v1)
+{
+    if (!m_mapSRV) return;
+    D3D11_RECT scRect = {
+        static_cast<LONG>(std::floor(vp.x)),
+        static_cast<LONG>(std::floor(vp.y)),
+        static_cast<LONG>(std::ceil(vp.x + vp.w)),
+        static_cast<LONG>(std::ceil(vp.y + vp.h))
+    };
+    UINT now = static_cast<UINT>(m_verts.size());
+    if (now > m_curRangeStart)
+        m_ranges.push_back({ m_curRangeStart, now - m_curRangeStart, scRect, true, false });
+    UINT mapStart = static_cast<UINT>(m_verts.size());
+    PushQuad(x, y, x + w, y + h, u0, v0, u1, v1, { 1, 1, 1, 0.95f });
+    UINT mapEnd = static_cast<UINT>(m_verts.size());
+    if (mapEnd > mapStart)
+        m_ranges.push_back({ mapStart, mapEnd - mapStart, scRect, true, true });
+    m_curRangeStart = mapEnd;
+}
+
+void HudRenderer::DrawCutsceneOverlay(const ViewportRect& vp, const PlayerState& p)
+{
+    if (!p.inCutscene || p.cutsceneBeatIdx < 0 || p.cutsceneBeatIdx >= static_cast<int>(p.cutsceneBeats.size())) return;
+    const auto& beat = p.cutsceneBeats[p.cutsceneBeatIdx];
+    float barH = std::max(44.0f, vp.h * 0.13f);
+    float sc = (vp.h < 600.0f) ? 1.45f : 1.95f;
+
+    DrawRect(vp.x, vp.y, vp.w, barH, { 0.02f, 0.02f, 0.04f, 0.96f });
+    DrawRect(vp.x, vp.y + vp.h - barH * 1.45f, vp.w, barH * 1.45f, { 0.02f, 0.02f, 0.04f, 0.96f });
+
+    XMFLOAT4 spCol = { 0.18f, 0.86f, 0.98f, 1.0f };
+    if (beat.speaker.find("RAY") != std::string::npos) spCol = { 0.98f, 0.74f, 0.22f, 1.0f };
+    else if (beat.speaker.find("VIPER") != std::string::npos || beat.speaker.find("CRANE") != std::string::npos) spCol = { 0.98f, 0.24f, 0.26f, 1.0f };
+
+    float boxX = vp.x + 28.0f;
+    float boxY = vp.y + vp.h - barH * 1.32f;
+    DrawRect(boxX, boxY, 6.0f, barH * 1.05f, spCol);
+    DrawText(boxX + 16.0f, boxY + 2.0f, sc * 0.95f, beat.speaker + "  //  " + beat.role, spCol);
+
+    size_t maxChars = static_cast<size_t>(std::max(34.0f, (vp.w - 90.0f) / (6.2f * sc * 0.82f)));
+    std::string line1 = beat.line;
+    std::string line2;
+    if (line1.size() > maxChars)
+    {
+        size_t cut = line1.rfind(' ', maxChars);
+        if (cut == std::string::npos) cut = maxChars;
+        line2 = line1.substr(cut + 1);
+        line1 = line1.substr(0, cut);
+    }
+    DrawText(boxX + 16.0f, boxY + 24.0f * (sc / 1.8f), sc * 0.82f, line1, { 0.96f, 0.97f, 1.0f, 1.0f });
+    if (!line2.empty())
+        DrawText(boxX + 16.0f, boxY + 42.0f * (sc / 1.8f), sc * 0.82f, line2, { 0.92f, 0.95f, 1.0f, 1.0f });
+
+    float bx = vp.x + vp.w - 235.0f;
+    float by = vp.y + vp.h - 28.0f;
+    DrawButtonBadge(bx, by, 'A', { 0.20f, 0.86f, 0.34f, 1.0f }, sc * 0.72f);
+    DrawText(bx + 20.0f, by + 2.0f, sc * 0.72f, "NEXT", { 0.90f, 0.96f, 0.92f, 1.0f });
+    DrawButtonBadge(bx + 98.0f, by, 'B', { 0.92f, 0.24f, 0.24f, 1.0f }, sc * 0.72f);
+    DrawText(bx + 118.0f, by + 2.0f, sc * 0.72f, "SKIP", { 0.98f, 0.86f, 0.86f, 1.0f });
+}
+
 void HudRenderer::DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, const PlayerState& p)
 {
     float mapSize = std::clamp(std::min(vp.w, vp.h) * 0.22f, 110.0f, 190.0f);
     float mx = vp.x + vp.w - mapSize - 16.0f;
     float my = vp.y + 16.0f;
 
-    // Satellite-style map backing
-    DrawRect(mx - 3, my - 3, mapSize + 6, mapSize + 6, { 0.08f, 0.12f, 0.16f, 0.90f });
-    DrawRect(mx, my, mapSize, mapSize, { 0.16f, 0.22f, 0.20f, 0.92f });
-
-    // GTA-style player-centered satellite radar (+/- 150m window over the 720m city)
-    const float radarSpan = 300.0f;
+    // Real Oklahoma City Satellite Mini-Map
+    DrawRect(mx - 3, my - 3, mapSize + 6, mapSize + 6, { 0.06f, 0.09f, 0.14f, 0.94f });
+    DrawRect(mx, my, mapSize, mapSize, { 0.12f, 0.18f, 0.16f, 0.92f });
+    const float radarSpan = 360.0f;
+    if (m_mapSRV)
+    {
+        float halfW = 500.0f;
+        float u0 = std::clamp(0.5f + (p.pos.x - radarSpan * 0.5f) / (2.0f * halfW), 0.0f, 1.0f);
+        float u1 = std::clamp(0.5f + (p.pos.x + radarSpan * 0.5f) / (2.0f * halfW), 0.0f, 1.0f);
+        float v0 = std::clamp(0.5f + (p.pos.z - radarSpan * 0.5f) / (2.0f * halfW), 0.0f, 1.0f);
+        float v1 = std::clamp(0.5f + (p.pos.z + radarSpan * 0.5f) / (2.0f * halfW), 0.0f, 1.0f);
+        DrawMapImageQuad(vp, mx, my, mapSize, mapSize, u0, v0, u1, v1);
+    }
     auto toMap = [&](float wx, float wz) -> XMFLOAT2 {
         float u = 0.5f + (wx - p.pos.x) / radarSpan;
         float v = 0.5f + (wz - p.pos.z) / radarSpan;
@@ -451,6 +554,37 @@ void HudRenderer::DrawMenuOverlay(
     const std::string& updaterStatus,
     float daySpeed)
 {
+    float scMap = (vp.h < 600.0f) ? 1.45f : 1.95f;
+    if (p.menu == MenuMode::WorldMap)
+    {
+        float mw = std::min(vp.w * 0.72f, vp.h * 0.78f);
+        float mx = vp.x + (vp.w - mw) * 0.5f;
+        float my = vp.y + (vp.h - mw) * 0.5f;
+        DrawRect(mx - 12, my - 34, mw + 24, mw + 54, { 0.04f, 0.07f, 0.12f, 0.94f });
+        DrawRect(mx - 12, my - 34, mw + 24, 26, { 0.12f, 0.28f, 0.48f, 0.96f });
+        DrawText(mx, my - 28, scMap * 0.90f, "OKLAHOMA CITY SATELLITE MAP  [B / VIEW: CLOSE]", { 0.98f, 0.92f, 0.52f, 1 });
+        if (m_mapSRV) DrawMapImageQuad(vp, mx, my, mw, mw, 0.0f, 0.0f, 1.0f, 1.0f);
+        else DrawRect(mx, my, mw, mw, { 0.14f, 0.20f, 0.18f, 0.95f });
+        auto mapPt = [&](const XMFLOAT3& wp) -> XMFLOAT2 {
+            return { mx + std::clamp(0.5f + wp.x / 1000.0f, 0.02f, 0.98f) * mw, my + std::clamp(0.5f + wp.z / 1000.0f, 0.02f, 0.98f) * mw };
+        };
+        auto drawPin = [&](const XMFLOAT3& wp, const char* lbl, const XMFLOAT4& col) {
+            XMFLOAT2 pt = mapPt(wp);
+            DrawRect(pt.x - 4, pt.y - 4, 8, 8, col);
+            DrawText(pt.x + 6, pt.y - 6, scMap * 0.62f, lbl, col);
+        };
+        drawPin(gp.devonTowerPos,  "DEVON",       { 0.60f, 0.88f, 1.00f, 1 });
+        drawPin(gp.bricktownPos,   "BRICKTOWN",   { 1.00f, 0.62f, 0.32f, 1 });
+        drawPin(gp.arenaCenter,    "PAYCOM ARENA",{ 1.00f, 0.24f, 0.62f, 1 });
+        drawPin(gp.myriadPos,      "MYRIAD",      { 0.36f, 0.96f, 0.54f, 1 });
+        drawPin(gp.scissortailPos, "SCISSORTAIL", { 0.42f, 0.96f, 0.68f, 1 });
+        drawPin(gp.autoAlleyPos,   "AUTO ALLEY",  { 1.00f, 0.45f, 0.35f, 1 });
+        drawPin(gp.wdShopPos,      "807 SE 83RD (WD)", { 1.00f, 0.88f, 0.22f, 1 });
+        XMFLOAT2 pp = mapPt(p.pos);
+        DrawRect(pp.x - 5, pp.y - 5, 10, 10, { 0.20f, 1.00f, 0.32f, 1 });
+        return;
+    }
+
     float pw = std::min(vp.w * 0.72f, 520.0f);
     float ph = std::min(vp.h * 0.72f, 360.0f);
     float px = vp.x + (vp.w - pw) * 0.5f;
@@ -671,61 +805,123 @@ void HudRenderer::DrawPlayerViewportHud(
     const std::string& updaterStatus,
     float daySpeed)
 {
-    const UINT rangeStart = static_cast<UINT>(m_verts.size());
-    float sc = (vp.h < 600.0f) ? 1.45f : 1.9f;
-    float pad = 16.0f;
+    m_curRangeStart = static_cast<UINT>(m_verts.size());
+    float sc = (vp.h < 600.0f) ? 1.42f : 1.85f;
+    float pad = 14.0f;
 
-    // Top-left compact player panel
-    DrawRect(vp.x + pad, vp.y + pad, 305.0f, 108.0f, { 0.05f, 0.08f, 0.13f, 0.78f });
-    DrawText(vp.x + pad + 10, vp.y + pad + 8, sc,
-        "P" + std::to_string(p.playerIndex + 1) + " LV" + std::to_string(p.level) + "  COINS:" + std::to_string(p.coins),
-        { 0.98f, 0.88f, 0.45f, 1 });
+    if (p.inCutscene)
+    {
+        DrawCutsceneOverlay(vp, p);
+        UINT curEnd = static_cast<UINT>(m_verts.size());
+        if (curEnd > m_curRangeStart)
+        {
+            D3D11_RECT scRect = { (LONG)std::floor(vp.x), (LONG)std::floor(vp.y), (LONG)std::ceil(vp.x + vp.w), (LONG)std::ceil(vp.y + vp.h) };
+            m_ranges.push_back({ m_curRangeStart, curEnd - m_curRangeStart, scRect, true, false });
+        }
+        return;
+    }
 
-    // HP bar
+    bool mounted = (p.ridingDinoIdx >= 0 && p.ridingDinoIdx < static_cast<int>(p.dinos.size()));
+    float panelH = mounted ? 156.0f : 122.0f;
+    DrawRect(vp.x + pad, vp.y + pad, 326.0f, panelH, { 0.04f, 0.07f, 0.12f, 0.84f });
+    DrawRect(vp.x + pad, vp.y + pad, 326.0f, 24.0f, { 0.10f, 0.24f, 0.42f, 0.92f });
+    static const char* kCamShort[4] = { "WIDE", "FAR", "CLOSE", "1ST" };
+    DrawText(vp.x + pad + 10, vp.y + pad + 5, sc * 0.92f,
+        "P" + std::to_string(p.playerIndex + 1) + " LV" + std::to_string(p.level) + "  $" + std::to_string(p.coins) + "  RS:" + kCamShort[std::clamp(p.cameraMode, 0, 3)],
+        { 0.98f, 0.90f, 0.46f, 1 });
+
     float hpFrac = std::clamp(p.hp / std::max(p.maxHp, 1.0f), 0.0f, 1.0f);
-    DrawRect(vp.x + pad + 10, vp.y + pad + 32, 160, 10, { 0.25f, 0.08f, 0.08f, 0.9f });
-    DrawRect(vp.x + pad + 10, vp.y + pad + 32, 160 * hpFrac, 10, { 0.22f, 0.86f, 0.35f, 1.0f });
+    DrawText(vp.x + pad + 10, vp.y + pad + 30, sc * 0.65f, "HP", { 0.80f, 0.95f, 0.82f, 1 });
+    DrawRect(vp.x + pad + 38, vp.y + pad + 30, 148, 10, { 0.25f, 0.08f, 0.08f, 0.92f });
+    DrawRect(vp.x + pad + 38, vp.y + pad + 30, 148 * hpFrac, 10, { 0.22f, 0.88f, 0.36f, 1.0f });
 
-    // Stamina bar
     float stFrac = std::clamp(p.stamina / 100.0f, 0.0f, 1.0f);
-    DrawRect(vp.x + pad + 10, vp.y + pad + 46, 160, 8, { 0.10f, 0.16f, 0.25f, 0.9f });
-    DrawRect(vp.x + pad + 10, vp.y + pad + 46, 160 * stFrac, 8, { 0.28f, 0.72f, 0.98f, 1.0f });
+    DrawText(vp.x + pad + 10, vp.y + pad + 44, sc * 0.65f, "ST", { 0.72f, 0.90f, 1.0f, 1 });
+    DrawRect(vp.x + pad + 38, vp.y + pad + 44, 148, 8, { 0.08f, 0.14f, 0.24f, 0.92f });
+    DrawRect(vp.x + pad + 38, vp.y + pad + 44, 148 * stFrac, 8, { 0.28f, 0.76f, 1.0f, 1.0f });
 
-    // Equipped tool & active dino
-    DrawText(vp.x + pad + 10, vp.y + pad + 60, sc * 0.82f,
+    int magIdx = GameplayState::GetWeaponMagIndex(p.equippedTool);
+    if (magIdx >= 0)
+    {
+        if (p.reloadTimer > 0.0f)
+        {
+            float rf = 1.0f - std::clamp(p.reloadTimer / std::max(p.reloadDuration, 0.1f), 0.0f, 1.0f);
+            DrawText(vp.x + pad + 196, vp.y + pad + 29, sc * 0.68f, "RELOAD", { 1.0f, 0.82f, 0.28f, 1 });
+            DrawRect(vp.x + pad + 196, vp.y + pad + 43, 118, 9, { 0.18f, 0.14f, 0.08f, 0.9f });
+            DrawRect(vp.x + pad + 196, vp.y + pad + 43, 118 * rf, 9, { 1.0f, 0.78f, 0.20f, 1.0f });
+        }
+        else
+        {
+            int curM = p.magAmmo[magIdx];
+            int maxM = GameplayState::GetWeaponMagSize(p.equippedTool);
+            DrawText(vp.x + pad + 196, vp.y + pad + 30, sc * 0.88f,
+                std::to_string(curM) + "/" + std::to_string(maxM),
+                curM == 0 ? XMFLOAT4{ 1.0f, 0.35f, 0.30f, 1.0f } : XMFLOAT4{ 1.0f, 0.94f, 0.62f, 1.0f });
+            DrawText(vp.x + pad + 196, vp.y + pad + 45, sc * 0.58f, "[X] RELOAD", { 0.75f, 0.84f, 0.94f, 0.9f });
+        }
+    }
+
+    float nextY = vp.y + pad + 58.0f;
+    if (mounted)
+    {
+        const auto& rd = p.dinos[p.ridingDinoIdx];
+        float dHp = std::clamp(rd.hp / std::max(rd.maxHp, 1.0f), 0.0f, 1.0f);
+        float dSt = std::clamp(rd.stamina / std::max(rd.maxStamina, 1.0f), 0.0f, 1.0f);
+        DrawText(vp.x + pad + 10, nextY, sc * 0.65f, "DINO", { 1.0f, 0.78f, 0.32f, 1 });
+        DrawRect(vp.x + pad + 54, nextY, 132, 10, { 0.26f, 0.14f, 0.06f, 0.92f });
+        DrawRect(vp.x + pad + 54, nextY, 132 * dHp, 10, { 0.96f, 0.58f, 0.16f, 1.0f });
+        DrawRect(vp.x + pad + 54, nextY + 13, 132, 8, { 0.16f, 0.18f, 0.08f, 0.92f });
+        DrawRect(vp.x + pad + 54, nextY + 13, 132 * dSt, 8, { 0.96f, 0.88f, 0.26f, 1.0f });
+        nextY += 28.0f;
+    }
+
+    DrawText(vp.x + pad + 10, nextY, sc * 0.78f,
         std::string("TOOL[LB/RB]: ") + GameplayState::GetToolName(p.equippedTool),
-        { 0.90f, 0.95f, 1.0f, 1 });
-
+        { 0.92f, 0.96f, 1.0f, 1 });
     if (!p.dinos.empty())
     {
         const auto& d = p.dinos[std::clamp(p.activeDinoIdx, 0, (int)p.dinos.size() - 1)];
-        DrawText(vp.x + pad + 10, vp.y + pad + 75, sc * 0.76f,
-            "DINO[Y RIDE]: " + SafeSpecies(gp, d.speciesIdx).name + (d.isEgg ? " (EGG)" : ""),
+        static const char* kCmdShort[4] = { "PROTECT", "STAY", "FLEE", "ATTACK" };
+        DrawText(vp.x + pad + 10, nextY + 16, sc * 0.72f,
+            "DINO: " + SafeSpecies(gp, d.speciesIdx).name + " [" + kCmdShort[std::clamp(d.command, 0, 3)] + "]",
             { 0.58f, 0.96f, 0.65f, 1 });
     }
-    DrawText(vp.x + pad + 10, vp.y + pad + 91, sc * 0.68f,
-        "DPAD-UP:INV  DPAD-DN:CARE  A:JUMP  X:USE",
-        { 0.76f, 0.84f, 0.94f, 0.92f });
+    DrawText(vp.x + pad + 10, nextY + 32, sc * 0.64f,
+        "DPAD-U:INV  D:CARE  R:CMD  L:MAP  Y:RIDE",
+        { 0.76f, 0.86f, 0.96f, 0.92f });
 
-    // Top-right Satellite Mini-Map
     DrawMiniMap(vp, gp, p);
 
-    // GTA Wanted Stars (1-5 stars displayed clearly next to the mini-map when wanted!)
     if (p.wantedStars > 0)
     {
-        bool escaping = (p.wantedDecayTimer > 3.0f);
-        bool blinkOn = !escaping || (static_cast<int>(p.wantedDecayTimer * 4.0f) % 2 == 0);
-        if (blinkOn)
+        float mapSize = std::clamp(std::min(vp.w, vp.h) * 0.22f, 110.0f, 190.0f);
+        float sx = vp.x + vp.w - mapSize - 196.0f;
+        float sy = vp.y + 16.0f;
+        bool flashR = (static_cast<int>(p.wantedDecayTimer * 6.0f + p.animTime * 4.0f) % 2 == 0);
+        DrawRect(sx - 8, sy - 4, 174.0f, 36.0f, { 0.04f, 0.06f, 0.12f, 0.90f });
+        DrawRect(sx - 8, sy - 4, 87.0f, 4.0f, flashR ? XMFLOAT4{ 0.98f, 0.14f, 0.14f, 1 } : XMFLOAT4{ 0.14f, 0.45f, 1.0f, 1 });
+        DrawRect(sx + 79, sy - 4, 87.0f, 4.0f, flashR ? XMFLOAT4{ 0.14f, 0.45f, 1.0f, 1 } : XMFLOAT4{ 0.98f, 0.14f, 0.14f, 1 });
+        for (int s = 0; s < 5; ++s)
         {
-            float mapSize = std::clamp(std::min(vp.w, vp.h) * 0.22f, 110.0f, 190.0f);
-            float sx = vp.x + vp.w - mapSize - 175.0f;
-            float sy = vp.y + 18.0f;
-            DrawRect(sx - 8, sy - 6, 152.0f, 30.0f, { 0.06f, 0.08f, 0.16f, 0.86f });
-            std::string stars;
-            for (int s = 0; s < 5; ++s) stars += (s < p.wantedStars ? "* " : ". ");
-            XMFLOAT4 col = escaping ? XMFLOAT4{ 0.65f, 0.85f, 1.0f, 1.0f } : XMFLOAT4{ 1.0f, 0.86f, 0.18f, 1.0f };
-            DrawText(sx, sy + 2, sc * 1.05f, stars, col);
+            XMFLOAT4 col = (s < p.wantedStars) ? XMFLOAT4{ 1.0f, 0.84f, 0.14f, 1.0f } : XMFLOAT4{ 0.28f, 0.30f, 0.36f, 0.65f };
+            DrawStar5(sx + 14.0f + s * 32.0f, sy + 16.0f, 12.5f, 5.2f, col);
         }
+        if (p.wantedStars == 1 && p.bustProgress > 0.02f)
+        {
+            DrawRect(sx - 8, sy + 36.0f, 174.0f, 14.0f, { 0.12f, 0.04f, 0.04f, 0.92f });
+            DrawRect(sx - 8, sy + 36.0f, 174.0f * p.bustProgress, 14.0f, { 0.96f, 0.22f, 0.20f, 1.0f });
+            DrawText(sx + 34.0f, sy + 37.0f, sc * 0.62f, "BUSTING...", { 1, 1, 1, 1 });
+        }
+    }
+
+    if (p.howToTipTimer > 0.0f && !p.howToTipText.empty())
+    {
+        float tw = std::min(vp.w - 40.0f, static_cast<float>(p.howToTipText.size()) * 6.2f * sc * 0.78f + 26.0f);
+        float tx = vp.x + (vp.w - tw) * 0.5f;
+        float ty = vp.y + vp.h - 86.0f;
+        DrawRect(tx, ty, tw, 28.0f, { 0.06f, 0.18f, 0.28f, 0.90f });
+        DrawRect(tx, ty, 4.0f, 28.0f, { 0.22f, 0.90f, 1.0f, 1.0f });
+        DrawText(tx + 12.0f, ty + 7.0f, sc * 0.76f, p.howToTipText, { 0.92f, 0.98f, 1.0f, 1.0f });
     }
 
     // LT Aim Reticle
@@ -826,8 +1022,8 @@ void HudRenderer::DrawPlayerViewportHud(
     // Record this player's vertex range with a scissor rect equal to their viewport,
     // so long toasts/menus can never bleed into another split-screen quadrant.
     HudRange rg;
-    rg.start = rangeStart;
-    rg.count = static_cast<UINT>(m_verts.size()) - rangeStart;
+    rg.start = m_curRangeStart;
+    rg.count = static_cast<UINT>(m_verts.size()) - m_curRangeStart;
     rg.rect.left = static_cast<LONG>(std::floor(std::max(0.0f, vp.x)));
     rg.rect.top = static_cast<LONG>(std::floor(std::max(0.0f, vp.y)));
     rg.rect.right = static_cast<LONG>(std::ceil(std::min(m_screenW, vp.x + vp.w)));
@@ -898,6 +1094,10 @@ void HudRenderer::EndFrame(ID3D11DeviceContext* ctx)
         for (const auto& rg : m_ranges)
         {
             if (rg.count == 0) continue;
+            ID3D11ShaderResourceView* tex = (rg.useMapTex && m_mapSRV) ? m_mapSRV.Get() : m_fontSRV.Get();
+            ID3D11SamplerState* smp = (rg.useMapTex && m_linearSampler) ? m_linearSampler.Get() : m_pointSampler.Get();
+            ctx->PSSetShaderResources(0, 1, &tex);
+            ctx->PSSetSamplers(0, 1, &smp);
             D3D11_RECT rc = rg.useScissor ? rg.rect : full;
             if (rc.right < rc.left) rc.right = rc.left;
             if (rc.bottom < rc.top) rc.bottom = rc.top;

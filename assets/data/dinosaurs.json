@@ -1,5 +1,5 @@
 {
-  "version": "2.2.0",
+  "version": "2.3.0",
   "stages": [
     {
       "name": "Infant",
@@ -42,7 +42,7 @@
       "targetHeight": 12.4,
       "baseHp": 260,
       "baseDamage": 28,
-      "baseSpeed": 15,
+      "baseSpeed": 3.2,
       "predator": false,
       "roarPitch": 0.62,
       "tint": [
@@ -57,8 +57,9 @@
         "Titan Aegis Plate"
       ],
       "canFly": false,
-      "saddleOffsetY": 4.55,
-      "saddleOffsetZ": 0.4
+      "saddleOffsetY": 6.1,
+      "saddleOffsetZ": 0.8,
+      "strideLength": 5.4
     },
     {
       "id": "trex",
@@ -67,7 +68,7 @@
       "targetHeight": 4.3,
       "baseHp": 220,
       "baseDamage": 48,
-      "baseSpeed": 18.5,
+      "baseSpeed": 5.2,
       "predator": true,
       "roarPitch": 0.72,
       "tint": [
@@ -82,8 +83,9 @@
         "Apex Tyrant Exo-Plate"
       ],
       "canFly": false,
-      "saddleOffsetY": 2.85,
-      "saddleOffsetZ": 0.1
+      "saddleOffsetY": 4.06,
+      "saddleOffsetZ": 0.15,
+      "strideLength": 4.2
     },
     {
       "id": "triceratops",
@@ -92,7 +94,7 @@
       "targetHeight": 2.9,
       "baseHp": 240,
       "baseDamage": 36,
-      "baseSpeed": 16.5,
+      "baseSpeed": 4.2,
       "predator": false,
       "roarPitch": 0.85,
       "tint": [
@@ -107,8 +109,9 @@
         "Fortress Horn Barding"
       ],
       "canFly": false,
-      "saddleOffsetY": 2.15,
-      "saddleOffsetZ": -0.15
+      "saddleOffsetY": 2.92,
+      "saddleOffsetZ": -0.35,
+      "strideLength": 3
     },
     {
       "id": "velociraptor",
@@ -117,7 +120,7 @@
       "targetHeight": 1.65,
       "baseHp": 130,
       "baseDamage": 34,
-      "baseSpeed": 22,
+      "baseSpeed": 6.5,
       "predator": true,
       "roarPitch": 1.48,
       "tint": [
@@ -132,8 +135,9 @@
         "Shadow Hunter Carbon"
       ],
       "canFly": false,
-      "saddleOffsetY": 1.35,
-      "saddleOffsetZ": 0
+      "saddleOffsetY": 1.32,
+      "saddleOffsetZ": -0.2,
+      "strideLength": 2.1
     },
     {
       "id": "stegosaurus",
@@ -142,7 +146,7 @@
       "targetHeight": 3.6,
       "baseHp": 230,
       "baseDamage": 38,
-      "baseSpeed": 15.5,
+      "baseSpeed": 3.6,
       "predator": false,
       "roarPitch": 0.8,
       "tint": [
@@ -157,8 +161,9 @@
         "Thagomizer Steel Guard"
       ],
       "canFly": false,
-      "saddleOffsetY": 2.55,
-      "saddleOffsetZ": -0.1
+      "saddleOffsetY": 3.22,
+      "saddleOffsetZ": -0.5,
+      "strideLength": 2.9
     },
     {
       "id": "pteranodon",
@@ -167,7 +172,7 @@
       "targetHeight": 2.2,
       "baseHp": 120,
       "baseDamage": 26,
-      "baseSpeed": 22.5,
+      "baseSpeed": 3,
       "predator": false,
       "roarPitch": 1.72,
       "tint": [
@@ -182,8 +187,9 @@
         "Stormwing Titanium"
       ],
       "canFly": true,
-      "saddleOffsetY": 1.25,
-      "saddleOffsetZ": 0.15
+      "saddleOffsetY": 1.26,
+      "saddleOffsetZ": 0.1,
+      "strideLength": 1.8
     },
     {
       "id": "spinosaurus",
@@ -192,7 +198,7 @@
       "targetHeight": 5.1,
       "baseHp": 235,
       "baseDamage": 52,
-      "baseSpeed": 19,
+      "baseSpeed": 5.2,
       "predator": true,
       "roarPitch": 0.68,
       "tint": [
@@ -207,8 +213,9 @@
         "Leviathan Scale Armor"
       ],
       "canFly": false,
-      "saddleOffsetY": 3.35,
-      "saddleOffsetZ": 0.15
+      "saddleOffsetY": 4.8,
+      "saddleOffsetZ": 0.18,
+      "strideLength": 4.6
     },
     {
       "id": "ankylosaurus",
@@ -217,7 +224,7 @@
       "targetHeight": 2.3,
       "baseHp": 290,
       "baseDamage": 40,
-      "baseSpeed": 14.5,
+      "baseSpeed": 3.6,
       "predator": false,
       "roarPitch": 0.76,
       "tint": [
@@ -232,8 +239,9 @@
         "Juggernaut Bastion Shell"
       ],
       "canFly": false,
-      "saddleOffsetY": 1.65,
-      "saddleOffsetZ": -0.05
+      "saddleOffsetY": 2.08,
+      "saddleOffsetZ": -0.3,
+      "strideLength": 2.2
     },
     {
       "id": "parasaurolophus",
@@ -242,7 +250,7 @@
       "targetHeight": 3.3,
       "baseHp": 175,
       "baseDamage": 24,
-      "baseSpeed": 20,
+      "baseSpeed": 6.5,
       "predator": false,
       "roarPitch": 1.18,
       "tint": [
@@ -257,8 +265,9 @@
         "Herdleader Vanguard Plate"
       ],
       "canFly": false,
-      "saddleOffsetY": 2.3,
-      "saddleOffsetZ": -0.1
+      "saddleOffsetY": 3.32,
+      "saddleOffsetZ": -0.4,
+      "strideLength": 3.2
     }
   ]
 }

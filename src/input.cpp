@@ -88,6 +88,7 @@ void InputManager::Poll(void* coreWindowPtr, float /*dt*/)
             m_players[i].btnRB = pressed(GamepadButtons::RightShoulder);
             m_players[i].btnMenu = pressed(GamepadButtons::Menu);
             m_players[i].btnView = pressed(GamepadButtons::View);
+            m_players[i].btnRS = pressed(GamepadButtons::RightThumbstick);
             m_players[i].dpadUp = pressed(GamepadButtons::DPadUp);
             m_players[i].dpadDown = pressed(GamepadButtons::DPadDown);
             m_players[i].dpadLeft = pressed(GamepadButtons::DPadLeft);
@@ -155,6 +156,8 @@ void InputManager::Poll(void* coreWindowPtr, float /*dt*/)
         if (kbEdge(8, VirtualKey::R)) { p0.btnRTClick = true; p0.holdRT = true; }
         if (kbEdge(9, VirtualKey::I)) p0.dpadUp = true;
         if (kbEdge(10, VirtualKey::C)) p0.dpadDown = true;
+        if (kbEdge(12, VirtualKey::V)) p0.btnRS = true;
+        if (kbEdge(13, VirtualKey::T)) p0.dpadRight = true;
         if (keyDown(VirtualKey::Control)) p0.holdLT = true;
 
         p0.moveX = std::clamp(p0.moveX, -1.0f, 1.0f);

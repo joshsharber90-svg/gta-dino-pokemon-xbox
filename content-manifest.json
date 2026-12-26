@@ -8,22 +8,45 @@
     {
       "path": "data/game_config.json",
       "version": "2.2.0",
-      "sha256": "e522a44c1fb3a016d35bdb0add31059d3ef6d1f35d46878cb950180c2461aebc"
+      "sha256": "8f9eff53848ca96cca2ed084a65789cf5797a41dc409e917f6428a3424878f73",
+      "size": 1088
     },
     {
       "path": "data/dinosaurs.json",
       "version": "2.2.0",
-      "sha256": "fc74479e97b2a9ec4dac136c11179e8928fb90df1aa2a58ef70673290771d261"
+      "sha256": "ab63056bb776462af2552b746da8dd1b2195de9420890853f050196b1ad0c64b",
+      "size": 5749
     },
     {
       "path": "data/shops.json",
       "version": "2.2.0",
-      "sha256": "c89dda167fab1e93ded5394f12683dbfc9283f885c734d2afd1e416bbbbd58aa"
+      "sha256": "c89dda167fab1e93ded5394f12683dbfc9283f885c734d2afd1e416bbbbd58aa",
+      "size": 3773
     },
     {
       "path": "data/quests.json",
       "version": "2.2.0",
-      "sha256": "179c346e53322b8d0160777468b7c1e3d1f67ed0fb41167caed90030366cc957"
+      "sha256": "546bc2dba707719aebb5d101b3dad82e21593d042daed25ecc9165549f9e8bf0",
+      "size": 2966
+    },
+    {
+      "path": "data/okc_layout.json",
+      "url": "https://raw.githubusercontent.com/jsharber85/gta-dino-pokemon-xbox/main/assets/data/okc_layout.json",
+      "sha256": "2e587243866c6b78afe12818defadfdc0e6bc9c968b4674bb23cbfda020a47f9",
+      "size": 14106
+    },
+    {
+      "path": "textures/okc_satellite.jpg",
+      "url": "https://raw.githubusercontent.com/jsharber85/gta-dino-pokemon-xbox/main/assets/textures/okc_satellite.jpg",
+      "sha256": "54d272f4b3a6fbd90a768be6070c94b198fbef11be5e9ac5463059ec31e1f39a",
+      "size": 464623
+    },
+    {
+      "path": "models/dino_egg.glb",
+      "url": "https://raw.githubusercontent.com/jsharber85/gta-dino-pokemon-xbox/main/assets/models/dino_egg.glb",
+      "sha256": "2f220f4132d482c10cd52f45801cdf930b1567f8d6a75100463c939d4d07aeba",
+      "size": 67068
     }
-  ]
+  ],
+  "version": "2.3.0"
 }

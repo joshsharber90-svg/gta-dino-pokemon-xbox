@@ -411,6 +411,28 @@ def run_pose(tn):
         8:  ((-0.95, 0.0, 0.0), 0.0),
     }
 
+def ride_pose(tn):
+    a = 2.0 * math.pi * tn
+    bob = 0.018 * math.sin(a)
+    # Facing -Z: negative X rot pitches thighs forward, positive X rot bends knees back!
+    # Lower hips by -0.38m so pelvis sits directly on the saddle seat!
+    return {
+        0: ((-0.08, 0.0, 0.0), -0.38 + bob),
+        1: ((-0.06, 0.0, 0.0), 0.0),
+        2: ((-0.05, 0.0, 0.0), 0.0),
+        4: (( 0.10, 0.0, 0.0), 0.0),
+        # Left & right thighs straddling the saddle (pitched forward & splayed outward)
+        9:  ((-1.10, 0.0, -0.42), 0.0),
+        10: (( 1.28, 0.0,  0.00), 0.0),
+        12: ((-1.10, 0.0,  0.42), 0.0),
+        13: (( 1.28, 0.0,  0.00), 0.0),
+        # Arms forward holding dinosaur reins
+        5:  ((-0.78 + 0.04 * math.sin(a), 0.0, -0.14), 0.0),
+        6:  ((-0.65, 0.0, 0.0), 0.0),
+        7:  ((-0.78 + 0.04 * math.sin(a), 0.0,  0.14), 0.0),
+        8:  ((-0.65, 0.0, 0.0), 0.0),
+    }
+
 def tpose(tn):
     return {}
 
@@ -418,6 +440,7 @@ ANIMS = [
     build_anim("Idle",  2.4, 25, idle_pose),
     build_anim("Walk",  0.90, 25, walk_pose),
     build_anim("Run",   0.58, 25, run_pose),
+    build_anim("Ride",  0.80, 17, ride_pose),
     build_anim("TPose", 0.50, 3,  tpose),
 ]
 

@@ -22,6 +22,8 @@ enum class StaticMatBucket
     LampPole,
     ArenaStone,
     GoldAccent,
+    Water,
+    RedAccent,
     Count
 };
 
@@ -107,6 +109,8 @@ private:
     ) const;
 
     GltfModel* GetSpeciesModel(const GameplayState& gp, int speciesIdx);
+    void DrawHeldWeapon(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11ShaderResourceView* fallbackWhite, const XMMATRIX& handWorld, ToolSlot tool, bool shadowPass) const;
+    void DrawDetailedVehicle(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11ShaderResourceView* fallbackWhite, const XMFLOAT3& pos, float yaw, float wheelSpin, const XMFLOAT4& bodyColor, bool isPolice, float sirenPhase, bool shadowPass) const;
 
     BatchedStaticMesh m_batches[static_cast<int>(StaticMatBucket::Count)];
     PbrMaterial m_materials[static_cast<int>(StaticMatBucket::Count)];
@@ -122,6 +126,7 @@ private:
     // Models
     GltfModel m_playerModel;
     GltfModel m_carModel;
+    GltfModel m_eggModel;
     std::unordered_map<std::string, std::unique_ptr<GltfModel>> m_dinoModels;
 
     int m_playerIdle = -1;

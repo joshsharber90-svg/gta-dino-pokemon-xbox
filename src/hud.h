@@ -46,6 +46,10 @@ private:
     void PushQuad(float x0, float y0, float x1, float y1, float u0, float v0, float u1, float v1, const XMFLOAT4& col);
     void DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, const PlayerState& p);
     void DrawMenuOverlay(const ViewportRect& vp, const GameplayState& gp, const PlayerState& p, const std::string& updaterStatus, float daySpeed);
+    void DrawStar5(float cx, float cy, float rOuter, float rInner, const XMFLOAT4& col);
+    void DrawButtonBadge(float x, float y, char letter, const XMFLOAT4& bgCol, float sc);
+    void DrawCutsceneOverlay(const ViewportRect& vp, const PlayerState& p);
+    void DrawMapImageQuad(const ViewportRect& vp, float x, float y, float w, float h, float u0, float v0, float u1, float v1);
 
     ComPtr<ID3D11VertexShader> m_vs;
     ComPtr<ID3D11PixelShader>  m_ps;
@@ -53,7 +57,9 @@ private:
     ComPtr<ID3D11Buffer>       m_cb;
     ComPtr<ID3D11Buffer>       m_vb;
     ComPtr<ID3D11ShaderResourceView> m_fontSRV;
+    ComPtr<ID3D11ShaderResourceView> m_mapSRV;
     ComPtr<ID3D11SamplerState> m_pointSampler;
+    ComPtr<ID3D11SamplerState> m_linearSampler;
     ComPtr<ID3D11BlendState>   m_alphaBlend;
     ComPtr<ID3D11DepthStencilState> m_noDepth;
     ComPtr<ID3D11RasterizerState> m_rsScissor;
@@ -65,7 +71,9 @@ private:
         UINT count = 0;
         D3D11_RECT rect = { 0, 0, 0, 0 };
         bool useScissor = false;
+        bool useMapTex = false;
     };
+    UINT m_curRangeStart = 0;
     std::vector<HudRange> m_ranges;
 
     static constexpr size_t MAX_HUD_VERTS = 32768;

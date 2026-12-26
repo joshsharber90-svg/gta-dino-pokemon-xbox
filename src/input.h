@@ -28,6 +28,7 @@ struct PlayerInputState
     bool btnRB = false;
     bool btnMenu = false;
     bool btnView = false;
+    bool btnRS = false;
     bool btnRTClick = false;
     bool dpadUp = false;
     bool dpadDown = false;

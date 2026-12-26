@@ -75,6 +75,8 @@ public:
     bool Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::string& path);
     int FindAnimation(const std::string& substr) const;
     void UpdateAnimation(int animIndex, float timeSec);
+    void ApplyUpperBodyPose(const UpperBodyPose& pose);
+    XMMATRIX GetJointWorldMatrix(const char* nameSubstr) const;
     void Draw(
         ID3D11DeviceContext* ctx,
         ID3D11Buffer* objectCB,

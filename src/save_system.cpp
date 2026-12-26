@@ -3,9 +3,9 @@
 #include "mini_json.h"
 #include <algorithm>
 
-// v2.2.0 save schema. Saves written before v2.2.0 (no "saveSchema" or < 220) are ignored so every
+// v2.2.0 save schema. Saves written before v2.2.0 (no "saveSchema" or < 230) are ignored so every
 // player starts fresh at the beginning when v2.2.0.0 is installed.
-static constexpr int kSaveSchemaVersion = 220;
+static constexpr int kSaveSchemaVersion = 230;
 
 bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, float timeOfDay)
 {

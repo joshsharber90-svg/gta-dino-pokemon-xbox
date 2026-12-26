@@ -537,6 +537,40 @@ void GltfModel::UpdateAnimation(int animIndex, float timeSec)
     ComputeWorldMatrices();
 }
 
+
+void GltfModel::ApplyUpperBodyPose(const UpperBodyPose& pose)
+{
+    if (!pose.active) return;
+    auto setRot = [&](const char* substr, const XMFLOAT3& euler) {
+        for (auto& n : m_nodes)
+        {
+            if (n.name.find(substr) != std::string::npos)
+            {
+                XMVECTOR q = XMQuaternionRotationRollPitchYaw(euler.x, euler.y, euler.z);
+                XMStoreFloat4(&n.animR, q);
+                break;
+            }
+        }
+    };
+    if (pose.chestEuler.x != 0.0f || pose.chestEuler.y != 0.0f || pose.chestEuler.z != 0.0f)
+        setRot("Chest", pose.chestEuler);
+    setRot("UpperArm_R", pose.armREuler);
+    setRot("ForeArm_R",  pose.foreArmREuler);
+    setRot("UpperArm_L", pose.armLEuler);
+    setRot("ForeArm_L",  pose.foreArmLEuler);
+    ComputeWorldMatrices();
+}
+
+XMMATRIX GltfModel::GetJointWorldMatrix(const char* nameSubstr) const
+{
+    for (const auto& n : m_nodes)
+    {
+        if (n.name.find(nameSubstr) != std::string::npos)
+            return XMLoadFloat4x4(&n.worldMatrix);
+    }
+    return XMMatrixIdentity();
+}
+
 void GltfModel::ComputeWorldMatrices()
 {
     std::function<void(int, const XMMATRIX&)> visit = [&](int idx, const XMMATRIX& parentWorld) {

@@ -18,6 +18,16 @@ enum class SfxId
     BattleHit,
     CoinReward,
     UiClick,
+    GunPistol,
+    GunShotgun,
+    GunRifle,
+    GunSniper,
+    RocketLaunch,
+    Explosion,
+    PoliceSiren,
+    DinoStomp,
+    MeleeSwing,
+    ReloadClick,
     Count
 };
 
@@ -41,7 +51,7 @@ private:
 
     Microsoft::WRL::ComPtr<IXAudio2> m_xaudio;
     IXAudio2MasteringVoice* m_master = nullptr;
-    static constexpr int VOICE_POOL_SIZE = 12;
+    static constexpr int VOICE_POOL_SIZE = 24;
     IXAudio2SourceVoice* m_voices[VOICE_POOL_SIZE] = {};
     int m_nextVoice = 0;
     bool m_ready = false;

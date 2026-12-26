@@ -1,4 +1,5 @@
 #include "city_world.h"
+#include "mini_json.h"
 #include "physics.h"
 #include <algorithm>
 #include <cmath>
@@ -98,6 +99,7 @@ void CityWorld::ResetGpuResources()
     // primitives/nodes when called again on an already-loaded model).
     m_playerModel = GltfModel{};
     m_carModel = GltfModel{};
+    m_eggModel = GltfModel{};
     m_dinoModels.clear();
     m_playerIdle = m_playerWalk = m_playerRun = -1;
 }
@@ -172,6 +174,18 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
         m.metallicFactor = 0.75f;
         m.roughnessFactor = 0.28f;
     }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::Water)];
+        m.baseColorFactor = { 0.14f, 0.46f, 0.62f, 0.88f };
+        m.metallicFactor = 0.22f;
+        m.roughnessFactor = 0.12f;
+    }
+    {
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::RedAccent)];
+        m.baseColorFactor = { 0.86f, 0.16f, 0.16f, 1.0f };
+        m.metallicFactor = 0.25f;
+        m.roughnessFactor = 0.38f;
+    }
 
     m_skySRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/sky_equirect.jpg"));
 
@@ -195,80 +209,139 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
     BucketBuild buckets[static_cast<int>(StaticMatBucket::Count)];
     m_colliders.clear();
 
-    // 3x Expanded Open-World City (720m x 720m) & Central Dinosaur Park Plaza
-    AddBatchedBox(buckets, StaticMatBucket::Asphalt, { 0, -0.25f, 0 }, { 720.0f, 0.5f, 720.0f }, false);
-    AddBatchedBox(buckets, StaticMatBucket::Grass,   { 0, 0.02f, 0 },  { 36.0f, 0.06f, 36.0f }, false);
-    // Central Dinosaur Park Plaza tiered fountain + benches
-    AddBatchedBox(buckets, StaticMatBucket::Concrete,   { 0, 0.10f, 0 }, { 9.0f, 0.20f, 9.0f }, false);
-    AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { 0, 0.55f, 0 }, { 5.2f, 0.70f, 5.2f }, true);
-    AddBatchedBox(buckets, StaticMatBucket::Glass,      { 0, 0.85f, 0 }, { 4.2f, 0.22f, 4.2f }, false);
-    AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { 0, 1.55f, 0 }, { 1.1f, 1.50f, 1.1f }, false);
-    for (float sgn : { -1.0f, 1.0f })
-    {
-        AddBatchedBox(buckets, StaticMatBucket::Bark, { sgn * 7.5f, 0.45f, 0.0f }, { 0.8f, 0.55f, 2.6f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Bark, { 0.0f, 0.45f, sgn * 7.5f }, { 2.6f, 0.55f, 0.8f }, false);
-    }
+    // ================================================================
+    // REAL OKLAHOMA CITY 3D WORLD (1000m x 1000m, aligned 1:1 with okc_satellite.jpg!)
+    // ================================================================
+    AddBatchedBox(buckets, StaticMatBucket::Asphalt, { 0, -0.25f, 0 }, { 1040.0f, 0.5f, 1040.0f }, false);
 
-    // Additional Neighborhood Parks across the 3x expanded city
-    XMFLOAT2 extraParks[] = {
-        {  140.0f,  140.0f }, // Northeast Botanical Park
-        { -140.0f,  140.0f }, // Northwest Dino Meadow
-        {  140.0f, -140.0f }, // Southeast Riverside Park
-        { -180.0f,   20.0f }, // Westside Commons
-        {  220.0f,   10.0f }  // Eastgate Green
-    };
-    for (const auto& ep : extraParks)
+    // Major OKC Arterials (Broadway Ave, Sheridan Ave, Robinson Ave, I-40 / I-35 corridors)
+    const float okcAvenues[] = { -360.0f, -240.0f, -120.0f, 0.0f, 120.0f, 240.0f, 360.0f };
+    for (float av : okcAvenues)
     {
-        AddBatchedBox(buckets, StaticMatBucket::Grass,    { ep.x, 0.02f, ep.y }, { 48.0f, 0.06f, 48.0f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Concrete, { ep.x, 0.07f, ep.y + 25.0f }, { 52.0f, 0.14f, 3.5f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Concrete, { ep.x, 0.07f, ep.y - 25.0f }, { 52.0f, 0.14f, 3.5f }, false);
-    }
-
-    // Sidewalks framing the central park
-    AddBatchedBox(buckets, StaticMatBucket::Concrete, { 0, 0.07f,  20.0f }, { 42.0f, 0.14f, 4.0f }, false);
-    AddBatchedBox(buckets, StaticMatBucket::Concrete, { 0, 0.07f, -20.0f }, { 42.0f, 0.14f, 4.0f }, false);
-    AddBatchedBox(buckets, StaticMatBucket::Concrete, {  20.0f, 0.07f, 0 }, { 4.0f, 0.14f, 42.0f }, false);
-    AddBatchedBox(buckets, StaticMatBucket::Concrete, { -20.0f, 0.07f, 0 }, { 4.0f, 0.14f, 42.0f }, false);
-
-    // Road lane markings across inner ring (+/-28), mid boulevards (+/-112), and outer ring (+/-216)
-    const float avenues[] = { -216.0f, -112.0f, -28.0f, 28.0f, 112.0f, 216.0f };
-    for (float av : avenues)
-    {
-        for (float p = -310.0f; p <= 310.0f; p += 16.0f)
+        for (float p = -450.0f; p <= 450.0f; p += 20.0f)
         {
-            if (std::fabs(av) < 35.0f && std::fabs(p) < 25.0f) continue;
-            AddBatchedBox(buckets, StaticMatBucket::PaintYellow, { p, 0.015f, av }, { 5.0f, 0.02f, 0.25f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::PaintYellow, { av, 0.015f, p }, { 0.25f, 0.02f, 5.0f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::PaintYellow, { p, 0.015f, av }, { 6.0f, 0.02f, 0.28f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::PaintYellow, { av, 0.015f, p }, { 0.28f, 0.02f, 6.0f }, false);
         }
     }
-    // Crosswalks
-    for (float s = -2.4f; s <= 2.4f; s += 1.2f)
+
+    // 1. DEVON TOWER (-275, -305): Iconic ~145m tapering faceted silver-blue glass skyscraper!
     {
-        AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { s, 0.015f,  28.0f }, { 0.55f, 0.02f, 5.2f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { s, 0.015f, -28.0f }, { 0.55f, 0.02f, 5.2f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::PaintWhite, {  28.0f, 0.015f, s }, { 5.2f, 0.02f, 0.55f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { -28.0f, 0.015f, s }, { 5.2f, 0.02f, 0.55f }, false);
+        float x = gp.devonTowerPos.x, z = gp.devonTowerPos.z;
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 0.25f, z },  { 46.0f, 0.5f, 46.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 6.0f, z },   { 36.0f, 12.0f, 32.0f }, true);
+        AddBatchedBox(buckets, StaticMatBucket::Glass,      { x, 38.0f, z },  { 28.0f, 54.0f, 24.0f }, true);
+        AddBatchedBox(buckets, StaticMatBucket::Glass,      { x, 84.0f, z },  { 23.0f, 42.0f, 19.5f }, true);
+        AddBatchedBox(buckets, StaticMatBucket::Glass,      { x, 122.0f, z }, { 17.5f, 36.0f, 15.0f }, true);
+        AddBatchedBox(buckets, StaticMatBucket::LampGlow,   { x, 143.0f, z }, { 15.0f, 6.0f, 12.5f }, false);
+        for (float fx : { -12.0f, 0.0f, 12.0f })
+            AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { x + fx, 72.0f, z + 12.2f }, { 0.8f, 134.0f, 0.7f }, false);
     }
 
-    // 4 Shops with glass storefronts & gold signs (including City Armory Weapon Shop!)
-    struct ShopBuilding { float x, z; };
-    ShopBuilding shopBldgs[4] = {
-        { -20.0f,  26.0f }, // Dino Mart
-        {  22.0f,  26.0f }, // Armor Forge
-        { -20.0f, -26.0f }, // Tool & Saddle Shop
-        {  22.0f, -26.0f }  // City Armory (Weapons)
-    };
-    for (const auto& sb : shopBldgs)
+    // 2. MYRIAD BOTANICAL GARDENS & CRYSTAL BRIDGE (-305, -155)
     {
-        float frontDir = (sb.z > 0 ? -1.0f : 1.0f);
-        AddBatchedBox(buckets, StaticMatBucket::Brick,      { sb.x, 3.5f, sb.z }, { 11.0f, 7.0f, 8.0f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { sb.x, 7.25f, sb.z }, { 11.5f, 0.5f, 8.5f }, false); // roof cornice
-        AddBatchedBox(buckets, StaticMatBucket::Glass,      { sb.x, 2.1f, sb.z + frontDir * 4.08f }, { 7.8f, 3.2f, 0.16f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { sb.x, 3.85f, sb.z + frontDir * 4.65f }, { 8.8f, 0.28f, 1.35f }, false); // storefront awning
-        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { sb.x, 4.9f, sb.z + frontDir * 4.22f }, { 8.6f, 0.85f, 0.35f }, false); // shop sign
+        float x = gp.myriadPos.x, z = gp.myriadPos.z;
+        AddBatchedBox(buckets, StaticMatBucket::Grass,      { x, 0.03f, z }, { 76.0f, 0.08f, 72.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Water,      { x, 0.09f, z + 10.0f }, { 38.0f, 0.10f, 22.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Glass,      { x, 6.5f, z + 10.0f }, { 34.0f, 10.5f, 11.5f }, true);
+        AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { x, 12.0f, z + 10.0f }, { 35.0f, 0.6f, 12.0f }, false);
+        for (float rx = -14.0f; rx <= 14.0f; rx += 7.0f)
+            AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { x + rx, 6.5f, z + 10.0f }, { 0.55f, 11.2f, 12.2f }, false);
     }
 
-    // 2 Quest Boards
+    // 3. SCISSORTAIL PARK & SKYDANCE BRIDGE (-195, 140 / -195, 195)
+    {
+        float x = gp.scissortailPos.x, z = gp.scissortailPos.z;
+        AddBatchedBox(buckets, StaticMatBucket::Grass,      { x, 0.03f, z }, { 96.0f, 0.08f, 92.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Water,      { x - 18.0f, 0.08f, z - 12.0f }, { 32.0f, 0.08f, 20.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x + 16.0f, 1.0f, z - 14.0f }, { 22.0f, 2.0f, 14.0f }, true);
+        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x + 16.0f, 7.5f, z - 14.0f }, { 24.0f, 0.7f, 15.0f }, false);
+        float bx = x, bz = 195.0f;
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { bx, 4.5f, bz }, { 12.0f, 0.8f, 52.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { bx - 5.0f, 14.0f, bz }, { 1.4f, 20.0f, 38.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { bx + 5.0f, 18.0f, bz - 4.0f }, { 1.4f, 28.0f, 30.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::LampGlow,   { bx, 28.5f, bz - 4.0f }, { 12.5f, 1.2f, 4.0f }, false);
+    }
+
+    // 4. BRICKTOWN & BRICKTOWN CANAL (272, -60)
+    {
+        float x = gp.bricktownPos.x, z = gp.bricktownPos.z;
+        AddBatchedBox(buckets, StaticMatBucket::Water,      { x, 0.06f, z }, { 16.0f, 0.12f, 210.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x - 11.0f, 0.35f, z }, { 6.0f, 0.7f, 212.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x + 11.0f, 0.35f, z }, { 6.0f, 0.7f, 212.0f }, false);
+        for (float bz : { z - 58.0f, z, z + 58.0f })
+        {
+            AddBatchedBox(buckets, StaticMatBucket::Brick,      { x, 1.2f, bz }, { 26.0f, 0.7f, 7.5f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x, 2.2f, bz - 3.6f }, { 26.0f, 0.5f, 0.4f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x, 2.2f, bz + 3.6f }, { 26.0f, 0.5f, 0.4f }, false);
+        }
+        for (float wz : { z - 70.0f, z - 20.0f, z + 35.0f })
+        {
+            AddBatchedBox(buckets, StaticMatBucket::Brick,      { x + 32.0f, 7.5f, wz }, { 24.0f, 15.0f, 34.0f }, true);
+            AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x + 32.0f, 15.4f, wz }, { 25.0f, 0.8f, 35.0f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::RedAccent,  { x + 19.8f, 4.2f, wz }, { 0.5f, 1.2f, 18.0f }, false);
+        }
+    }
+
+    // 5. PAYCOM CENTER (BATTLE ARENA at -45, 45)
+    {
+        float x = gp.arenaCenter.x, z = gp.arenaCenter.z;
+        float r = gp.arenaRadius;
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 0.08f, z }, { r * 2.25f, 0.16f, r * 2.25f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { x, 0.16f, z }, { r * 1.75f, 0.14f, r * 1.75f }, false);
+        const int segs = 16;
+        for (int s = 0; s < segs; ++s)
+        {
+            if (s == 0 || s == 4 || s == 8 || s == 12) continue;
+            float a = (static_cast<float>(s) / segs) * 6.28318f;
+            float wx = x + std::cos(a) * (r + 3.0f);
+            float wz = z + std::sin(a) * (r + 3.0f);
+            AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { wx, 8.5f, wz }, { 11.5f, 17.0f, 11.5f }, true);
+            AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { wx, 17.5f, wz }, { 12.2f, 1.2f, 12.2f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampGlow,   { wx, 13.0f, wz }, { 12.0f, 0.8f, 12.0f }, false);
+        }
+    }
+
+    // 6. AUTOMOBILE ALLEY (10, -410)
+    for (int i = -2; i <= 2; ++i)
+    {
+        float sx = gp.autoAlleyPos.x + i * 26.0f;
+        float sz = gp.autoAlleyPos.z - 22.0f;
+        AddBatchedBox(buckets, StaticMatBucket::Brick,      { sx, 6.0f, sz }, { 20.0f, 12.0f, 16.0f }, true);
+        AddBatchedBox(buckets, StaticMatBucket::Glass,      { sx, 2.5f, sz + 8.1f }, { 15.0f, 4.2f, 0.25f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::RedAccent,  { sx, 6.8f, sz + 8.4f }, { 12.0f, 1.4f, 0.45f }, false);
+    }
+
+    // 7. SOUTH OKC — WD DISTRIBUTING (807 SE 83RD ST at 40, 375)
+    {
+        float x = gp.wdShopPos.x, z = gp.wdShopPos.z;
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 0.06f, z }, { 64.0f, 0.12f, 56.0f }, false);
+        for (float px = -18.0f; px <= 18.0f; px += 4.5f)
+            AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { x + px, 0.13f, z - 19.0f }, { 0.22f, 0.02f, 5.2f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 5.2f, z + 6.0f }, { 38.0f, 10.4f, 22.0f }, true);
+        AddBatchedBox(buckets, StaticMatBucket::Brick,      { x, 1.8f, z - 5.15f }, { 38.2f, 3.6f, 0.35f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::RedAccent,  { x, 10.2f, z - 5.2f }, { 38.6f, 0.9f, 0.5f }, false);
+        for (float bx : { -11.0f, 0.0f, 11.0f })
+        {
+            AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { x + bx, 2.7f, z - 5.25f }, { 6.2f, 5.2f, 0.25f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampGlow,   { x + bx, 5.9f, z - 5.35f }, { 1.4f, 0.35f, 0.35f }, false);
+        }
+        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x, 12.2f, z - 4.8f }, { 20.0f, 2.4f, 0.6f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::RedAccent,  { x - 24.0f, 2.2f, z - 22.0f }, { 5.8f, 3.2f, 0.7f }, true);
+        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x - 24.0f, 3.9f, z - 22.0f }, { 6.2f, 0.5f, 0.85f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Bark,       { x + 23.0f, 1.1f, z + 6.0f }, { 3.2f, 2.2f, 3.2f }, true);
+        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x + 23.0f, 1.3f, z + 11.5f }, { 3.8f, 2.6f, 2.8f }, true);
+    }
+
+    // 8. 4 OKC Shops & 2 Quest Boards
+    for (const auto& sh : gp.shops)
+    {
+        float x = sh.worldPos.x, z = sh.worldPos.z;
+        AddBatchedBox(buckets, StaticMatBucket::Brick,      { x, 3.5f, z - 6.0f }, { 11.0f, 7.0f, 8.0f }, true);
+        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 7.25f, z - 6.0f }, { 11.6f, 0.5f, 8.6f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Glass,      { x, 2.1f, z - 1.92f }, { 7.8f, 3.2f, 0.16f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x, 4.9f, z - 1.80f }, { 8.8f, 0.9f, 0.35f }, false);
+    }
     for (int i = 0; i < 2; ++i)
     {
         XMFLOAT3 qp = gp.questBoardPos[i];
@@ -276,103 +349,50 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
         AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { qp.x, 2.7f, qp.z }, { 2.6f, 0.35f, 0.45f }, false);
     }
 
-    // City skyline buildings across outer blocks (leaving room for Arena at (-68,-68) and House Plot at (46,34))
-    struct Bldg { float x, z, w, h, d; bool brick; };
-    Bldg bldgs[] = {
-        { -52,  46, 18, 22, 16, true  }, { -26,  52, 16, 30, 14, false }, {   4,  52, 18, 20, 16, true  },
-        {  72,  48, 20, 28, 18, false }, {  74,  12, 16, 24, 18, true  }, {  74, -22, 18, 34, 16, false },
-        {  54, -56, 20, 26, 18, true  }, {  16, -54, 18, 32, 16, false }, { -18, -54, 16, 22, 16, true  },
-        { -74,  18, 18, 28, 18, false }, { -74, -18, 18, 24, 16, true  }, {  52,  -4, 14, 18, 14, true  }
-    };
-    for (const auto& b : bldgs)
+    // 9. REAL OKC BUILDINGS FROM assets/data/okc_layout.json (91 real buildings!)
     {
-        StaticMatBucket bodyMat = b.brick ? StaticMatBucket::Brick : StaticMatBucket::Concrete;
-        // Ground-floor lobby podium + main tower + cornice parapet + rooftop HVAC / mechanical penthouse!
-        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { b.x, 2.2f, b.z }, { b.w + 0.6f, 4.4f, b.d + 0.6f }, false);
-        AddBatchedBox(buckets, bodyMat, { b.x, b.h * 0.5f, b.z }, { b.w, b.h, b.d }, true);
-        AddBatchedBox(buckets, StaticMatBucket::Concrete, { b.x, b.h + 0.35f, b.z }, { b.w + 0.55f, 0.7f, b.d + 0.55f }, false);
-        // Rooftop HVAC & mechanical penthouse (still leaves flat space for Pteranodon landings!)
-        AddBatchedBox(buckets, StaticMatBucket::LampPole, { b.x - b.w * 0.25f, b.h + 1.3f, b.z - b.d * 0.22f }, { 3.2f, 1.6f, 2.8f }, false);
-        if (b.h >= 28.0f)
-            AddBatchedBox(buckets, StaticMatBucket::PaintYellow, { b.x + b.w * 0.14f, b.h + 0.75f, b.z + b.d * 0.12f }, { 5.2f, 0.08f, 5.2f }, false); // helipad pad!
-        // Reflective glass curtain bands on upper floors
-        for (float y = 6.0f; y < b.h - 2.0f; y += 5.0f)
-            AddBatchedBox(buckets, StaticMatBucket::Glass, { b.x, y, b.z }, { b.w + 0.16f, 1.9f, b.d + 0.16f }, false);
-    }
-
-    // Expanded outer city districts across the 3x map (Downtown North, Midtown East, Industrial South, Suburbs West)
-    // Deterministic human-scale city blocks avoiding avenues (+/-28, +/-112, +/-216), parks, Arena (-68,-68), and House Plot (46,34)
-    const float blockCenters[] = { -268.0f, -164.0f, -70.0f, 70.0f, 164.0f, 268.0f };
-    int bSeed = 0;
-    for (float bx : blockCenters)
-    {
-        for (float bz : blockCenters)
+        std::string layoutRaw;
+        mjson::Value layoutRoot;
+        if (AssetResolver::ReadTextFile(resolver.Resolve("data/okc_layout.json"), layoutRaw) && mjson::Parse(layoutRaw, layoutRoot))
         {
-            ++bSeed;
-            // Skip inner core (already hand-crafted above)
-            if (std::fabs(bx) < 95.0f && std::fabs(bz) < 95.0f) continue;
-            // Skip extra neighborhood parks
-            bool nearPark = false;
-            for (const auto& ep : extraParks)
+            const auto& bArr = layoutRoot.Get("buildings");
+            if (bArr.IsArray())
             {
-                if (std::fabs(bx - ep.x) < 42.0f && std::fabs(bz - ep.y) < 42.0f) { nearPark = true; break; }
-            }
-            if (nearPark) continue;
-
-            // Sidewalk pad for this city block
-            AddBatchedBox(buckets, StaticMatBucket::Concrete, { bx, 0.06f, bz }, { 54.0f, 0.12f, 54.0f }, false);
-
-            // Place 2 varied human-scale buildings per outer block
-            for (int sub = 0; sub < 2; ++sub)
-            {
-                int hHash = (bSeed * 31 + sub * 17) & 0xFF;
-                float ox = (sub == 0) ? -12.0f : 12.0f;
-                float oz = ((bSeed + sub) % 2 == 0) ? -8.0f : 8.0f;
-                float bw = 15.0f + static_cast<float>(hHash % 7);
-                float bd = 14.0f + static_cast<float>((hHash >> 2) % 7);
-                // Taller skyscrapers in North/East Downtown, mid-rise brick in South/West
-                bool downtown = (bz > 90.0f || bx > 90.0f);
-                float bh = downtown ? (24.0f + static_cast<float>(hHash % 24)) : (12.0f + static_cast<float>(hHash % 14));
-                bool isBrick = ((bSeed + sub) % 3 != 0);
-
-                AddBatchedBox(buckets, isBrick ? StaticMatBucket::Brick : StaticMatBucket::Concrete,
-                    { bx + ox, bh * 0.5f, bz + oz }, { bw, bh, bd }, true);
-                if (bh >= 18.0f)
+                for (const auto& bv : bArr.aVal)
                 {
-                    for (float y = 6.0f; y < bh - 3.0f; y += 6.0f)
-                        AddBatchedBox(buckets, StaticMatBucket::Glass, { bx + ox, y, bz + oz }, { bw + 0.14f, 1.8f, bd + 0.14f }, false);
+                    float bx = bv.Get("x").AsFloat(0.0f);
+                    float bz = bv.Get("z").AsFloat(0.0f);
+                    float bw = std::clamp(bv.Get("w").AsFloat(16.0f), 8.0f, 64.0f);
+                    float bd = std::clamp(bv.Get("d").AsFloat(16.0f), 8.0f, 64.0f);
+                    float bh = std::clamp(bv.Get("h").AsFloat(14.0f), 7.0f, 120.0f);
+                    if (physics::Dist2D({ bx, 0, bz }, gp.arenaCenter) < gp.arenaRadius + 16.0f) continue;
+                    if (physics::Dist2D({ bx, 0, bz }, gp.wdShopPos) < 38.0f) continue;
+                    if (physics::Dist2D({ bx, 0, bz }, gp.devonTowerPos) < 32.0f) continue;
+                    if (physics::Dist2D({ bx, 0, bz }, { 0.0f, 0.0f, -136.0f }) < 24.0f) continue;
+
+                    std::string matStr = bv.Get("mat").AsString("concrete");
+                    StaticMatBucket bMat = (matStr == "brick") ? StaticMatBucket::Brick :
+                                           (matStr == "glass" ? StaticMatBucket::Glass : StaticMatBucket::Concrete);
+                    AddBatchedBox(buckets, bMat, { bx, bh * 0.5f, bz }, { bw, bh, bd }, true);
+                    AddBatchedBox(buckets, StaticMatBucket::Concrete, { bx, bh + 0.45f, bz }, { bw + 0.8f, 0.9f, bd + 0.8f }, false);
+                    if (bh >= 18.0f)
+                        AddBatchedBox(buckets, StaticMatBucket::Glass, { bx, bh * 0.52f, bz }, { bw + 0.28f, bh * 0.68f, bd * 0.72f }, false);
+                    if (bh >= 12.0f)
+                        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { bx, bh + 1.8f, bz }, { bw * 0.35f, 2.2f, bd * 0.35f }, false);
+                    if (matStr == "brick")
+                        AddBatchedBox(buckets, StaticMatBucket::RedAccent, { bx, 3.6f, bz + bd * 0.5f + 0.45f }, { bw * 0.65f, 0.35f, 1.1f }, false);
                 }
             }
         }
     }
 
-    // 4x Colosseum Dinosaur Battle Arena at (-68, 0, -68)
+    // Streetlights along OKC boulevards (turn on at dusk/night)
+    for (float p = -360.0f; p <= 360.0f; p += 60.0f)
     {
-        XMFLOAT3 ac = gp.arenaCenter;
-        float ar = gp.arenaRadius;
-        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { ac.x, 0.05f, ac.z }, { ar * 2.0f, 0.1f, ar * 2.0f }, false);
-        const int segs = 16;
-        for (int i = 0; i < segs; ++i)
+        for (float av : { -120.0f, 0.0f, 120.0f })
         {
-            float ang = (static_cast<float>(i) / segs) * 6.2831853f;
-            // Wide open entrance archways on ALL 4 sides (N, S, E, W) so kids can walk/ride right in!
-            if (i == 0 || i == 4 || i == 8 || i == 12) continue;
-            float wx = ac.x + std::cos(ang) * ar;
-            float wz = ac.z + std::sin(ang) * ar;
-            // Tiered stadium wall + upper stands
-            AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { wx, 4.5f, wz }, { 9.5f, 9.0f, 4.5f }, true);
-            AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { wx, 9.3f, wz }, { 9.8f, 0.7f, 4.8f }, false);
-        }
-    }
-
-    // Streetlights along inner & mid avenues (emissive turns on at dusk/night)
-    for (float p = -224.0f; p <= 224.0f; p += 48.0f)
-    {
-        XMFLOAT2 lampPts[4] = { { p, 22.5f }, { p, -22.5f }, { p, 106.5f }, { p, -106.5f } };
-        for (const auto& lp : lampPts)
-        {
-            AddBatchedBox(buckets, StaticMatBucket::LampPole, { lp.x, 3.2f, lp.y }, { 0.25f, 6.4f, 0.25f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::LampGlow, { lp.x, 6.5f, lp.y }, { 0.85f, 0.4f, 0.85f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { p, 3.2f, av + 10.0f }, { 0.25f, 6.4f, 0.25f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampGlow, { p, 6.5f, av + 10.0f }, { 0.85f, 0.4f, 0.85f }, false);
         }
     }
 
@@ -402,6 +422,7 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
     m_playerRun  = m_playerModel.FindAnimation("run");
 
     m_carModel.Load(device, ctx, resolver.Resolve("models/car_concept.glb"));
+    m_eggModel.Load(device, ctx, resolver.Resolve("models/dino_egg.glb"));
 
     for (const auto& sp : gp.species)
     {
@@ -444,7 +465,7 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
         float sx = c.waypoints[prevWp].x + (c.waypoints[c.nextWp].x - c.waypoints[prevWp].x) * t;
         float sz = c.waypoints[prevWp].y + (c.waypoints[c.nextWp].y - c.waypoints[prevWp].y) * t;
         c.pos = { sx, 0.16f, sz };
-        c.maxSpeed = 9.0f + (i % 5) * 1.4f;
+        c.maxSpeed = 14.0f + (i % 5) * 0.65f;
         c.currentSpeed = c.maxSpeed * 0.6f;
         c.tint = carTints[i % 8];
         m_cars.push_back(std::move(c));
@@ -701,6 +722,117 @@ static HumanAppearance MakePedAppearance(size_t idx, const XMFLOAT4& jacketTint)
     return a;
 }
 
+void CityWorld::DrawHeldWeapon(
+    ID3D11DeviceContext* ctx,
+    ID3D11Buffer* objectCB,
+    ID3D11ShaderResourceView* fallbackWhite,
+    const XMMATRIX& handWorld,
+    ToolSlot tool,
+    bool shadowPass) const
+{
+    PbrMaterial woodMat;  woodMat.baseColorFactor  = { 0.46f, 0.28f, 0.14f, 1.0f }; woodMat.roughnessFactor = 0.78f;
+    PbrMaterial metalMat; metalMat.baseColorFactor = { 0.24f, 0.26f, 0.29f, 1.0f }; metalMat.metallicFactor = 0.82f; metalMat.roughnessFactor = 0.30f;
+    PbrMaterial steelMat; steelMat.baseColorFactor = { 0.72f, 0.75f, 0.80f, 1.0f }; steelMat.metallicFactor = 0.90f; steelMat.roughnessFactor = 0.22f;
+    PbrMaterial oliveMat; oliveMat.baseColorFactor = { 0.25f, 0.34f, 0.20f, 1.0f }; oliveMat.roughnessFactor = 0.65f;
+    PbrMaterial ropeMat;  ropeMat.baseColorFactor  = { 0.80f, 0.66f, 0.42f, 1.0f }; ropeMat.roughnessFactor = 0.85f;
+
+    switch (tool)
+    {
+    case ToolSlot::Axe:
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.06f, 0.72f, 0.06f) * XMMatrixTranslation(0, 0.24f, 0.06f) * handWorld, woodMat, shadowPass);
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.05f, 0.22f, 0.24f) * XMMatrixTranslation(0, 0.56f, 0.12f) * handWorld, steelMat, shadowPass);
+        break;
+    case ToolSlot::Pickaxe:
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.06f, 0.76f, 0.06f) * XMMatrixTranslation(0, 0.25f, 0.06f) * handWorld, woodMat, shadowPass);
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.07f, 0.09f, 0.52f) * XMMatrixTranslation(0, 0.60f, 0.06f) * handWorld, steelMat, shadowPass);
+        break;
+    case ToolSlot::TamingRope:
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.24f, 0.08f, 0.24f) * XMMatrixTranslation(0, 0.08f, 0.18f) * handWorld, ropeMat, shadowPass);
+        break;
+    case ToolSlot::TranqBow:
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.06f, 0.95f, 0.14f) * XMMatrixTranslation(0, 0.15f, 0.16f) * handWorld, woodMat, shadowPass);
+        break;
+    case ToolSlot::Sword:
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.05f, 0.20f, 0.05f) * XMMatrixTranslation(0, 0.06f, 0.04f) * handWorld, woodMat, shadowPass);
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.22f, 0.05f, 0.06f) * XMMatrixTranslation(0, 0.18f, 0.04f) * handWorld, metalMat, shadowPass);
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.04f, 0.88f, 0.09f) * XMMatrixTranslation(0, 0.64f, 0.04f) * handWorld, steelMat, shadowPass);
+        break;
+    case ToolSlot::Pistol:
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.06f, 0.16f, 0.09f) * XMMatrixTranslation(0, 0.04f, 0.04f) * handWorld, metalMat, shadowPass);
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.06f, 0.08f, 0.28f) * XMMatrixTranslation(0, 0.12f, 0.14f) * handWorld, metalMat, shadowPass);
+        break;
+    case ToolSlot::Shotgun:
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.08f, 0.11f, 0.42f) * XMMatrixTranslation(0, 0.08f, 0.02f) * handWorld, woodMat, shadowPass);
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.07f, 0.08f, 0.68f) * XMMatrixTranslation(0, 0.12f, 0.36f) * handWorld, metalMat, shadowPass);
+        break;
+    case ToolSlot::AssaultRifle:
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.08f, 0.13f, 0.78f) * XMMatrixTranslation(0, 0.10f, 0.26f) * handWorld, metalMat, shadowPass);
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.05f, 0.22f, 0.09f) * XMMatrixTranslation(0, -0.02f, 0.28f) * handWorld, metalMat, shadowPass);
+        break;
+    case ToolSlot::SniperRifle:
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.07f, 0.11f, 1.18f) * XMMatrixTranslation(0, 0.10f, 0.42f) * handWorld, metalMat, shadowPass);
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.06f, 0.07f, 0.32f) * XMMatrixTranslation(0, 0.19f, 0.24f) * handWorld, steelMat, shadowPass);
+        break;
+    case ToolSlot::RocketLauncher:
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.18f, 0.18f, 1.32f) * XMMatrixTranslation(0.06f, 0.16f, 0.28f) * handWorld, oliveMat, shadowPass);
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.22f, 0.22f, 0.18f) * XMMatrixTranslation(0.06f, 0.16f, 0.94f) * handWorld, metalMat, shadowPass);
+        break;
+    default:
+        break;
+    }
+}
+
+void CityWorld::DrawDetailedVehicle(
+    ID3D11DeviceContext* ctx,
+    ID3D11Buffer* objectCB,
+    ID3D11ShaderResourceView* fallbackWhite,
+    const XMFLOAT3& pos,
+    float yaw,
+    float wheelSpin,
+    const XMFLOAT4& bodyColor,
+    bool isPolice,
+    float sirenPhase,
+    bool shadowPass) const
+{
+    XMMATRIX base = XMMatrixRotationY(yaw) * XMMatrixTranslation(pos.x, pos.y, pos.z);
+    PbrMaterial bodyMat; bodyMat.baseColorFactor = isPolice ? XMFLOAT4{ 0.10f, 0.12f, 0.16f, 1.0f } : bodyColor; bodyMat.metallicFactor = 0.55f; bodyMat.roughnessFactor = 0.28f;
+    PbrMaterial whiteMat; whiteMat.baseColorFactor = { 0.94f, 0.95f, 0.97f, 1.0f }; whiteMat.metallicFactor = 0.35f; whiteMat.roughnessFactor = 0.30f;
+    PbrMaterial glassMat; glassMat.baseColorFactor = { 0.14f, 0.22f, 0.30f, 1.0f }; glassMat.metallicFactor = 0.2f; glassMat.roughnessFactor = 0.10f;
+    PbrMaterial tireMat;  tireMat.baseColorFactor  = { 0.10f, 0.10f, 0.11f, 1.0f }; tireMat.roughnessFactor = 0.88f;
+    PbrMaterial rimMat;   rimMat.baseColorFactor   = { 0.78f, 0.80f, 0.84f, 1.0f }; rimMat.metallicFactor = 0.85f; rimMat.roughnessFactor = 0.25f;
+    PbrMaterial headMat;  headMat.baseColorFactor  = { 1.0f, 0.96f, 0.80f, 1.0f }; headMat.emissiveBoost = 2.2f;
+    PbrMaterial tailMat;  tailMat.baseColorFactor  = { 0.96f, 0.12f, 0.10f, 1.0f }; tailMat.emissiveBoost = 1.8f;
+
+    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.92f, 0.62f, 4.45f) * XMMatrixTranslation(0, 0.62f, 0) * base, bodyMat, shadowPass);
+    if (isPolice)
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.96f, 0.56f, 1.85f) * XMMatrixTranslation(0, 0.64f, -0.05f) * base, whiteMat, shadowPass);
+    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.66f, 0.58f, 2.10f) * XMMatrixTranslation(0, 1.18f, -0.18f) * base, isPolice ? whiteMat : bodyMat, shadowPass);
+    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.58f, 0.44f, 2.16f) * XMMatrixTranslation(0, 1.17f, -0.18f) * base, glassMat, shadowPass);
+    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.88f, 0.22f, 0.10f) * XMMatrixTranslation(0, 0.58f, 2.24f) * base, tireMat, shadowPass);
+    for (float sx : { -0.68f, 0.68f })
+    {
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.36f, 0.16f, 0.08f) * XMMatrixTranslation(sx, 0.66f, 2.24f) * base, headMat, shadowPass);
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.38f, 0.16f, 0.08f) * XMMatrixTranslation(sx, 0.68f, -2.24f) * base, tailMat, shadowPass);
+    }
+    for (float wx : { -0.96f, 0.96f })
+    {
+        for (float wz : { -1.35f, 1.35f })
+        {
+            XMMATRIX wm = XMMatrixRotationX(wheelSpin) * XMMatrixTranslation(wx, 0.36f, wz) * base;
+            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.28f, 0.68f, 0.68f) * wm, tireMat, shadowPass);
+            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.31f, 0.34f, 0.34f) * wm, rimMat, shadowPass);
+        }
+    }
+    if (isPolice && !shadowPass)
+    {
+        bool flashA = (std::sin(sirenPhase) >= 0.0f);
+        PbrMaterial redL;  redL.baseColorFactor  = { 1.0f, 0.08f, 0.08f, 1.0f }; redL.emissiveBoost  = 4.5f;
+        PbrMaterial blueL; blueL.baseColorFactor = { 0.10f, 0.42f, 1.0f, 1.0f }; blueL.emissiveBoost = 4.5f;
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.56f, 0.16f, 0.28f) * XMMatrixTranslation(-0.34f, 1.54f, -0.15f) * base, flashA ? redL : blueL, false);
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.56f, 0.16f, 0.28f) * XMMatrixTranslation( 0.34f, 1.54f, -0.15f) * base, flashA ? blueL : redL, false);
+    }
+}
+
 void CityWorld::Draw(
     ID3D11DeviceContext* ctx,
     ID3D11Buffer* objectCB,
@@ -764,11 +896,20 @@ void CityWorld::Draw(
             }
         }
 
-        // Hidden Eggs
+        // Hidden Realistic Speckled Dinosaur Egg Nests (dino_egg.glb in twig nest ring!)
         for (const auto& eg : gp.eggs)
         {
             if (eg.collected) continue;
-            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.65f, 0.85f, 0.65f) * XMMatrixTranslation(eg.pos.x, 0.45f, eg.pos.z), m_materials[static_cast<int>(StaticMatBucket::GoldAccent)], shadowPass);
+            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.25f, 0.16f, 1.25f) * XMMatrixTranslation(eg.pos.x, 0.08f, eg.pos.z), m_materials[static_cast<int>(StaticMatBucket::Bark)], shadowPass);
+            if (m_eggModel.IsLoaded())
+            {
+                XMMATRIX ew = XMMatrixScaling(0.95f, 0.95f, 0.95f) * XMMatrixTranslation(eg.pos.x, 0.12f, eg.pos.z);
+                m_eggModel.Draw(ctx, objectCB, boneCB, ew, fallbackWhite, shadowPass, false, { 1, 1, 1, 1 });
+            }
+            else
+            {
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.55f, 0.78f, 0.55f) * XMMatrixTranslation(eg.pos.x, 0.45f, eg.pos.z), m_materials[static_cast<int>(StaticMatBucket::ArenaStone)], shadowPass);
+            }
         }
 
         // Buildable Player House Plot (stages 0..3)
@@ -783,36 +924,30 @@ void CityWorld::Draw(
             DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(6.0f, 3.2f, 6.0f) * XMMatrixTranslation(hp.x, 6.0f, hp.z), m_materials[static_cast<int>(StaticMatBucket::GoldAccent)], shadowPass);
     }
 
-    // 3. Traffic Cars (supports both opaque body and transparent glass windshield passes!)
-    if (m_carModel.IsLoaded())
+    // 3. Detailed Multi-Part Street Traffic Cars
+    if (!transparentPass)
     {
         for (const auto& car : m_cars)
-        {
-            XMMATRIX w = XMMatrixScaling(1.0f, 1.0f, 1.0f) * XMMatrixRotationY(car.yaw) * XMMatrixTranslation(car.pos.x, car.pos.y, car.pos.z);
-            m_carModel.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, car.tint);
-        }
+            DrawDetailedVehicle(ctx, objectCB, fallbackWhite, car.pos, car.yaw, car.currentSpeed * 0.45f, car.tint, false, 0.0f, shadowPass);
     }
 
-    // 4. Sidewalk Pedestrians (distance-culled at 125m from nearest active player for locked 60 FPS!)
+    // 4. GTA 5 Interactive Pedestrians (walk, flee, fight-back, KO pose!)
     if (m_playerModel.IsLoaded())
     {
-        for (size_t pedIdx = 0; pedIdx < m_peds.size(); ++pedIdx)
+        for (size_t pedIdx = 0; pedIdx < gp.pedestrians.size(); ++pedIdx)
         {
-            const auto& ped = m_peds[pedIdx];
+            const auto& ped = gp.pedestrians[pedIdx];
             bool nearAny = false;
             for (int pi = 0; pi < activePlayers; ++pi)
-            {
-                if (physics::Dist2D(ped.pos, gp.players[pi].pos) < (shadowPass ? 75.0f : 125.0f))
-                {
-                    nearAny = true;
-                    break;
-                }
-            }
+                if (physics::Dist2D(ped.pos, gp.players[pi].pos) < (shadowPass ? 75.0f : 125.0f)) { nearAny = true; break; }
             if (!nearAny) continue;
-            m_playerModel.UpdateAnimation(m_playerWalk >= 0 ? m_playerWalk : 0, ped.animTime);
-            XMMATRIX w = XMMatrixRotationY(ped.yaw + 3.14159f) * XMMatrixTranslation(ped.pos.x, ped.pos.y, ped.pos.z);
-            HumanAppearance pa = MakePedAppearance(pedIdx, ped.tint);
-            m_playerModel.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, { 1, 1, 1, 1 }, &pa);
+            int pAnim = (ped.state == PedState::Flee || ped.state == PedState::Fight) ? (m_playerRun >= 0 ? m_playerRun : m_playerWalk) : (m_playerWalk >= 0 ? m_playerWalk : 0);
+            m_playerModel.UpdateAnimation(pAnim >= 0 ? pAnim : 0, ped.animTime);
+            XMMATRIX ko = (ped.state == PedState::KnockedOut) ? (XMMatrixRotationX(1.52f) * XMMatrixTranslation(0, 0.25f, 0)) : XMMatrixIdentity();
+            XMMATRIX w = ko * XMMatrixRotationY(ped.yaw + 3.14159f) * XMMatrixTranslation(ped.pos.x, ped.pos.y, ped.pos.z);
+            HumanAppearance pa = MakePedAppearance(pedIdx, { 1, 1, 1, 1 });
+            XMFLOAT4 pTint = (ped.hitFlashTimer > 0.0f) ? XMFLOAT4{ 1.4f, 0.65f, 0.65f, 1.0f } : XMFLOAT4{ 1, 1, 1, 1 };
+            m_playerModel.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, pTint, &pa);
         }
     }
 
@@ -910,24 +1045,8 @@ void CityWorld::Draw(
             bool flashA = (std::sin(pu.sirenPhase) >= 0.0f);
             if (pu.isCruiser)
             {
-                if (m_carModel.IsLoaded())
-                {
-                    XMMATRIX cw = XMMatrixRotationY(pu.yaw) * XMMatrixTranslation(pu.pos.x, 0.16f, pu.pos.z);
-                    m_carModel.Draw(ctx, objectCB, boneCB, cw, fallbackWhite, shadowPass, transparentPass, { 0.85f, 0.90f, 1.05f, 1.0f });
-                }
-                if (!transparentPass && !shadowPass)
-                {
-                    float lx = std::cos(pu.yaw) * 0.38f;
-                    float lz = -std::sin(pu.yaw) * 0.38f;
-                    DrawUnitBox(ctx, objectCB, fallbackWhite,
-                        XMMatrixScaling(0.42f, 0.18f, 0.28f) * XMMatrixRotationY(pu.yaw)
-                        * XMMatrixTranslation(pu.pos.x + lx, 1.58f, pu.pos.z + lz),
-                        flashA ? redLight : blueLight, false);
-                    DrawUnitBox(ctx, objectCB, fallbackWhite,
-                        XMMatrixScaling(0.42f, 0.18f, 0.28f) * XMMatrixRotationY(pu.yaw)
-                        * XMMatrixTranslation(pu.pos.x - lx, 1.58f, pu.pos.z - lz),
-                        flashA ? blueLight : redLight, false);
-                }
+                if (!transparentPass)
+                    DrawDetailedVehicle(ctx, objectCB, fallbackWhite, { pu.pos.x, 0.0f, pu.pos.z }, pu.yaw, pu.animTime * 4.0f, { 0.10f, 0.12f, 0.16f, 1.0f }, true, pu.sirenPhase, shadowPass);
             }
             else
             {
@@ -1048,6 +1167,46 @@ void CityWorld::Draw(
             int anim = mounted ? (m_playerIdle >= 0 ? m_playerIdle : 0)
                                : (p.isMoving ? (m_playerWalk >= 0 ? m_playerWalk : 0) : (m_playerIdle >= 0 ? m_playerIdle : 0));
             m_playerModel.UpdateAnimation(anim, p.animTime);
+
+            UpperBodyPose ubp;
+            int magIdx = GameplayState::GetWeaponMagIndex(p.equippedTool);
+            if (p.reloadTimer > 0.0f)
+            {
+                ubp.active = true;
+                ubp.armREuler = { -0.75f, 0.35f, 0.0f };
+                ubp.foreArmREuler = { -0.65f, 0.0f, 0.0f };
+                ubp.armLEuler = { -0.85f, -0.35f, 0.0f };
+            }
+            else if (magIdx >= 0)
+            {
+                ubp.active = true;
+                float kick = p.weaponRecoil * 0.38f;
+                float aimLift = p.isAiming ? -1.42f : -1.05f;
+                ubp.armREuler = { aimLift - kick, 0.0f, 0.0f };
+                ubp.foreArmREuler = { -0.18f, 0.0f, 0.0f };
+                ubp.armLEuler = { aimLift * 0.85f - kick * 0.5f, -0.32f, 0.0f };
+            }
+            else if (p.attackFlash > 0.0f)
+            {
+                ubp.active = true;
+                float sw = std::sin((0.25f - p.attackFlash) * 18.0f) * 1.4f;
+                ubp.armREuler = { -1.25f + sw, 0.15f, 0.0f };
+                ubp.chestEuler = { 0.12f, sw * 0.25f, 0.0f };
+            }
+            else if (p.careActionTimer > 0.0f)
+            {
+                ubp.active = true;
+                ubp.armREuler = { -1.1f + std::sin(p.careActionTimer * 12.0f) * 0.25f, 0.0f, 0.0f };
+            }
+            else if (mounted)
+            {
+                ubp.active = true;
+                ubp.chestEuler = { 0.14f, 0.0f, 0.0f };
+                ubp.armREuler = { -0.85f, 0.18f, 0.0f };
+                ubp.armLEuler = { -0.85f, -0.18f, 0.0f };
+            }
+            if (ubp.active) m_playerModel.ApplyUpperBodyPose(ubp);
+
             XMFLOAT3 riderPos = p.pos;
             XMMATRIX bank = XMMatrixIdentity();
             if (mounted)
@@ -1059,7 +1218,21 @@ void CityWorld::Draw(
             XMMATRIX downed = (p.respawnTimer > 0.0f) ? (XMMatrixRotationX(1.52f) * XMMatrixTranslation(0.0f, 0.28f, 0.0f)) : XMMatrixIdentity();
             XMMATRIX w = downed * bank * XMMatrixRotationY(p.yaw + 3.14159f) * XMMatrixTranslation(riderPos.x, riderPos.y, riderPos.z);
             HumanAppearance playerApp = MakePlayerAppearance(p);
-            m_playerModel.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, { 1, 1, 1, 1 }, &playerApp);
+            if (!(p.cameraMode == 3 && !shadowPass))
+                m_playerModel.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, { 1, 1, 1, 1 }, &playerApp);
+
+            if (!transparentPass && p.equippedTool != ToolSlot::HandsRoar && p.respawnTimer <= 0.0f)
+            {
+                XMMATRIX handW = XMMatrixTranslation(0.32f, 1.18f, 0.28f) * bank * XMMatrixRotationY(p.yaw) * XMMatrixTranslation(riderPos.x, riderPos.y, riderPos.z);
+                DrawHeldWeapon(ctx, objectCB, fallbackWhite, handW, p.equippedTool, shadowPass);
+            }
+
+            if (mounted && !transparentPass)
+            {
+                PbrMaterial sadMat; sadMat.baseColorFactor = { 0.44f, 0.24f, 0.12f, 1.0f }; sadMat.roughnessFactor = 0.72f;
+                XMMATRIX sw = XMMatrixScaling(0.85f, 0.22f, 1.05f) * bank * XMMatrixRotationY(p.yaw) * XMMatrixTranslation(riderPos.x, riderPos.y + 0.06f, riderPos.z);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, sw, sadMat, shadowPass);
+            }
 
             // Per-player 3D Hat Style (1=Baseball Cap, 2=Beanie, 3=Cowboy Hat)
             if (p.hatStyle > 0 && !transparentPass)
@@ -1157,6 +1330,44 @@ void CityWorld::Draw(
                 XMMATRIX w = XMMatrixScaling(sc, sc, sc) * XMMatrixRotationY(nf.yaw) * XMMatrixTranslation(nf.pos.x, 0.0f, nf.pos.z);
                 mdl->Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, { 1.18f, 0.76f, 0.74f, 1.0f });
             }
+        }
+    }
+
+    // 7. Combat & Destruction VFX: Muzzle Flashes, Tracers, Flying 3D RPG Rockets, Dust, Sparks & Multi-Stage Explosions!
+    if (!shadowPass && !transparentPass)
+    {
+        PbrMaterial flashMat; flashMat.baseColorFactor = { 1.0f, 0.90f, 0.38f, 1.0f }; flashMat.emissiveBoost = 5.5f;
+        for (const auto& mf : gp.muzzleFlashes)
+            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(mf.size, mf.size, mf.size) * XMMatrixTranslation(mf.pos.x, mf.pos.y, mf.pos.z), flashMat, false);
+
+        for (const auto& bt : gp.bulletTracers)
+        {
+            PbrMaterial trMat; trMat.baseColorFactor = bt.color; trMat.emissiveBoost = bt.isRocket ? 4.2f : 3.2f;
+            float yaw = std::atan2(bt.vel.x, bt.vel.z);
+            float thick = bt.isRocket ? 0.22f : 0.07f;
+            DrawUnitBox(ctx, objectCB, fallbackWhite,
+                XMMatrixScaling(thick, thick, bt.length) * XMMatrixRotationY(yaw) * XMMatrixTranslation(bt.pos.x, bt.pos.y, bt.pos.z),
+                trMat, false);
+        }
+
+        for (const auto& sp : gp.impactSparks)
+        {
+            PbrMaterial spMat; spMat.baseColorFactor = sp.color; spMat.emissiveBoost = 3.5f;
+            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(sp.size, sp.size, sp.size) * XMMatrixTranslation(sp.pos.x, sp.pos.y, sp.pos.z), spMat, false);
+        }
+
+        PbrMaterial dustMat; dustMat.baseColorFactor = { 0.72f, 0.68f, 0.62f, 1.0f }; dustMat.roughnessFactor = 0.95f;
+        for (const auto& dp : gp.dustPlumes)
+            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(dp.size, dp.size * 0.85f, dp.size) * XMMatrixTranslation(dp.pos.x, dp.pos.y, dp.pos.z), dustMat, false);
+
+        for (const auto& ex : gp.explosions)
+        {
+            float t = std::clamp(ex.age / std::max(ex.maxAge, 0.1f), 0.0f, 1.0f);
+            float r = ex.maxRadius * (0.25f + t * 0.85f) * (1.0f - t * 0.35f);
+            PbrMaterial fireMat;
+            fireMat.baseColorFactor = (t < 0.45f) ? XMFLOAT4{ 1.0f, 0.62f, 0.12f, 1.0f } : XMFLOAT4{ 0.32f, 0.28f, 0.26f, 1.0f };
+            fireMat.emissiveBoost = (t < 0.45f) ? 5.0f : 0.4f;
+            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(r, r * 0.9f, r) * XMMatrixTranslation(ex.pos.x, ex.pos.y + r * 0.35f, ex.pos.z), fireMat, false);
         }
     }
 }
