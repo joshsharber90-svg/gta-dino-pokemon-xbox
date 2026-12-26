@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 #include "d3d_types.h"
 #include <vector>
 

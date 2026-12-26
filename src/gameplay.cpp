@@ -4354,13 +4354,13 @@ void GameplayState::UpdatePlayer(
             float mx = 0.0f, mz = 0.0f, spd = kDiffSpeed[diff];
             if (diff >= 2 && nBots > 1)
             {
-                float flankAng = (static_cast<float>(bi) / static_cast<float>(nBots)) * 6.28318f + totalTime * (diff == 3 ? 0.55f : 0.32f);
+                float flankAng = (static_cast<float>(bi) / static_cast<float>(nBots)) * 6.28318f + nf.animTime * (diff == 3 ? 0.55f : 0.32f);
                 float flankR = (nf.attackTimer > 0.65f) ? 8.5f : 4.2f;
                 float fdx = (p.pos.x + std::cos(flankAng) * flankR) - nf.pos.x;
                 float fdz = (p.pos.z + std::sin(flankAng) * flankR) - nf.pos.z;
                 float fd = std::sqrt(fdx * fdx + fdz * fdz);
                 if (fd > 0.6f) { mx += (fdx / fd) * spd; mz += (fdz / fd) * spd; }
-                if (p.attackAnimTimer > 0.05f && dToP < 9.5f) { float ev = (bi % 2 == 0) ? 1.0f : -1.0f; mx += sx * spd * 0.85f * ev; mz += sz * spd * 0.85f * ev; }
+                if (p.swingAnimTimer > 0.05f && dToP < 9.5f) { float ev = (bi % 2 == 0) ? 1.0f : -1.0f; mx += sx * spd * 0.85f * ev; mz += sz * spd * 0.85f * ev; }
             }
             else if (diff == 1)
             {
@@ -4511,7 +4511,7 @@ void GameplayState::ExecuteTrade(AudioEngine& audio)
         int newRide = -1;
         for (size_t i = 0; i < owner.dinos.size(); ++i)
         {
-            if (i < mask.size() && mask[i]) { if (owner.ridingDinoIdx == static_cast<int>(i)) { owner.ridingDinoIdx = -1; owner.flying = false; owner.pos.y = 0.0f; } sent.push_back(owner.dinos[i]); }
+            if (i < mask.size() && mask[i]) { if (owner.ridingDinoIdx == static_cast<int>(i)) { owner.ridingDinoIdx = -1; owner.isFlying = false; owner.pos.y = 0.0f; } sent.push_back(owner.dinos[i]); }
             else { if (owner.ridingDinoIdx == static_cast<int>(i)) newRide = static_cast<int>(kept.size()); kept.push_back(owner.dinos[i]); }
         }
         owner.ridingDinoIdx = newRide;
@@ -4613,7 +4613,7 @@ void GameplayState::UpdateDinoRace(float dt, int activePlayers, const std::vecto
         {
             ar.yaw = std::atan2(dx, dz);
             XMFLOAT3 nxt = { ar.pos.x + (dx / dist) * ar.speed * dt, 0.0f, ar.pos.z + (dz / dist) * ar.speed * dt };
-            ar.pos = physics::ResolveSweptCircleVsAABBs(ar.pos, nxt, 1.4f, colliders);
+            physics::ResolveSweptCircleVsAABBs(ar.pos, nxt, 1.4f, colliders); ar.pos = nxt;
             ar.animTime += (ar.speed / GetDinoStrideLength(ar.speciesIdx, 2)) * dt;
         }
     }
@@ -4679,7 +4679,7 @@ void GameplayState::InitBuyableHouses()
 // ============================================================================
 // v2.4: Bareback Bucking / Rodeo Taming Mini-Game!
 // ============================================================================
-bool GameplayState::UpdateBarebackTaming(PlayerState& p, const PlayerInput& in, float dt, float totalTime, const std::vector<AABB>& colliders, AudioEngine& audio)
+bool GameplayState::UpdateBarebackTaming(PlayerState& p, const PlayerInputState& in, float dt, float totalTime, const std::vector<AABB>& colliders, AudioEngine& audio)
 {
     if (p.tamingWildIdx < 0 || p.tamingWildIdx >= static_cast<int>(wildDinos.size())) { p.tamingWildIdx = -1; return false; }
     WildDino& wd = wildDinos[p.tamingWildIdx];
@@ -4699,9 +4699,9 @@ bool GameplayState::UpdateBarebackTaming(PlayerState& p, const PlayerInput& in, 
 
     // Wild dino bucks & charges wildly across the street (solidly colliding with buildings!)
     wd.yaw += p.tameBuckDir * (apex ? 1.6f : 1.15f) * dt;
-    float chargeSpd = std::clamp(sp.speed * 0.72f, 6.5f, 13.0f);
+    float chargeSpd = std::clamp(sp.baseSpeed * 0.72f, 6.5f, 13.0f);
     XMFLOAT3 nxt = { wd.pos.x + std::sin(wd.yaw) * chargeSpd * dt, 0.0f, wd.pos.z + std::cos(wd.yaw) * chargeSpd * dt };
-    wd.pos = physics::ResolveSweptCircleVsAABBs(wd.pos, nxt, std::clamp(sp.targetHeight * 0.35f, 0.9f, 2.2f), colliders);
+    physics::ResolveSweptCircleVsAABBs(wd.pos, nxt, std::clamp(sp.targetHeight * 0.35f, 0.9f, 2.2f), colliders); wd.pos = nxt;
     wd.moveSpeed = chargeSpd;
     wd.animTime += (chargeSpd / GetDinoStrideLength(wd.speciesIdx, 2)) * dt;
     wd.buckPitch = 0.28f * std::sin(totalTime * 12.0f);
@@ -4816,7 +4816,7 @@ void GameplayState::UpdateWildDinoEcosystem(float dt, float totalTime, int activ
                 float spd = (wd.ropedTimer > 0.0f) ? 3.0f : 9.2f;
                 XMFLOAT3 rawNext = { wd.pos.x + std::sin(wd.yaw) * spd * dt, 0.0f, wd.pos.z + std::cos(wd.yaw) * spd * dt };
                 float rad = IsSpeciesHeavy(wd.speciesIdx) ? 1.8f : 1.0f;
-                XMFLOAT3 resPos = physics::ResolveSweptCircleVsAABBs(wd.pos, rawNext, rad, colliders);
+                XMFLOAT3 resPos = rawNext; physics::ResolveSweptCircleVsAABBs(wd.pos, resPos, rad, colliders);
                 // Clumsy building wall crash! Stops solidly outside wall + localized damage + 1.2s dizzy stagger!
                 if (IsSpeciesHeavy(wd.speciesIdx) && physics::Dist2D(rawNext, resPos) > 0.14f)
                 {

@@ -1,4 +1,6 @@
 #pragma once
+#include <algorithm>
+#include <cmath>
 #include "asset_resolver.h"
 #include "audio.h"
 #include "d3d_types.h"
@@ -419,7 +421,7 @@ struct GameConfig
     float predatorChaseSpeed = 10.5f;
     int   trafficCount = 14;
     int   pedestrianCount = 64;
-    float dayLengthSeconds = 600.0f;
+    float dayLengthSeconds = 3600.0f;
     float dinoCrashMinSpeed = 6.5f;
     float buildingMaxHp = 100.0f;
     float crewArrivalSeconds = 15.0f;
@@ -450,7 +452,6 @@ struct GameConfig
     int   dinoReviveBaseCost = 150;
     int   dinoRevivePerLevelCost = 25;
     float upgradeCostScale = 1.0f;
-    float dayLengthSeconds = 3600.0f; // 1 in-game day = 1 real-time hour (strictly linear day & night!)
     bool  goreEffects = true;
 };
 
@@ -653,6 +654,20 @@ struct QuestProgress
 };
 
 
+enum class WeatherKind { Clear = 0, PartlyCloudy = 1, Overcast = 2, Rain = 3, Thunderstorm = 4 };
+
+struct WeatherState
+{
+    WeatherKind kind = WeatherKind::Clear;
+    WeatherKind nextKind = WeatherKind::PartlyCloudy;
+    float timer = 360.0f;
+    float rainIntensity = 0.0f;
+    float wetness = 0.0f;
+    float overcast = 0.0f;
+    float lightningFlash = 0.0f;
+    float thunderTimer = 14.0f;
+};
+
 struct TradeOffer
 {
     std::vector<bool> dinoMask;
@@ -782,7 +797,7 @@ public:
     void InitBuyableHouses();
     void SpawnAutoAlleyDealershipCars();
     void UpdateWildDinoEcosystem(float dt, float totalTime, int activePlayers, const std::vector<AABB>& colliders, AudioEngine& audio);
-    bool UpdateBarebackTaming(PlayerState& p, const PlayerInput& in, float dt, float totalTime, const std::vector<AABB>& colliders, AudioEngine& audio);
+    bool UpdateBarebackTaming(PlayerState& p, const PlayerInputState& in, float dt, float totalTime, const std::vector<AABB>& colliders, AudioEngine& audio);
     void UpdateOklahomaWeather(float dt, float totalTime, AudioEngine& audio);
 
     XMFLOAT3 raceStartPos = { 0.0f, 0.0f, 180.0f };
