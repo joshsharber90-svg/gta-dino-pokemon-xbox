@@ -155,9 +155,9 @@
     {
       "path": "models/soldier.glb",
       "version": "3.0.0",
-      "sha256": "b633070eeed938143b44a765de4c0427a56389c02b30d08d8298d8cf73500121",
-      "size": 5768292,
-      "bytes": 5768292
+      "sha256": "1c4b9ebd2e9b16eeac01258cc700e49f4ded232deb941d3dc27381e8caeea45d",
+      "size": 6143828,
+      "bytes": 6143828
     },
     {
       "path": "models/stegosaurus.glb",

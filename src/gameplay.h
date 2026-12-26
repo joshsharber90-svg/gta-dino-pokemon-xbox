@@ -183,6 +183,17 @@ struct Pedestrian
     int hairIdx = 0;
     int jacketIdx = 0;
     int pantsIdx = 0;
+    bool isCelebrity = false;
+    std::string celebName;
+    std::string celebLine;
+    int celebHatStyle = 0; // 0=none, 1=cap, 2=beanie, 3=cowboy, 4=retro afro
+    bool celebCustomColors = false;
+    XMFLOAT4 celebSkin   = { 0.88f, 0.70f, 0.56f, 1.0f };
+    XMFLOAT4 celebHair   = { 0.16f, 0.11f, 0.08f, 1.0f };
+    XMFLOAT4 celebJacket = { 0.22f, 0.26f, 0.31f, 1.0f };
+    XMFLOAT4 celebPants  = { 0.17f, 0.26f, 0.40f, 1.0f };
+    XMFLOAT4 celebShoes  = { 0.20f, 0.14f, 0.10f, 1.0f };
+    float celebGreetCooldown = 0.0f;
 };
 
 struct EggPickup
@@ -592,7 +603,8 @@ enum class PromptKind
     ExitArena,
     HouseSafe,
     InteriorInteract,
-    OpenModGarage
+    OpenModGarage,
+    GreetCelebrity
 };
 
 struct CutsceneBeat

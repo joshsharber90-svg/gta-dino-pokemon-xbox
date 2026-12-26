@@ -1822,8 +1822,42 @@ void CityWorld::Draw(
             XMMATRIX ko = (ped.state == PedState::KnockedOut) ? (XMMatrixRotationX(1.52f) * XMMatrixTranslation(0, 0.25f, 0)) : XMMatrixIdentity();
             XMMATRIX w = ko * XMMatrixRotationY(ped.yaw + 3.14159f) * XMMatrixTranslation(ped.pos.x, ped.pos.y, ped.pos.z);
             HumanAppearance pa = MakePedAppearance(pedIdx, { 1, 1, 1, 1 });
+            if (ped.celebCustomColors)
+            {
+                pa.skin = ped.celebSkin; pa.hair = ped.celebHair;
+                pa.jacket = ped.celebJacket; pa.pants = ped.celebPants; pa.shoes = ped.celebShoes;
+            }
             XMFLOAT4 pTint = (ped.hitFlashTimer > 0.0f) ? XMFLOAT4{ 1.4f, 0.65f, 0.65f, 1.0f } : XMFLOAT4{ 1, 1, 1, 1 };
             m_playerModel.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, pTint, &pa);
+            if (ped.celebHatStyle > 0 && !transparentPass && ped.state != PedState::KnockedOut)
+            {
+                PbrMaterial chMat;
+                chMat.roughnessFactor = (ped.celebHatStyle == 4) ? 0.88f : 0.72f;
+                XMMATRIX hBase = XMMatrixRotationY(ped.yaw) * XMMatrixTranslation(ped.pos.x, ped.pos.y, ped.pos.z);
+                if (ped.celebHatStyle == 1)
+                {
+                    chMat.baseColorFactor = pa.jacket;
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.24f, 0.11f, 0.25f) * XMMatrixTranslation(0.0f, 1.77f, 0.0f) * hBase, chMat, shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.22f, 0.03f, 0.16f) * XMMatrixTranslation(0.0f, 1.73f, 0.15f) * hBase, chMat, shadowPass);
+                }
+                else if (ped.celebHatStyle == 2)
+                {
+                    chMat.baseColorFactor = pa.jacket;
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.23f, 0.14f, 0.24f) * XMMatrixTranslation(0.0f, 1.79f, 0.0f) * hBase, chMat, shadowPass);
+                }
+                else if (ped.celebHatStyle == 3)
+                {
+                    chMat.baseColorFactor = { 0.22f, 0.15f, 0.10f, 1.0f };
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.44f, 0.03f, 0.48f) * XMMatrixTranslation(0.0f, 1.74f, 0.0f) * hBase, chMat, shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.22f, 0.14f, 0.25f) * XMMatrixTranslation(0.0f, 1.82f, 0.0f) * hBase, chMat, shadowPass);
+                }
+                else if (ped.celebHatStyle == 4)
+                {
+                    chMat.baseColorFactor = pa.hair;
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.32f, 0.22f, 0.32f) * XMMatrixTranslation(0.0f, 1.79f, -0.01f) * hBase, chMat, shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.26f, 0.26f, 0.26f) * XMMatrixTranslation(0.0f, 1.82f, -0.01f) * hBase, chMat, shadowPass);
+                }
+            }
         }
     }
 

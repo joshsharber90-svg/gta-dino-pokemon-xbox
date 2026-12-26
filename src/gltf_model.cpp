@@ -744,13 +744,13 @@ XMMATRIX GltfModel::GetRightHandWorldMatrix(const XMMATRIX& modelRootWorld) cons
 {
     // Exact right-hand palm center in ForearmR local space (matches soldier.glb)
     XMMATRIX forearmW = GetJointWorldMatrix("ForearmR");
-    return XMMatrixTranslation(-0.014f, -0.275f, -0.015f) * forearmW * modelRootWorld;
+    return XMMatrixTranslation(-0.016f, -0.201f, 0.172f) * forearmW * modelRootWorld;
 }
 
 XMMATRIX GltfModel::GetLeftHandWorldMatrix(const XMMATRIX& modelRootWorld) const
 {
     XMMATRIX forearmW = GetJointWorldMatrix("ForearmL");
-    return XMMatrixTranslation(0.014f, -0.275f, -0.015f) * forearmW * modelRootWorld;
+    return XMMatrixTranslation(0.016f, -0.201f, 0.172f) * forearmW * modelRootWorld;
 }
 
 void GltfModel::ComputeWorldMatrices()

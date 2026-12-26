@@ -1729,6 +1729,76 @@ void GameplayState::InitPedestrians()
         ped.nextWp = static_cast<size_t>(i % 4);
         pedestrians.push_back(std::move(ped));
     }
+
+    // v3.0: Celebrities scattered through OKC (The Jackson 5, Tech N9ne, and 14 iconic stars!)
+    struct CelebDef {
+        const char* name;
+        const char* line;
+        float x, z, roamHalf;
+        int hatStyle;
+        XMFLOAT4 skin, hair, jacket, pants, shoes;
+    };
+    static const CelebDef kCelebs[] = {
+        // The Jackson 5 — grouped together in Scissortail Park promenade in coordinated retro stage outfits!
+        { "Michael Jackson (Jackson 5)", "Michael Jackson: 'Hee-hee! ABC, easy as 1-2-3 in OKC!'",
+          -192.0f, 136.0f, 10.0f, 4, {0.56f,0.38f,0.26f,1}, {0.06f,0.05f,0.05f,1}, {0.82f,0.12f,0.16f,1}, {0.94f,0.94f,0.92f,1}, {0.10f,0.10f,0.12f,1} },
+        { "Jackie Jackson (Jackson 5)",  "Jackie Jackson: 'The Jackson 5 are tearing up Scissortail Park!'",
+          -195.5f, 139.0f, 10.0f, 4, {0.48f,0.31f,0.21f,1}, {0.06f,0.05f,0.05f,1}, {0.48f,0.16f,0.74f,1}, {0.94f,0.94f,0.92f,1}, {0.10f,0.10f,0.12f,1} },
+        { "Tito Jackson (Jackson 5)",    "Tito Jackson: 'Keep that funky guitar groove rolling, OKC!'",
+          -188.5f, 139.0f, 10.0f, 4, {0.45f,0.29f,0.19f,1}, {0.06f,0.05f,0.05f,1}, {0.10f,0.62f,0.66f,1}, {0.94f,0.94f,0.92f,1}, {0.10f,0.10f,0.12f,1} },
+        { "Jermaine Jackson (Jackson 5)","Jermaine Jackson: 'Nothing beats harmonies and dinosaurs!'",
+          -194.0f, 143.0f, 10.0f, 4, {0.50f,0.33f,0.22f,1}, {0.06f,0.05f,0.05f,1}, {0.90f,0.44f,0.10f,1}, {0.94f,0.94f,0.92f,1}, {0.10f,0.10f,0.12f,1} },
+        { "Marlon Jackson (Jackson 5)",  "Marlon Jackson: 'Dancing right past a T-Rex — only in Oklahoma City!'",
+          -190.0f, 143.0f, 10.0f, 4, {0.52f,0.35f,0.23f,1}, {0.06f,0.05f,0.05f,1}, {0.14f,0.64f,0.32f,1}, {0.94f,0.94f,0.92f,1}, {0.10f,0.10f,0.12f,1} },
+        // Tech N9ne — Paycom Center Plaza in signature red & black Strange Music outfit!
+        { "Tech N9ne", "Tech N9ne: 'CHA! Strange Music in the 405! Watch out for them Raptors!'",
+          -42.0f, 48.0f, 16.0f, 1, {0.52f,0.35f,0.24f,1}, {0.08f,0.07f,0.07f,1}, {0.82f,0.08f,0.10f,1}, {0.10f,0.10f,0.12f,1}, {0.75f,0.10f,0.12f,1} },
+        // 14 Iconic Celebrities scattered across OKC districts
+        { "Shai Gilgeous-Alexander", "SGA: 'Thunder Up! Smooth handles even with dinos on the court!'",
+          -52.0f, 38.0f, 16.0f, 1, {0.48f,0.32f,0.21f,1}, {0.07f,0.06f,0.06f,1}, {0.08f,0.46f,0.82f,1}, {0.14f,0.16f,0.22f,1}, {0.92f,0.92f,0.94f,1} },
+        { "Russell Westbrook", "Russell Westbrook: 'Why Not?! Triple-double energy all over OKC!'",
+          -36.0f, 36.0f, 16.0f, 0, {0.46f,0.30f,0.20f,1}, {0.07f,0.06f,0.06f,1}, {0.92f,0.36f,0.10f,1}, {0.12f,0.22f,0.44f,1}, {0.92f,0.92f,0.94f,1} },
+        { "Blake Shelton", "Blake Shelton: 'Welcome to Oklahoma, y'all! Grab a cold one in Bricktown!'",
+          224.0f, -55.0f, 18.0f, 3, {0.90f,0.73f,0.60f,1}, {0.26f,0.20f,0.15f,1}, {0.28f,0.36f,0.22f,1}, {0.18f,0.28f,0.44f,1}, {0.32f,0.20f,0.12f,1} },
+        { "Garth Brooks", "Garth Brooks: 'I got friends in low places... and a T-Rex on Main St!'",
+          8.0f, -135.0f, 18.0f, 3, {0.91f,0.74f,0.61f,1}, {0.22f,0.16f,0.12f,1}, {0.14f,0.14f,0.16f,1}, {0.16f,0.24f,0.38f,1}, {0.24f,0.16f,0.10f,1} },
+        { "Reba McEntire", "Reba McEntire: 'Fancy meeting you here in Myriad Gardens, sugar!'",
+          -290.0f, -150.0f, 18.0f, 0, {0.94f,0.79f,0.68f,1}, {0.72f,0.22f,0.10f,1}, {0.58f,0.12f,0.22f,1}, {0.14f,0.14f,0.18f,1}, {0.28f,0.16f,0.12f,1} },
+        { "Snoop Dogg", "Snoop Dogg: 'Fo shizzle! Cruisin' Bricktown Canal with a chill Brachiosaurus!'",
+          236.0f, -66.0f, 18.0f, 2, {0.42f,0.27f,0.18f,1}, {0.06f,0.06f,0.06f,1}, {0.12f,0.36f,0.78f,1}, {0.12f,0.36f,0.78f,1}, {0.92f,0.82f,0.22f,1} },
+        { "Eminem", "Eminem: 'Snap back to reality — oh, there goes a Velociraptor!'",
+          14.0f, -380.0f, 18.0f, 1, {0.94f,0.80f,0.69f,1}, {0.18f,0.14f,0.10f,1}, {0.18f,0.19f,0.22f,1}, {0.16f,0.17f,0.20f,1}, {0.88f,0.88f,0.90f,1} },
+        { "Post Malone", "Post Malone: 'Whoa, that dino is sick! Let's grab tacos in Bricktown!'",
+          218.0f, -72.0f, 18.0f, 3, {0.92f,0.77f,0.65f,1}, {0.22f,0.16f,0.11f,1}, {0.78f,0.70f,0.56f,1}, {0.20f,0.28f,0.42f,1}, {0.36f,0.24f,0.14f,1} },
+        { "Taylor Swift", "Taylor Swift: 'Are you ready for it? OKC's wildest Dino Era!'",
+          -208.0f, 148.0f, 18.0f, 0, {0.95f,0.82f,0.72f,1}, {0.86f,0.74f,0.44f,1}, {0.16f,0.22f,0.52f,1}, {0.16f,0.22f,0.52f,1}, {0.85f,0.85f,0.88f,1} },
+        { "Dwayne The Rock Johnson", "The Rock: 'Can you smell what OKC is cookin'?! Stay swole!'",
+          -10.0f, -148.0f, 18.0f, 0, {0.74f,0.54f,0.40f,1}, {0.10f,0.09f,0.08f,1}, {0.12f,0.13f,0.15f,1}, {0.18f,0.22f,0.28f,1}, {0.14f,0.14f,0.16f,1} },
+        { "Keanu Reeves", "Keanu Reeves: 'Whoa... you're breathtaking! And so is that Stegosaurus.'",
+          -140.0f, -236.0f, 18.0f, 0, {0.90f,0.74f,0.62f,1}, {0.09f,0.08f,0.08f,1}, {0.10f,0.10f,0.12f,1}, {0.10f,0.10f,0.12f,1}, {0.08f,0.08f,0.10f,1} },
+        { "Willie Nelson", "Willie Nelson: 'On the road again — right through Oklahoma City!'",
+          -302.0f, -162.0f, 18.0f, 3, {0.88f,0.70f,0.57f,1}, {0.74f,0.72f,0.68f,1}, {0.24f,0.36f,0.54f,1}, {0.18f,0.26f,0.40f,1}, {0.32f,0.22f,0.14f,1} },
+        { "Dolly Parton", "Dolly Parton: 'Working 9 to 5 and taming dinosaurs in Oklahoma!'",
+          -182.0f, 152.0f, 18.0f, 0, {0.95f,0.82f,0.72f,1}, {0.92f,0.82f,0.52f,1}, {0.88f,0.34f,0.58f,1}, {0.92f,0.90f,0.92f,1}, {0.90f,0.88f,0.90f,1} },
+        { "Travis Kelce", "Travis Kelce: 'Alright nah! Shoutout to WD Distributing in South OKC!'",
+          44.0f, 368.0f, 18.0f, 1, {0.90f,0.73f,0.60f,1}, {0.24f,0.18f,0.12f,1}, {0.80f,0.12f,0.14f,1}, {0.16f,0.18f,0.24f,1}, {0.92f,0.82f,0.18f,1} },
+    };
+    for (size_t ci = 0; ci < std::size(kCelebs); ++ci)
+    {
+        const auto& cd = kCelebs[ci];
+        Pedestrian ped;
+        ped.pos = { cd.x, physics::GetTerrainHeight(cd.x, cd.z), cd.z };
+        ped.speed = (ci < 5) ? 1.45f : 1.75f;
+        ped.maxHp = 120.0f; ped.hp = 120.0f; ped.tough = true;
+        ped.isCelebrity = true; ped.celebName = cd.name; ped.celebLine = cd.line;
+        ped.celebHatStyle = cd.hatStyle; ped.celebCustomColors = true;
+        ped.celebSkin = cd.skin; ped.celebHair = cd.hair; ped.celebJacket = cd.jacket;
+        ped.celebPants = cd.pants; ped.celebShoes = cd.shoes;
+        float h = cd.roamHalf;
+        ped.waypoints = { {cd.x-h, cd.z-h}, {cd.x+h, cd.z-h}, {cd.x+h, cd.z+h}, {cd.x-h, cd.z+h} };
+        ped.nextWp = ci % 4;
+        pedestrians.push_back(std::move(ped));
+    }
 }
 
 void GameplayState::SeparateDinosaurs(int activePlayers, const std::vector<AABB>& colliders)
@@ -2559,6 +2629,7 @@ void GameplayState::UpdateWorldGameplay(
             if (ped.koTimer <= 0.0f) { ped.state = PedState::Walk; ped.hp = ped.maxHp; }
             continue;
         }
+        if (ped.celebGreetCooldown > 0.0f) ped.celebGreetCooldown = std::max(0.0f, ped.celebGreetCooldown - dt);
         ped.pos.x += ped.velX * dt;
         ped.pos.z += ped.velZ * dt;
         float damp = std::max(0.0f, 1.0f - 7.5f * dt);
@@ -4327,6 +4398,30 @@ void GameplayState::HandleContextAction(PlayerState& p, AudioEngine& audio)
 
     switch (p.promptKind)
     {
+    case PromptKind::GreetCelebrity:
+        if (p.promptTargetIdx >= 0 && p.promptTargetIdx < static_cast<int>(pedestrians.size()))
+        {
+            auto& ped = pedestrians[p.promptTargetIdx];
+            if (ped.isCelebrity)
+            {
+                ped.yaw = std::atan2(p.pos.x - ped.pos.x, p.pos.z - ped.pos.z);
+                if (ped.celebGreetCooldown <= 0.0f)
+                {
+                    ped.celebGreetCooldown = 30.0f;
+                    p.coins += 35;
+                    AwardXp(p, 25, audio);
+                    p.toastText = ped.celebLine + " (+35 Coins Autograph Bonus!)";
+                    audio.Play(SfxId::CoinReward, 0.80f, 1.15f);
+                }
+                else
+                {
+                    p.toastText = ped.celebLine;
+                    audio.Play(SfxId::UiClick, 0.65f, 1.15f);
+                }
+                p.toastTimer = 4.5f;
+            }
+        }
+        break;
     case PromptKind::PickupEgg:
         if (p.promptTargetIdx >= 0 && p.promptTargetIdx < static_cast<int>(eggs.size()) && !eggs[p.promptTargetIdx].collected)
         {
@@ -5057,6 +5152,12 @@ void GameplayState::UpdateLookAtPrompt(PlayerState& p, const XMFLOAT3& camPos, c
         }
     };
 
+    for (size_t i = 0; i < pedestrians.size(); ++i)
+    {
+        const auto& ped = pedestrians[i];
+        if (ped.isCelebrity && ped.state != PedState::KnockedOut)
+            consider(PromptKind::GreetCelebrity, "[A] Say Hi: " + ped.celebName, ped.pos, static_cast<int>(i), 7.5f);
+    }
     for (size_t i = 0; i < eggs.size(); ++i)
     {
         if (!eggs[i].collected)
@@ -6401,7 +6502,7 @@ void GameplayState::UpdatePlayer(
 
     // GTA / CoD Action Bindings: Y = Mount/Dismount, X = Interact, RT = Attack/Tool/Roar
     if (in.btnY) HandleMountToggle(p, audio);
-    if (in.btnX) HandleContextAction(p, audio);
+    if (in.btnX || (in.btnA && p.promptKind == PromptKind::GreetCelebrity)) HandleContextAction(p, audio);
     if (in.btnRTClick) HandleToolOrAttack(p, audio);
 }
 
