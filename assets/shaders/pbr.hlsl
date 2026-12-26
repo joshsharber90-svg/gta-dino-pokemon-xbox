@@ -465,7 +465,7 @@ float4 MainPS(VSOutput input) : SV_TARGET
     // =========================================================================
     // 3. CRISP ROAD ASPHALT & SATELLITE GROUND MICRO-DETAIL (ZERO CYAN!)
     // =========================================================================
-    else if ((isSatGround || isRoadSurf) && input.worldNormal.y > 0.85f && input.worldPos.y < 0.65f)
+    else if ((isSatGround || isRoadSurf) && input.worldNormal.y > 0.80f)
     {
         float2 wp = input.worldPos.xz;
         float nMacro = ValueNoise2D(wp * 0.36f);
@@ -712,7 +712,7 @@ float4 MainPS(VSOutput input) : SV_TARGET
     }
 
     float wet = saturate(gWeatherParams.y);
-    if (wet > 0.05f && input.worldNormal.y > 0.85f && input.worldPos.y < 0.35f && !isFacade && !isGlass)
+    if (wet > 0.05f && input.worldNormal.y > 0.80f && (isSatGround || isRoadSurf) && !isFacade && !isGlass)
     {
         float puddle = smoothstep(0.38f, 0.68f, ValueNoise2D(input.worldPos.xz * 0.14f));
         float wetLocal = saturate(wet * (0.68f + 0.32f * puddle));

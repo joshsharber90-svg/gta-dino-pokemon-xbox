@@ -35,7 +35,7 @@ namespace physics
 
 // v2.5: Deterministic Realistic Rolling Oklahoma City Terrain Elevation!
 // Leveled inside Downtown core, instanced Paycom Coliseum (x>1800) & walkable interiors (x<-1800).
-inline float GetTerrainHeight(float x, float z)
+inline float GetRawTerrainHeight(float x, float z)
 {
     if (x > 1600.0f || x < -1600.0f) return 0.0f; // Instanced Arena & House/Building Interiors
     // Smooth blend out from flat Downtown core (|x|<200, |z|<200) so plazas & Paycom sit level
@@ -50,6 +50,33 @@ inline float GetTerrainHeight(float x, float z)
     float dRiver = std::fabs(z - 245.0f);
     float riverDip = -3.2f * std::exp(-(dRiver * dRiver) / (58.0f * 58.0f));
     return hills * coreMask + riverDip * std::clamp((std::fabs(x) - 40.0f) / 80.0f, 0.25f, 1.0f);
+}
+
+inline float GetTerrainHeight(float x, float z)
+{
+    if (x > 1600.0f || x < -1600.0f) return 0.0f;
+    float h = GetRawTerrainHeight(x, z);
+    // Smooth flat-pad leveling for paved dealership lots & OKC Customs Garage so lots sit 100% flush!
+    struct FlatPad { float px, pz, rFlat, rBlend; };
+    static const FlatPad kPads[4] = {
+        {  90.0f, -450.0f, 28.0f, 56.0f }, // Bob Moore Auto Group
+        {  90.0f,  450.0f, 28.0f, 56.0f }, // Fowler CDJR (I-240)
+        { -90.0f,  450.0f, 28.0f, 56.0f }, // Coast to Coast Motors
+        { 260.0f,  180.0f, 24.0f, 48.0f }  // OKC Customs Car Mod Garage
+    };
+    for (const auto& pad : kPads)
+    {
+        float dx = x - pad.px, dz = z - pad.pz;
+        float d = std::sqrt(dx * dx + dz * dz);
+        if (d < pad.rBlend)
+        {
+            float t = std::clamp((d - pad.rFlat) / (pad.rBlend - pad.rFlat), 0.0f, 1.0f);
+            float s = t * t * (3.0f - 2.0f * t);
+            float padH = GetRawTerrainHeight(pad.px, pad.pz);
+            h = padH * (1.0f - s) + h * s;
+        }
+    }
+    return h;
 }
 
 // v2.5: Two-Level Surface Height supporting Elevated I-40 Crosstown Expressway (z in [112, 138])

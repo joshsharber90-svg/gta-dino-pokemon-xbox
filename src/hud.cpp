@@ -188,6 +188,7 @@ void HudRenderer::Reset()
     m_cb.Reset();
     m_vb.Reset();
     m_fontSRV.Reset();
+    m_hasHiResFont = false;
     m_mapSRV.Reset();
     m_pointSampler.Reset();
     m_linearSampler.Reset();
@@ -255,6 +256,7 @@ bool HudRenderer::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Ass
     device->CreateRasterizerState(&rsd, &m_rsScissor);
 
     m_fontSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/ui_font.png"));
+    m_hasHiResFont = (m_fontSRV != nullptr);
     if (!m_fontSRV) BuildFontTexture(device);
     D3D11_SAMPLER_DESC lsd = {};
     lsd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
@@ -318,7 +320,7 @@ void HudRenderer::DrawText(float x, float y, float scale, const std::string& tex
 void HudRenderer::DrawStar5(float cx, float cy, float rOuter, float rInner, const XMFLOAT4& col)
 {
     if (m_verts.size() + 30 > MAX_HUD_VERTS) return;
-    float u = 1.0f / 512.0f, v = 1.0f / 16.0f;
+    float u = 124.0f / 128.0f, v = 60.0f / 64.0f;
     for (int i = 0; i < 10; ++i)
     {
         float a0 = -1.570796f + i * 0.6283185f;
@@ -406,25 +408,26 @@ void HudRenderer::DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, c
 {
     float mapSize = std::clamp(std::min(vp.w, vp.h) * 0.22f, 110.0f, 190.0f);
     float mx = vp.x + vp.w - mapSize - 16.0f;
-    float my = vp.y + 16.0f;
+    float my = vp.y + (p.wantedStars > 0 ? 52.0f : 16.0f);
 
-    // Real Oklahoma City Satellite Mini-Map
+    // Real Oklahoma City Vector Mini-Map (aligned 1:1 with [-1150..+1150] x [-1450..+720] roadmap!)
     DrawRect(mx - 3, my - 3, mapSize + 6, mapSize + 6, { 0.06f, 0.09f, 0.14f, 0.94f });
     DrawRect(mx, my, mapSize, mapSize, { 0.12f, 0.18f, 0.16f, 0.92f });
     const float radarSpan = 480.0f;
+    float u0 = std::clamp((p.pos.x - radarSpan * 0.5f + 1150.0f) / 2300.0f, 0.0f, 1.0f);
+    float u1 = std::clamp((p.pos.x + radarSpan * 0.5f + 1150.0f) / 2300.0f, 0.0f, 1.0f);
+    float v0 = std::clamp((p.pos.z - radarSpan * 0.5f + 1450.0f) / 2170.0f, 0.0f, 1.0f);
+    float v1 = std::clamp((p.pos.z + radarSpan * 0.5f + 1450.0f) / 2170.0f, 0.0f, 1.0f);
     if (m_mapSRV)
     {
-        float halfW = 750.0f;
-        float u0 = std::clamp(0.5f + (p.pos.x - radarSpan * 0.5f) / (2.0f * halfW), 0.0f, 1.0f);
-        float u1 = std::clamp(0.5f + (p.pos.x + radarSpan * 0.5f) / (2.0f * halfW), 0.0f, 1.0f);
-        float v0 = std::clamp(0.5f + (p.pos.z - radarSpan * 0.5f) / (2.0f * halfW), 0.0f, 1.0f);
-        float v1 = std::clamp(0.5f + (p.pos.z + radarSpan * 0.5f) / (2.0f * halfW), 0.0f, 1.0f);
         DrawMapImageQuad(vp, mx, my, mapSize, mapSize, u0, v0, u1, v1);
     }
     auto toMap = [&](float wx, float wz) -> XMFLOAT2 {
-        float u = 0.5f + (wx - p.pos.x) / radarSpan;
-        float v = 0.5f + (wz - p.pos.z) / radarSpan;
-        return { mx + std::clamp(u, 0.03f, 0.97f) * mapSize, my + std::clamp(v, 0.03f, 0.97f) * mapSize };
+        float wu = (wx + 1150.0f) / 2300.0f;
+        float wv = (wz + 1450.0f) / 2170.0f;
+        float nu = (wu - u0) / std::max(0.001f, u1 - u0);
+        float nv = (wv - v0) / std::max(0.001f, v1 - v0);
+        return { mx + std::clamp(nu, 0.03f, 0.97f) * mapSize, my + std::clamp(nv, 0.03f, 0.97f) * mapSize };
     };
     auto inRadar = [&](float wx, float wz) {
         return std::fabs(wx - p.pos.x) < radarSpan * 0.48f && std::fabs(wz - p.pos.z) < radarSpan * 0.48f;
@@ -907,69 +910,6 @@ void HudRenderer::DrawMenuOverlay(
         drawRow(4, y, std::string("HAT STYLE:    < ") + kHatNames[std::clamp(p.hatStyle, 0, 3)] + " >"); y += step * 1.05f;
         drawRow(5, y, "[BACK TO PAUSE & SAVE] (OR PRESS B)");
     }
-    else if (p.menu == MenuMode::WorldMap)
-    {
-        // Expandable Full-City Map Overlay (per-player split-screen safe!)
-        DrawText(px + 16, py + 10, sc * 1.05f, "FULL CITY MAP (720M X 720M) [VIEW / B CLOSE]", { 0.98f, 0.86f, 0.32f, 1 });
-        float ms = std::min(pw - 180.0f, ph - 52.0f);
-        float m0x = px + 16.0f;
-        float m0y = py + 38.0f;
-        DrawRect(m0x, m0y, ms, ms, { 0.14f, 0.20f, 0.18f, 0.96f });
-        auto toFull = [&](float wx, float wz) -> XMFLOAT2 {
-            float u = (wx + 360.0f) / 720.0f;
-            float v = (wz + 360.0f) / 720.0f;
-            return { m0x + std::clamp(u, 0.02f, 0.98f) * ms, m0y + std::clamp(v, 0.02f, 0.98f) * ms };
-        };
-        const float avs[] = { -216.0f, -112.0f, -28.0f, 28.0f, 112.0f, 216.0f };
-        for (float av : avs)
-        {
-            XMFLOAT2 r = toFull(av, av);
-            DrawRect(m0x, r.y - 1.5f, ms, 3.0f, { 0.32f, 0.35f, 0.39f, 0.9f });
-            DrawRect(r.x - 1.5f, m0y, 3.0f, ms, { 0.32f, 0.35f, 0.39f, 0.9f });
-        }
-        XMFLOAT2 allP[6] = { {0,0}, {140,140}, {-140,140}, {140,-140}, {-180,20}, {220,10} };
-        for (int i = 0; i < 6; ++i)
-        {
-            XMFLOAT2 pk = toFull(allP[i].x, allP[i].y);
-            float ps = ms * (46.0f / 720.0f);
-            DrawRect(pk.x - ps * 0.5f, pk.y - ps * 0.5f, ps, ps, { 0.18f, 0.56f, 0.24f, 0.95f });
-        }
-        // Arena (magenta)
-        XMFLOAT2 ar = toFull(gp.arenaCenter.x, gp.arenaCenter.z);
-        DrawRect(ar.x - 6, ar.y - 6, 12, 12, { 0.98f, 0.16f, 0.58f, 1 });
-        // 4 Stores
-        static const XMFLOAT4 kSC[4] = { {0.18f,0.92f,0.98f,1}, {0.74f,0.46f,1,1}, {0.32f,0.96f,0.68f,1}, {1,0.34f,0.14f,1} };
-        for (size_t si = 0; si < gp.shops.size(); ++si)
-        {
-            XMFLOAT2 sp = toFull(gp.shops[si].worldPos.x, gp.shops[si].worldPos.z);
-            DrawRect(sp.x - 4, sp.y - 4, 8, 8, kSC[si % 4]);
-        }
-        // House (yellow), Career (gold), Player (white)
-        XMFLOAT2 hp = toFull(gp.housePlotPos.x, gp.housePlotPos.z);
-        DrawRect(hp.x - 4, hp.y - 4, 8, 8, { 0.95f, 0.88f, 0.25f, 1 });
-        if (gp.careerChapter >= 0 && gp.careerChapter < static_cast<int>(gp.careerChapters.size()))
-        {
-            XMFLOAT2 cp = toFull(gp.careerChapters[gp.careerChapter].markerPos.x, gp.careerChapters[gp.careerChapter].markerPos.z);
-            DrawRect(cp.x - 5, cp.y - 5, 10, 10, { 1.0f, 0.84f, 0.12f, 1 });
-        }
-        XMFLOAT2 pp = toFull(p.pos.x, p.pos.z);
-        DrawRect(pp.x - 4.5f, pp.y - 4.5f, 9, 9, { 1, 1, 1, 1 });
-
-        // Clean right-side legend
-        float lx = m0x + ms + 12.0f;
-        float ly = m0y + 4.0f;
-        float ls = sc * 0.72f;
-        float lstep = 13.0f * sc * 0.75f;
-        DrawText(lx, ly, ls, "LEGEND:", { 1, 1, 1, 1 }); ly += lstep;
-        DrawText(lx, ly, ls, "WHITE: YOU", { 1, 1, 1, 1 }); ly += lstep;
-        DrawText(lx, ly, ls, "PINK: ARENA", { 0.98f, 0.25f, 0.65f, 1 }); ly += lstep;
-        DrawText(lx, ly, ls, "GOLD: CAREER", { 1.0f, 0.86f, 0.20f, 1 }); ly += lstep;
-        DrawText(lx, ly, ls, "CYAN: DINO MART", { 0.18f, 0.92f, 0.98f, 1 }); ly += lstep;
-        DrawText(lx, ly, ls, "PURP: ARMOR", { 0.74f, 0.46f, 1, 1 }); ly += lstep;
-        DrawText(lx, ly, ls, "MINT: TOOLS", { 0.32f, 0.96f, 0.68f, 1 }); ly += lstep;
-        DrawText(lx, ly, ls, "RED: ARMORY", { 1, 0.38f, 0.18f, 1 }); ly += lstep;
-        DrawText(lx, ly, ls, "YEL: HOUSE", { 0.95f, 0.88f, 0.25f, 1 });
-    }
 }
 
 void HudRenderer::DrawPlayerViewportHud(
@@ -1115,28 +1055,6 @@ void HudRenderer::DrawPlayerViewportHud(
 
     DrawMiniMap(vp, gp, p);
 
-    if (p.wantedStars > 0)
-    {
-        float mapSize = std::clamp(std::min(vp.w, vp.h) * 0.22f, 110.0f, 190.0f);
-        float sx = vp.x + vp.w - mapSize - 196.0f;
-        float sy = vp.y + 16.0f;
-        bool flashR = (static_cast<int>(p.wantedDecayTimer * 6.0f + p.animTime * 4.0f) % 2 == 0);
-        DrawRect(sx - 8, sy - 4, 174.0f, 36.0f, { 0.04f, 0.06f, 0.12f, 0.90f });
-        DrawRect(sx - 8, sy - 4, 87.0f, 4.0f, flashR ? XMFLOAT4{ 0.98f, 0.14f, 0.14f, 1 } : XMFLOAT4{ 0.14f, 0.45f, 1.0f, 1 });
-        DrawRect(sx + 79, sy - 4, 87.0f, 4.0f, flashR ? XMFLOAT4{ 0.14f, 0.45f, 1.0f, 1 } : XMFLOAT4{ 0.98f, 0.14f, 0.14f, 1 });
-        for (int s = 0; s < 5; ++s)
-        {
-            XMFLOAT4 col = (s < p.wantedStars) ? XMFLOAT4{ 1.0f, 0.84f, 0.14f, 1.0f } : XMFLOAT4{ 0.28f, 0.30f, 0.36f, 0.65f };
-            DrawStar5(sx + 14.0f + s * 32.0f, sy + 16.0f, 12.5f, 5.2f, col);
-        }
-        if (p.wantedStars == 1 && p.bustProgress > 0.02f)
-        {
-            DrawRect(sx - 8, sy + 36.0f, 174.0f, 14.0f, { 0.12f, 0.04f, 0.04f, 0.92f });
-            DrawRect(sx - 8, sy + 36.0f, 174.0f * p.bustProgress, 14.0f, { 0.96f, 0.22f, 0.20f, 1.0f });
-            DrawText(sx + 34.0f, sy + 37.0f, sc * 0.62f, "BUSTING...", { 1, 1, 1, 1 });
-        }
-    }
-
     if (p.howToTipTimer > 0.0f && !p.howToTipText.empty())
     {
         float tw = std::min(vp.w - 40.0f, static_cast<float>(p.howToTipText.size()) * 6.2f * sc * 0.78f + 26.0f);
@@ -1241,15 +1159,25 @@ void HudRenderer::DrawPlayerViewportHud(
     // v2.5: Classic GTA Wanted Stars cleanly in the TOP-RIGHT corner of the player's viewport when active!
     if (p.wantedStars > 0)
     {
-        float starStep = 22.0f * (sc * 0.65f);
-        float sx0 = vp.x + vp.w - 14.0f - starStep * 5.0f;
-        float sy0 = vp.y + 20.0f;
-        DrawRect(sx0 - 10.0f, sy0 - 12.0f, starStep * 5.0f + 16.0f, 26.0f, { 0.04f, 0.06f, 0.10f, 0.76f });
+        float starStep = 24.0f * std::clamp(sc * 0.65f, 0.75f, 1.25f);
+        float boxW = starStep * 5.0f + 18.0f;
+        float sx0 = vp.x + vp.w - 16.0f - boxW;
+        float sy0 = vp.y + 12.0f;
+        bool flashR = (static_cast<int>(p.wantedDecayTimer * 6.0f + p.animTime * 4.0f) % 2 == 0);
+        DrawRect(sx0, sy0, boxW, 32.0f, { 0.04f, 0.06f, 0.12f, 0.88f });
+        DrawRect(sx0, sy0, boxW * 0.5f, 3.0f, flashR ? XMFLOAT4{ 0.98f, 0.14f, 0.14f, 1 } : XMFLOAT4{ 0.14f, 0.45f, 1.0f, 1 });
+        DrawRect(sx0 + boxW * 0.5f, sy0, boxW * 0.5f, 3.0f, flashR ? XMFLOAT4{ 0.14f, 0.45f, 1.0f, 1 } : XMFLOAT4{ 0.98f, 0.14f, 0.14f, 1 });
         for (int si = 0; si < 5; ++si)
         {
             bool lit = (si < p.wantedStars);
             XMFLOAT4 sCol = lit ? XMFLOAT4{ 1.0f, 0.84f, 0.16f, 1.0f } : XMFLOAT4{ 0.28f, 0.32f, 0.40f, 0.45f };
-            DrawStar5(sx0 + si * starStep + 8.0f, sy0, 9.0f, 4.2f, sCol);
+            DrawStar5(sx0 + 14.0f + si * starStep, sy0 + 17.0f, 9.5f, 4.3f, sCol);
+        }
+        if (p.wantedStars == 1 && p.bustProgress > 0.02f)
+        {
+            DrawRect(sx0, sy0 + 34.0f, boxW, 13.0f, { 0.12f, 0.04f, 0.04f, 0.92f });
+            DrawRect(sx0, sy0 + 34.0f, boxW * p.bustProgress, 13.0f, { 0.96f, 0.22f, 0.20f, 1.0f });
+            DrawText(sx0 + 16.0f, sy0 + 35.0f, sc * 0.58f, "BUSTING...", { 1, 1, 1, 1 });
         }
     }
 
@@ -1353,15 +1281,15 @@ void HudRenderer::DrawThirdPlayerOverviewPanel(const ViewportRect& vp, const Gam
     static const XMFLOAT4 pCols[3] = { { 0.25f, 0.95f, 0.45f, 1 }, { 0.30f, 0.72f, 1.0f, 1 }, { 1.0f, 0.42f, 0.72f, 1 } };
     for (int i = 0; i < 3; ++i)
     {
-        float px = rx + std::clamp((gp.players[i].pos.x + 750.0f) / 1500.0f, 0.02f, 0.98f) * radSz;
-        float py = ry + std::clamp((gp.players[i].pos.z + 750.0f) / 1500.0f, 0.02f, 0.98f) * radSz;
+        float px = rx + std::clamp((gp.players[i].pos.x + 1150.0f) / 2300.0f, 0.02f, 0.98f) * radSz;
+        float py = ry + std::clamp((gp.players[i].pos.z + 1450.0f) / 2170.0f, 0.02f, 0.98f) * radSz;
         DrawRect(px - 5, py - 5, 10, 10, { 0.02f, 0.03f, 0.05f, 1.0f });
         DrawRect(px - 3, py - 3, 6, 6, pCols[i]);
     }
     if (const CareerStageDef* st = gp.GetActiveCareerStage())
     {
-        float sx = rx + std::clamp((st->markerPos.x + 750.0f) / 1500.0f, 0.02f, 0.98f) * radSz;
-        float sy = ry + std::clamp((st->markerPos.z + 750.0f) / 1500.0f, 0.02f, 0.98f) * radSz;
+        float sx = rx + std::clamp((st->markerPos.x + 1150.0f) / 2300.0f, 0.02f, 0.98f) * radSz;
+        float sy = ry + std::clamp((st->markerPos.z + 1450.0f) / 2170.0f, 0.02f, 0.98f) * radSz;
         DrawRect(sx - 4, sy - 4, 8, 8, { 1.0f, 0.86f, 0.18f, 1.0f });
     }
 
@@ -1461,7 +1389,7 @@ void HudRenderer::EndFrame(ID3D11DeviceContext* ctx)
         {
             if (rg.count == 0) continue;
             ID3D11ShaderResourceView* tex = (rg.useMapTex && m_mapSRV) ? m_mapSRV.Get() : m_fontSRV.Get();
-            ID3D11SamplerState* smp = (rg.useMapTex && m_linearSampler) ? m_linearSampler.Get() : m_pointSampler.Get();
+            ID3D11SamplerState* smp = ((rg.useMapTex || m_hasHiResFont) && m_linearSampler) ? m_linearSampler.Get() : m_pointSampler.Get();
             ctx->PSSetShaderResources(0, 1, &tex);
             ctx->PSSetSamplers(0, 1, &smp);
             D3D11_RECT rc = rg.useScissor ? rg.rect : full;

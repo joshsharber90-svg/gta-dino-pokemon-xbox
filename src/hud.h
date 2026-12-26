@@ -83,4 +83,5 @@ private:
     std::vector<HudVertex> m_verts;
     float m_screenW = 1920.0f;
     float m_screenH = 1080.0f;
+    bool  m_hasHiResFont = false;
 };

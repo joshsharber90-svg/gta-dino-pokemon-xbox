@@ -608,8 +608,14 @@ int GameplayState::DrawRandomEggSpecies()
     }
     if (eggSpeciesBag.empty())
     {
-        eggSpeciesBag.resize(spCount);
-        for (int i = 0; i < spCount; ++i) eggSpeciesBag[i] = i;
+        eggSpeciesBag.clear();
+        for (int i = 0; i < spCount; ++i)
+        {
+            eggSpeciesBag.push_back(i);
+            // Ground species appear 2x per bag while flying species appear 1x (rarer, still 100% guaranteed!)
+            if (i < static_cast<int>(species.size()) && !species[i].canFly)
+                eggSpeciesBag.push_back(i);
+        }
         std::shuffle(eggSpeciesBag.begin(), eggSpeciesBag.end(), eggRng);
     }
     int chosen = eggSpeciesBag.back();
@@ -933,7 +939,7 @@ void GameplayState::InitNewGame(int activePlayers)
     {
         size_t si = spotOrder[i];
         int spIdx = DrawRandomEggSpecies();
-        eggs[si] = { spIdx, { okcEggSpots[si].x, 0.0f, okcEggSpots[si].y }, false, 0.0f };
+        eggs[si] = { spIdx, { okcEggSpots[si].x, physics::GetTerrainHeight(okcEggSpots[si].x, okcEggSpots[si].y), okcEggSpots[si].y }, false, 0.0f };
     }
     InitPedestrians();
 
@@ -954,11 +960,12 @@ void GameplayState::InitNewGame(int activePlayers)
     for (auto& pt : orePts)
         resources.push_back({ true, { pt.x, 0.0f, pt.y }, 4, 0.0f });
 
-    // Scale tree/ore positions by 1.5x to match expanded OKC city & assign natural tree heights/seeds
+    // Scale tree/ore positions by 1.5x to match expanded OKC city & ground to rolling terrain
     for (size_t ri = 0; ri < resources.size(); ++ri)
     {
         resources[ri].pos.x *= 1.5f;
         resources[ri].pos.z *= 1.5f;
+        resources[ri].pos.y = physics::GetTerrainHeight(resources[ri].pos.x, resources[ri].pos.z);
         resources[ri].treeHeight = 6.8f + static_cast<float>((ri * 17) % 10) * 0.48f;
         resources[ri].seed = static_cast<uint32_t>(ri + 1) * 2654435761u;
         resources[ri].falling = false;
@@ -2841,7 +2848,7 @@ void GameplayState::UpdateWorldGameplay(
         for (int pi = 0; pi < activePlayers; ++pi)
         {
             PlayerState& p = players[pi];
-            if (p.drivingVehicleIdx == static_cast<int>(vi) || p.ridingDinoIdx >= 0 || p.pos.y > 1.6f || p.inInstancedArena) continue;
+            if (p.drivingVehicleIdx == static_cast<int>(vi) || p.ridingDinoIdx >= 0 || std::fabs(p.pos.y - v.pos.y) > 1.6f || p.inInstancedArena) continue;
             XMFLOAT2 nrm{};
             if (physics::ResolveCircleVsOBB(p.pos, 0.42f, v.pos, v.yaw, v.halfW, v.halfL, &nrm))
             {
@@ -3993,18 +4000,16 @@ void GameplayState::HandleContextAction(PlayerState& p, AudioEngine& audio)
                     v.ownerPlayerIdx = p.playerIndex;
                     bool hasHome = false;
                     for (const auto& hh : houses) if (hh.ownerPlayerIdx == p.playerIndex) { hasHome = true; break; }
-                    p.toastText = hasHome
-                        ? "BOUGHT PERSONAL CAR! Marked on map & respawns repaired at your house!"
-                        : "BOUGHT PERSONAL CAR! Tip: Buy a house for free home respawn if wrecked!";
-                    p.toastTimer = 4.5f;
                     v.ownedByPlayer = true;
                     v.driverPlayerIdx = p.playerIndex;
                     v.parked = false;
                     p.drivingVehicleIdx = p.promptTargetIdx;
                     p.pos = v.pos;
                     p.yaw = v.yaw;
-                    p.toastText = "BOUGHT CAR FROM AUTO ALLEY! Clean title - no Wanted Stars!";
-                    p.toastTimer = 3.6f;
+                    p.toastText = hasHome
+                        ? "BOUGHT PERSONAL CAR (CLEAN TITLE)! Marked on map & respawns repaired at home!"
+                        : "BOUGHT PERSONAL CAR (CLEAN TITLE)! Tip: Buy a house for free home respawn!";
+                    p.toastTimer = 4.5f;
                     audio.Play(SfxId::CoinReward, 0.85f, 1.2f);
                 }
                 else
@@ -4897,8 +4902,8 @@ void GameplayState::UpdatePlayer(
     }
 
     // Full 360-degree free-orbit lookaround & wide vertical pitch!
-    float yawSens   = (in.holdLT ? cfg.cameraSensitivityX * 0.58f : cfg.cameraSensitivityX) * userCameraSensMul;
-    float pitchSens = (in.holdLT ? cfg.cameraSensitivityY * 0.58f : cfg.cameraSensitivityY) * userCameraSensMul;
+    float yawSens   = (p.isAiming ? cfg.cameraSensitivityX * 0.58f : cfg.cameraSensitivityX) * userCameraSensMul;
+    float pitchSens = (p.isAiming ? cfg.cameraSensitivityY * 0.58f : cfg.cameraSensitivityY) * userCameraSensMul;
     p.camYaw += in.lookX * yawSens * dt;
     p.camPitch = std::clamp(p.camPitch - in.lookY * pitchSens * dt, -0.85f, 1.25f);
 
@@ -5488,7 +5493,9 @@ void GameplayState::UpdatePlayer(
             }
         }
 
-        if (p.grounded && !p.isFlying && !p.climbing && !p.swimming) p.pos.y = surfY;
+        float roofSnapY = physics::GetRoofSupportY(p.pos, colRad, p.pos.y, colliders);
+        float groundSnapY = std::max(surfY, roofSnapY);
+        if (p.grounded && !p.isFlying && !p.climbing && !p.swimming) p.pos.y = groundSnapY;
         else if (p.pos.y < surfY && !p.swimming) { p.pos.y = surfY; p.velY = 0.0f; p.grounded = true; }
         if (p.doorCooldown <= 0.0f && p.drivingVehicleIdx < 0 && p.ridingDinoIdx < 0 && p.menu == MenuMode::None && !p.climbing && !p.swimming)
         {
@@ -5497,7 +5504,7 @@ void GameplayState::UpdatePlayer(
             {
                 const auto& h = houses[hi];
                 if (h.ownerPlayerIdx == p.playerIndex && physics::Dist2D(p.pos, h.pos) < 3.6f)
-                { EnterInterior(p, static_cast<int>(hi), h.name, { h.pos.x, 0.0f, h.pos.z + 4.8f }, audio); entered = true; break; }
+                { EnterInterior(p, static_cast<int>(hi), h.name, { h.pos.x, physics::GetTerrainHeight(h.pos.x, h.pos.z + 4.8f), h.pos.z + 4.8f }, audio); entered = true; break; }
             }
             if (!entered)
             {
@@ -5877,7 +5884,7 @@ void GameplayState::UpdatePlayer(
     }
 
     // Camera forward for look-at prompts
-    float camDist = in.holdLT ? 3.2f : 6.2f;
+    float camDist = p.isAiming ? 3.2f : 6.2f;
     XMFLOAT3 target = { p.pos.x, p.pos.y + 1.8f, p.pos.z };
     XMFLOAT3 camPos = {
         target.x - std::sin(p.camYaw) * std::cos(p.camPitch) * camDist,

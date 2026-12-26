@@ -1,18 +1,22 @@
 #include "save_system.h"
 #include "asset_resolver.h"
 #include "mini_json.h"
+#include "physics.h"
 #include <algorithm>
 
 // v2.2.0 save schema. Saves written before v2.2.0 (no "saveSchema" or < 230) are ignored so every
 // player starts fresh at the beginning when v2.2.0.0 is installed.
-static constexpr int kSaveSchemaVersion = 240;
+static constexpr int kSaveSchemaVersion = 250;
+static constexpr int kMinCompatSaveSchema = 240;
 
 bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, float timeOfDay)
 {
     mjson::Value root = mjson::Value::Obj();
-    root["version"] = mjson::Value::Str("2.4.0.0");
+    root["version"] = mjson::Value::Str("2.5.0.0");
     root["saveSchema"] = mjson::Value::Num(kSaveSchemaVersion);
     root["careerChapter"] = mjson::Value::Num(gp.careerChapter);
+    root["careerStage"] = mjson::Value::Num(gp.careerStage);
+    root["careerStageProgress"] = mjson::Value::Num(gp.careerStageProgress);
     root["careerActive"] = mjson::Value::Bool(gp.careerActive);
     root["careerProgress"] = mjson::Value::Num(gp.careerProgress);
     root["timeOfDay"] = mjson::Value::Num(timeOfDay);
@@ -107,13 +111,30 @@ bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, floa
     for (size_t vi = 0; vi < gp.vehicles.size(); ++vi)
     {
         const auto& v = gp.vehicles[vi];
-        if (!v.ownedByPlayer) continue;
+        if (!v.ownedByPlayer && !v.isOwned) continue;
         mjson::Value vo = mjson::Value::Obj();
-        vo["idx"]  = mjson::Value::Num(static_cast<int>(vi));
-        vo["kind"] = mjson::Value::Num(static_cast<int>(v.kind));
-        vo["x"]    = mjson::Value::Num(v.pos.x);
-        vo["z"]    = mjson::Value::Num(v.pos.z);
-        vo["yaw"]  = mjson::Value::Num(v.yaw);
+        vo["idx"]            = mjson::Value::Num(static_cast<int>(vi));
+        vo["kind"]           = mjson::Value::Num(static_cast<int>(v.kind));
+        vo["isOwned"]        = mjson::Value::Bool(true);
+        vo["ownedByPlayer"]  = mjson::Value::Bool(true);
+        vo["ownerPlayerIdx"] = mjson::Value::Num(v.ownerPlayerIdx >= 0 ? v.ownerPlayerIdx : 0);
+        vo["x"]              = mjson::Value::Num(v.pos.x);
+        vo["z"]              = mjson::Value::Num(v.pos.z);
+        vo["yaw"]            = mjson::Value::Num(v.yaw);
+        vo["engineTier"]     = mjson::Value::Num(v.engineTier);
+        vo["turboTier"]      = mjson::Value::Num(v.turboTier);
+        vo["armorTier"]      = mjson::Value::Num(v.armorTier);
+        vo["tireTier"]       = mjson::Value::Num(v.tireTier);
+        vo["paintIdx"]       = mjson::Value::Num(v.paintIdx);
+        vo["maxSpeed"]       = mjson::Value::Num(v.maxSpeed);
+        vo["accelRate"]      = mjson::Value::Num(v.accelRate);
+        vo["mass"]           = mjson::Value::Num(v.mass);
+        vo["turnRate"]       = mjson::Value::Num(v.turnRate);
+        vo["maxHp"]          = mjson::Value::Num(v.maxHp);
+        vo["hp"]             = mjson::Value::Num(v.hp);
+        vo["tintR"]          = mjson::Value::Num(v.tint.x);
+        vo["tintG"]          = mjson::Value::Num(v.tint.y);
+        vo["tintB"]          = mjson::Value::Num(v.tint.z);
         vArr.Push(std::move(vo));
     }
     root["ownedVehicles"] = std::move(vArr);
@@ -128,7 +149,7 @@ bool SaveSystem::Load(const std::string& savePath, GameplayState& gp, float& out
     mjson::Value root;
     if (!mjson::Parse(raw, root) || !root.IsObject()) return false;
 
-    if (root.Get("saveSchema").AsInt(0) < kSaveSchemaVersion)
+    if (root.Get("saveSchema").AsInt(0) < kMinCompatSaveSchema)
         return false; // older save: keep the fresh InitNewGame state (Chapter 1, starter kit, baby Brachiosaurus egg)
 
     outTimeOfDay = root.Get("timeOfDay").AsFloat(0.32f);
@@ -201,6 +222,8 @@ bool SaveSystem::Load(const std::string& savePath, GameplayState& gp, float& out
     }
 
     gp.careerChapter = std::clamp(root.Get("careerChapter").AsInt(0), 0, std::max(0, static_cast<int>(gp.careerChapters.size())));
+    gp.careerStage = std::max(0, root.Get("careerStage").AsInt(0));
+    gp.careerStageProgress = std::max(0, root.Get("careerStageProgress").AsInt(0));
     gp.careerActive = root.Get("careerActive").AsBool(false);
     gp.careerProgress = std::max(0, root.Get("careerProgress").AsInt(0));
 
@@ -237,11 +260,28 @@ bool SaveSystem::Load(const std::string& savePath, GameplayState& gp, float& out
             if (idx >= 0 && idx < static_cast<int>(gp.vehicles.size()))
             {
                 auto& v = gp.vehicles[idx];
-                v.ownedByPlayer = true;
-                v.forSale = false;
-                v.pos.x = vo.Get("x").AsFloat(v.pos.x);
-                v.pos.z = vo.Get("z").AsFloat(v.pos.z);
-                v.yaw   = vo.Get("yaw").AsFloat(v.yaw);
+                v.ownedByPlayer  = true;
+                v.isOwned        = true;
+                v.ownerPlayerIdx = std::clamp(vo.Get("ownerPlayerIdx").AsInt(0), 0, static_cast<int>(MAX_LOCAL_PLAYERS) - 1);
+                v.forSale        = false;
+                v.pos.x          = vo.Get("x").AsFloat(v.pos.x);
+                v.pos.z          = vo.Get("z").AsFloat(v.pos.z);
+                v.pos.y          = physics::GetTerrainHeight(v.pos.x, v.pos.z);
+                v.yaw            = vo.Get("yaw").AsFloat(v.yaw);
+                v.engineTier     = std::clamp(vo.Get("engineTier").AsInt(v.engineTier), 0, 5);
+                v.turboTier      = std::clamp(vo.Get("turboTier").AsInt(v.turboTier), 0, 5);
+                v.armorTier      = std::clamp(vo.Get("armorTier").AsInt(v.armorTier), 0, 5);
+                v.tireTier       = std::clamp(vo.Get("tireTier").AsInt(v.tireTier), 0, 5);
+                v.paintIdx       = std::clamp(vo.Get("paintIdx").AsInt(v.paintIdx), 0, 12);
+                v.maxSpeed       = std::max(6.0f, vo.Get("maxSpeed").AsFloat(v.maxSpeed));
+                v.accelRate      = std::max(6.0f, vo.Get("accelRate").AsFloat(v.accelRate));
+                v.mass           = std::max(0.6f, vo.Get("mass").AsFloat(v.mass));
+                v.turnRate       = std::max(1.0f, vo.Get("turnRate").AsFloat(v.turnRate));
+                v.maxHp          = std::max(60.0f, vo.Get("maxHp").AsFloat(v.maxHp));
+                v.hp             = std::clamp(vo.Get("hp").AsFloat(v.maxHp), 10.0f, v.maxHp);
+                v.tint.x         = std::clamp(vo.Get("tintR").AsFloat(v.tint.x), 0.0f, 1.5f);
+                v.tint.y         = std::clamp(vo.Get("tintG").AsFloat(v.tint.y), 0.0f, 1.5f);
+                v.tint.z         = std::clamp(vo.Get("tintB").AsFloat(v.tint.z), 0.0f, 1.5f);
             }
         }
     }

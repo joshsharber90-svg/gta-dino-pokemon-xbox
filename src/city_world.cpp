@@ -283,35 +283,55 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
     // ================================================================
     // REAL OKLAHOMA CITY 3D WORLD (1000m x 1000m, aligned 1:1 with okc_satellite.jpg!)
     // ================================================================
-    // Subtle outer apron slightly below y=0 outside the 1000m x 1000m satellite map
-    AddBatchedBox(buckets, StaticMatBucket::Asphalt, { 0, -0.35f, 0 }, { 1660.0f, 0.5f, 1660.0f }, false);
-    {
-        auto& sb = buckets[static_cast<int>(StaticMatBucket::SatelliteGround)];
-        const float halfW = 750.0f;
-        uint32_t base = static_cast<uint32_t>(sb.verts.size());
-        const XMFLOAT3 pts[4] = {
-            { -halfW, 0.0f, -halfW },
-            {  halfW, 0.0f, -halfW },
-            {  halfW, 0.0f,  halfW },
-            { -halfW, 0.0f,  halfW }
-        };
-        const XMFLOAT2 uvs[4] = {
-            { 0.0f, 0.0f },
-            { 1.0f, 0.0f },
-            { 1.0f, 1.0f },
-            { 0.0f, 1.0f }
-        };
-        for (int i = 0; i < 4; ++i)
+    // v2.5: Seamless Tessellated Rolling OKC Terrain Heightfield (60x60 SatelliteGround over [-750..+750] + seamless outer strips!)
+    auto addTerrainGrid = [&](BucketBuild& bucket, float x0, float x1, float z0, float z1, int nx, int nz, bool satUV) {
+        uint32_t base = static_cast<uint32_t>(bucket.verts.size());
+        const float eps = 2.0f;
+        for (int iz = 0; iz <= nz; ++iz)
         {
-            PbrVertex v = {};
-            v.pos = pts[i];
-            v.normal = { 0.0f, 1.0f, 0.0f };
-            v.uv = uvs[i];
-            v.tangent = { 1.0f, 0.0f, 0.0f, 1.0f };
-            sb.verts.push_back(v);
+            float tz = static_cast<float>(iz) / static_cast<float>(nz);
+            float wz = z0 + (z1 - z0) * tz;
+            for (int ix = 0; ix <= nx; ++ix)
+            {
+                float tx = static_cast<float>(ix) / static_cast<float>(nx);
+                float wx = x0 + (x1 - x0) * tx;
+                float wy = physics::GetTerrainHeight(wx, wz);
+                float hxL = physics::GetTerrainHeight(wx - eps, wz);
+                float hxR = physics::GetTerrainHeight(wx + eps, wz);
+                float hzD = physics::GetTerrainHeight(wx, wz - eps);
+                float hzU = physics::GetTerrainHeight(wx, wz + eps);
+                float nxv = (hxL - hxR) / (2.0f * eps);
+                float nzv = (hzD - hzU) / (2.0f * eps);
+                float nLen = std::sqrt(nxv * nxv + 1.0f + nzv * nzv);
+                PbrVertex v = {};
+                v.pos = { wx, wy, wz };
+                v.normal = { nxv / nLen, 1.0f / nLen, nzv / nLen };
+                v.uv = satUV ? XMFLOAT2{ (wx + 750.0f) / 1500.0f, (wz + 750.0f) / 1500.0f } : XMFLOAT2{ wx * 0.04f, wz * 0.04f };
+                v.tangent = { 1.0f, 0.0f, 0.0f, 1.0f };
+                bucket.verts.push_back(v);
+            }
         }
-        sb.indices.push_back(base + 0); sb.indices.push_back(base + 2); sb.indices.push_back(base + 1);
-        sb.indices.push_back(base + 0); sb.indices.push_back(base + 3); sb.indices.push_back(base + 2);
+        uint32_t stride = static_cast<uint32_t>(nx + 1);
+        for (int iz = 0; iz < nz; ++iz)
+        {
+            for (int ix = 0; ix < nx; ++ix)
+            {
+                uint32_t v00 = base + static_cast<uint32_t>(iz) * stride + static_cast<uint32_t>(ix);
+                uint32_t v10 = v00 + 1;
+                uint32_t v01 = v00 + stride;
+                uint32_t v11 = v01 + 1;
+                bucket.indices.push_back(v00); bucket.indices.push_back(v11); bucket.indices.push_back(v10);
+                bucket.indices.push_back(v00); bucket.indices.push_back(v01); bucket.indices.push_back(v11);
+            }
+        }
+    };
+    addTerrainGrid(buckets[static_cast<int>(StaticMatBucket::SatelliteGround)], -750.0f, 750.0f, -750.0f, 750.0f, 150, 150, true);
+    // Seamless outer rolling OKC hills strictly outside [-750..+750], sharing exact 10m boundary vertices (ZERO overlap, ZERO seams!)
+    {
+        auto& gb = buckets[static_cast<int>(StaticMatBucket::Grass)];
+        addTerrainGrid(gb, -1150.0f,  1150.0f, -1450.0f, -750.0f, 230, 35, false); // North (Heritage Hills / State Capitol)
+        addTerrainGrid(gb, -1150.0f,  -750.0f,  -750.0f,  750.0f,  20, 150, false); // West (Wheeler District)
+        addTerrainGrid(gb,   750.0f,  1150.0f,  -750.0f,  750.0f,  20, 150, false); // East
     }
 
     // 1.5x Major OKC Arterials (-540..+540) + 3D Intersection Street Sign Poles!
@@ -321,81 +341,90 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
         for (float az : okcAvenues)
         {
             float sx = ax + 15.2f, sz = az - 15.2f;
-            AddBatchedBox(buckets, StaticMatBucket::LampPole,   { sx, 2.2f, sz }, { 0.14f, 4.4f, 0.14f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::Foliage,    { sx, 4.15f, sz }, { 1.65f, 0.34f, 0.12f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::Foliage,    { sx, 3.78f, sz }, { 0.12f, 0.34f, 1.65f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { sx, 4.15f, sz + 0.07f }, { 1.35f, 0.12f, 0.03f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { sx + 0.07f, 3.78f, sz }, { 0.03f, 0.12f, 1.35f }, false);
+            float sy = physics::GetTerrainHeight(sx, sz);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole,   { sx, sy + 2.2f, sz }, { 0.14f, 4.4f, 0.14f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::Foliage,    { sx, sy + 4.15f, sz }, { 1.65f, 0.34f, 0.12f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::Foliage,    { sx, sy + 3.78f, sz }, { 0.12f, 0.34f, 1.65f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { sx, sy + 4.15f, sz + 0.07f }, { 1.35f, 0.12f, 0.03f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { sx + 0.07f, sy + 3.78f, sz }, { 0.03f, 0.12f, 1.35f }, false);
         }
     }
 
+    auto AddLandBox = [&](StaticMatBucket b, XMFLOAT3 c, XMFLOAT3 s, bool col) {
+        float gy = physics::GetTerrainHeight(c.x, c.z);
+        AddBatchedBox(buckets, b, { c.x, c.y + gy, c.z }, s, col);
+    };
+    auto AddLandSign = [&](XMFLOAT3 c, float w, float h, int dir, int idx) {
+        float gy = physics::GetTerrainHeight(c.x, c.z);
+        AddStorefrontSign(buckets, { c.x, c.y + gy, c.z }, w, h, dir, idx);
+    };
     // 1. DEVON ENERGY CENTER (-412.5, -457.5): Real-world ~248m OKC landmark skyscraper (landable roof!)
     {
         float x = gp.devonTowerPos.x, z = gp.devonTowerPos.z;
-        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 0.30f, z },  { 68.0f, 0.6f, 68.0f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 9.0f, z },   { 52.0f, 18.0f, 46.0f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::Glass,      { x, 62.0f, z },  { 42.0f, 88.0f, 36.0f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::Glass,      { x, 140.0f, z }, { 34.0f, 70.0f, 29.0f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::Glass,      { x, 206.0f, z }, { 26.0f, 66.0f, 22.0f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 240.0f, z }, { 26.5f, 2.0f, 22.5f }, true);
+        AddLandBox(StaticMatBucket::Concrete,   { x, 0.30f, z },  { 68.0f, 0.6f, 68.0f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { x, 9.0f, z },   { 52.0f, 18.0f, 46.0f }, true);
+        AddLandBox(StaticMatBucket::Glass,      { x, 62.0f, z },  { 42.0f, 88.0f, 36.0f }, true);
+        AddLandBox(StaticMatBucket::Glass,      { x, 140.0f, z }, { 34.0f, 70.0f, 29.0f }, true);
+        AddLandBox(StaticMatBucket::Glass,      { x, 206.0f, z }, { 26.0f, 66.0f, 22.0f }, true);
+        AddLandBox(StaticMatBucket::Concrete,   { x, 240.0f, z }, { 26.5f, 2.0f, 22.5f }, true);
         // Real matte tar-and-gravel roof deck + concrete parapet + HVAC + painted concrete Helipad on Devon Tower!
-        AddBatchedBox(buckets, StaticMatBucket::Asphalt,    { x, 241.15f, z }, { 24.8f, 0.30f, 20.8f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 241.65f, z + 10.8f }, { 26.5f, 1.3f, 0.8f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 241.65f, z - 10.8f }, { 26.5f, 1.3f, 0.8f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x + 12.8f, 241.65f, z }, { 0.8f, 1.3f, 22.0f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x - 12.8f, 241.65f, z }, { 0.8f, 1.3f, 22.0f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 241.36f, z }, { 12.0f, 0.16f, 12.0f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x - 2.2f, 241.48f, z }, { 0.9f, 0.08f, 6.2f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x + 2.2f, 241.48f, z }, { 0.9f, 0.08f, 6.2f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x,        241.48f, z }, { 4.4f, 0.08f, 0.9f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::LampPole,   { x - 8.5f, 242.1f, z - 6.5f }, { 3.2f, 1.8f, 2.6f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::LampPole,   { x + 8.5f, 242.0f, z - 6.5f }, { 2.6f, 1.6f, 2.2f }, false);
-        AddStorefrontSign(buckets, { x, 13.5f, z + 23.3f }, 18.0f, 4.2f, 0, 2);
-        AddStorefrontSign(buckets, { x, 13.5f, z - 23.3f }, 18.0f, 4.2f, 1, 2);
+        AddLandBox(StaticMatBucket::Asphalt,    { x, 241.15f, z }, { 24.8f, 0.30f, 20.8f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { x, 241.65f, z + 10.8f }, { 26.5f, 1.3f, 0.8f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { x, 241.65f, z - 10.8f }, { 26.5f, 1.3f, 0.8f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { x + 12.8f, 241.65f, z }, { 0.8f, 1.3f, 22.0f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { x - 12.8f, 241.65f, z }, { 0.8f, 1.3f, 22.0f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { x, 241.36f, z }, { 12.0f, 0.16f, 12.0f }, false);
+        AddLandBox(StaticMatBucket::GoldAccent, { x - 2.2f, 241.48f, z }, { 0.9f, 0.08f, 6.2f }, false);
+        AddLandBox(StaticMatBucket::GoldAccent, { x + 2.2f, 241.48f, z }, { 0.9f, 0.08f, 6.2f }, false);
+        AddLandBox(StaticMatBucket::GoldAccent, { x,        241.48f, z }, { 4.4f, 0.08f, 0.9f }, false);
+        AddLandBox(StaticMatBucket::LampPole,   { x - 8.5f, 242.1f, z - 6.5f }, { 3.2f, 1.8f, 2.6f }, false);
+        AddLandBox(StaticMatBucket::LampPole,   { x + 8.5f, 242.0f, z - 6.5f }, { 2.6f, 1.6f, 2.2f }, false);
+        AddLandSign({ x, 13.5f, z + 23.3f }, 18.0f, 4.2f, 0, 2);
+        AddLandSign({ x, 13.5f, z - 23.3f }, 18.0f, 4.2f, 1, 2);
     }
 
     // 2. MYRIAD BOTANICAL GARDENS & CRYSTAL BRIDGE (-305, -155)
     {
         float x = gp.myriadPos.x, z = gp.myriadPos.z;
-        AddBatchedBox(buckets, StaticMatBucket::Grass,      { x, 0.03f, z }, { 76.0f, 0.08f, 72.0f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Water,      { x, 0.09f, z + 10.0f }, { 38.0f, 0.10f, 22.0f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Glass,      { x, 6.5f, z + 10.0f }, { 34.0f, 10.5f, 11.5f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { x, 12.0f, z + 10.0f }, { 35.0f, 0.6f, 12.0f }, false);
+        AddLandBox(StaticMatBucket::Grass,      { x, 0.03f, z }, { 76.0f, 0.08f, 72.0f }, false);
+        AddLandBox(StaticMatBucket::Water,      { x, 0.09f, z + 10.0f }, { 38.0f, 0.10f, 22.0f }, false);
+        AddLandBox(StaticMatBucket::Glass,      { x, 6.5f, z + 10.0f }, { 34.0f, 10.5f, 11.5f }, true);
+        AddLandBox(StaticMatBucket::PaintWhite, { x, 12.0f, z + 10.0f }, { 35.0f, 0.6f, 12.0f }, false);
         for (float rx = -14.0f; rx <= 14.0f; rx += 7.0f)
-            AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { x + rx, 6.5f, z + 10.0f }, { 0.55f, 11.2f, 12.2f }, false);
+            AddLandBox(StaticMatBucket::PaintWhite, { x + rx, 6.5f, z + 10.0f }, { 0.55f, 11.2f, 12.2f }, false);
     }
 
     // 3. SCISSORTAIL PARK & SKYDANCE BRIDGE (-195, 140 / -195, 195)
     {
         float x = gp.scissortailPos.x, z = gp.scissortailPos.z;
-        AddBatchedBox(buckets, StaticMatBucket::Grass,      { x, 0.03f, z }, { 96.0f, 0.08f, 92.0f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Water,      { x - 18.0f, 0.08f, z - 12.0f }, { 32.0f, 0.08f, 20.0f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x + 16.0f, 1.0f, z - 14.0f }, { 22.0f, 2.0f, 14.0f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x + 16.0f, 7.5f, z - 14.0f }, { 24.0f, 0.7f, 15.0f }, false);
+        AddLandBox(StaticMatBucket::Grass,      { x, 0.03f, z }, { 96.0f, 0.08f, 92.0f }, false);
+        AddLandBox(StaticMatBucket::Water,      { x - 18.0f, 0.08f, z - 12.0f }, { 32.0f, 0.08f, 20.0f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { x + 16.0f, 1.0f, z - 14.0f }, { 22.0f, 2.0f, 14.0f }, true);
+        AddLandBox(StaticMatBucket::GoldAccent, { x + 16.0f, 7.5f, z - 14.0f }, { 24.0f, 0.7f, 15.0f }, false);
         float bx = x, bz = 195.0f;
-        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { bx, 4.5f, bz }, { 12.0f, 0.8f, 52.0f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { bx - 5.0f, 14.0f, bz }, { 1.4f, 20.0f, 38.0f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { bx + 5.0f, 18.0f, bz - 4.0f }, { 1.4f, 28.0f, 30.0f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::LampGlow,   { bx, 28.5f, bz - 4.0f }, { 12.5f, 1.2f, 4.0f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { bx, 4.5f, bz }, { 12.0f, 0.8f, 52.0f }, false);
+        AddLandBox(StaticMatBucket::PaintWhite, { bx - 5.0f, 14.0f, bz }, { 1.4f, 20.0f, 38.0f }, false);
+        AddLandBox(StaticMatBucket::PaintWhite, { bx + 5.0f, 18.0f, bz - 4.0f }, { 1.4f, 28.0f, 30.0f }, false);
+        AddLandBox(StaticMatBucket::LampGlow,   { bx, 28.5f, bz - 4.0f }, { 12.5f, 1.2f, 4.0f }, false);
     }
 
     // 4. BRICKTOWN & BRICKTOWN CANAL (272, -60)
     {
         float x = gp.bricktownPos.x, z = gp.bricktownPos.z;
-        AddBatchedBox(buckets, StaticMatBucket::Water,      { x, 0.06f, z }, { 16.0f, 0.12f, 210.0f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x - 11.0f, 0.35f, z }, { 6.0f, 0.7f, 212.0f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x + 11.0f, 0.35f, z }, { 6.0f, 0.7f, 212.0f }, false);
+        AddLandBox(StaticMatBucket::Water,      { x, 0.06f, z }, { 16.0f, 0.12f, 210.0f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { x - 11.0f, 0.35f, z }, { 6.0f, 0.7f, 212.0f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { x + 11.0f, 0.35f, z }, { 6.0f, 0.7f, 212.0f }, false);
         for (float bz : { z - 58.0f, z, z + 58.0f })
         {
-            AddBatchedBox(buckets, StaticMatBucket::Brick,      { x, 1.2f, bz }, { 26.0f, 0.7f, 7.5f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x, 2.2f, bz - 3.6f }, { 26.0f, 0.5f, 0.4f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x, 2.2f, bz + 3.6f }, { 26.0f, 0.5f, 0.4f }, false);
+            AddLandBox(StaticMatBucket::Brick,      { x, 1.2f, bz }, { 26.0f, 0.7f, 7.5f }, false);
+            AddLandBox(StaticMatBucket::GoldAccent, { x, 2.2f, bz - 3.6f }, { 26.0f, 0.5f, 0.4f }, false);
+            AddLandBox(StaticMatBucket::GoldAccent, { x, 2.2f, bz + 3.6f }, { 26.0f, 0.5f, 0.4f }, false);
         }
         for (float wz : { z - 70.0f, z - 20.0f, z + 35.0f })
         {
-            AddBatchedBox(buckets, StaticMatBucket::Brick,      { x + 32.0f, 7.5f, wz }, { 24.0f, 15.0f, 34.0f }, true);
-            AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x + 32.0f, 15.4f, wz }, { 25.0f, 0.8f, 35.0f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::RedAccent,  { x + 19.8f, 4.2f, wz }, { 0.5f, 1.2f, 18.0f }, false);
+            AddLandBox(StaticMatBucket::Brick,      { x + 32.0f, 7.5f, wz }, { 24.0f, 15.0f, 34.0f }, true);
+            AddLandBox(StaticMatBucket::Concrete,   { x + 32.0f, 15.4f, wz }, { 25.0f, 0.8f, 35.0f }, false);
+            AddLandBox(StaticMatBucket::RedAccent,  { x + 19.8f, 4.2f, wz }, { 0.5f, 1.2f, 18.0f }, false);
         }
     }
 
@@ -403,8 +432,8 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
     {
         float x = gp.arenaCenter.x, z = gp.arenaCenter.z;
         float r = gp.arenaRadius;
-        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 0.08f, z }, { r * 2.25f, 0.16f, r * 2.25f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { x, 0.16f, z }, { r * 1.75f, 0.14f, r * 1.75f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { x, 0.08f, z }, { r * 2.25f, 0.16f, r * 2.25f }, false);
+        AddLandBox(StaticMatBucket::ArenaStone, { x, 0.16f, z }, { r * 1.75f, 0.14f, r * 1.75f }, false);
         const int segs = 16;
         for (int s = 0; s < segs; ++s)
         {
@@ -412,9 +441,9 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
             float a = (static_cast<float>(s) / segs) * 6.28318f;
             float wx = x + std::cos(a) * (r + 3.0f);
             float wz = z + std::sin(a) * (r + 3.0f);
-            AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { wx, 8.5f, wz }, { 11.5f, 17.0f, 11.5f }, true);
-            AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { wx, 17.5f, wz }, { 12.2f, 1.2f, 12.2f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::LampGlow,   { wx, 13.0f, wz }, { 12.0f, 0.8f, 12.0f }, false);
+            AddLandBox(StaticMatBucket::ArenaStone, { wx, 8.5f, wz }, { 11.5f, 17.0f, 11.5f }, true);
+            AddLandBox(StaticMatBucket::GoldAccent, { wx, 17.5f, wz }, { 12.2f, 1.2f, 12.2f }, false);
+            AddLandBox(StaticMatBucket::LampGlow,   { wx, 13.0f, wz }, { 12.0f, 0.8f, 12.0f }, false);
         }
     }
 
@@ -423,103 +452,103 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
     {
         float sx = gp.autoAlleyPos.x + i * 26.0f;
         float sz = gp.autoAlleyPos.z - 22.0f;
-        AddBatchedBox(buckets, StaticMatBucket::Brick,      { sx, 6.0f, sz }, { 20.0f, 12.0f, 16.0f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::Glass,      { sx, 2.5f, sz + 8.1f }, { 15.0f, 4.2f, 0.25f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::RedAccent,  { sx, 6.8f, sz + 8.4f }, { 12.0f, 1.4f, 0.45f }, false);
+        AddLandBox(StaticMatBucket::Brick,      { sx, 6.0f, sz }, { 20.0f, 12.0f, 16.0f }, true);
+        AddLandBox(StaticMatBucket::Glass,      { sx, 2.5f, sz + 8.1f }, { 15.0f, 4.2f, 0.25f }, false);
+        AddLandBox(StaticMatBucket::RedAccent,  { sx, 6.8f, sz + 8.4f }, { 12.0f, 1.4f, 0.45f }, false);
     }
 
     // 7. SOUTH OKC — WD DISTRIBUTING (807 SE 83RD ST at 40, 375)
     {
         float x = gp.wdShopPos.x, z = gp.wdShopPos.z;
-        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 0.06f, z }, { 64.0f, 0.12f, 56.0f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { x, 0.06f, z }, { 64.0f, 0.12f, 56.0f }, false);
         for (float px = -18.0f; px <= 18.0f; px += 4.5f)
-            AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { x + px, 0.13f, z - 19.0f }, { 0.22f, 0.02f, 5.2f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 5.2f, z + 6.0f }, { 38.0f, 10.4f, 22.0f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::Brick,      { x, 1.8f, z - 5.15f }, { 38.2f, 3.6f, 0.35f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::RedAccent,  { x, 10.2f, z - 5.2f }, { 38.6f, 0.9f, 0.5f }, false);
+            AddLandBox(StaticMatBucket::PaintWhite, { x + px, 0.13f, z - 19.0f }, { 0.22f, 0.02f, 5.2f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { x, 5.2f, z + 6.0f }, { 38.0f, 10.4f, 22.0f }, true);
+        AddLandBox(StaticMatBucket::Brick,      { x, 1.8f, z - 5.15f }, { 38.2f, 3.6f, 0.35f }, false);
+        AddLandBox(StaticMatBucket::RedAccent,  { x, 10.2f, z - 5.2f }, { 38.6f, 0.9f, 0.5f }, false);
         for (float bx : { -11.0f, 0.0f, 11.0f })
         {
-            AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { x + bx, 2.7f, z - 5.25f }, { 6.2f, 5.2f, 0.25f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::LampGlow,   { x + bx, 5.9f, z - 5.35f }, { 1.4f, 0.35f, 0.35f }, false);
+            AddLandBox(StaticMatBucket::PaintWhite, { x + bx, 2.7f, z - 5.25f }, { 6.2f, 5.2f, 0.25f }, false);
+            AddLandBox(StaticMatBucket::LampGlow,   { x + bx, 5.9f, z - 5.35f }, { 1.4f, 0.35f, 0.35f }, false);
         }
-        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x, 12.2f, z - 4.8f }, { 20.0f, 2.4f, 0.6f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::RedAccent,  { x - 24.0f, 2.2f, z - 22.0f }, { 5.8f, 3.2f, 0.7f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x - 24.0f, 3.9f, z - 22.0f }, { 6.2f, 0.5f, 0.85f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Bark,       { x + 23.0f, 1.1f, z + 6.0f }, { 3.2f, 2.2f, 3.2f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { x + 23.0f, 1.3f, z + 11.5f }, { 3.8f, 2.6f, 2.8f }, true);
+        AddLandBox(StaticMatBucket::GoldAccent, { x, 12.2f, z - 4.8f }, { 20.0f, 2.4f, 0.6f }, false);
+        AddLandBox(StaticMatBucket::RedAccent,  { x - 24.0f, 2.2f, z - 22.0f }, { 5.8f, 3.2f, 0.7f }, true);
+        AddLandBox(StaticMatBucket::GoldAccent, { x - 24.0f, 3.9f, z - 22.0f }, { 6.2f, 0.5f, 0.85f }, false);
+        AddLandBox(StaticMatBucket::Bark,       { x + 23.0f, 1.1f, z + 6.0f }, { 3.2f, 2.2f, 3.2f }, true);
+        AddLandBox(StaticMatBucket::GoldAccent, { x + 23.0f, 1.3f, z + 11.5f }, { 3.8f, 2.6f, 2.8f }, true);
     }
 
-    AddStorefrontSign(buckets, { gp.wdShopPos.x, 12.2f, gp.wdShopPos.z - 5.2f }, 19.0f, 3.6f, 1, 0);
-    AddStorefrontSign(buckets, { gp.wdShopPos.x - 24.0f, 2.6f, gp.wdShopPos.z - 22.5f }, 5.6f, 2.6f, 1, 0);
-    AddStorefrontSign(buckets, { gp.arenaCenter.x, 15.0f, gp.arenaCenter.z - gp.arenaRadius - 4.0f }, 18.0f, 4.2f, 1, 1);
-    AddStorefrontSign(buckets, { gp.arenaCenter.x, 15.0f, gp.arenaCenter.z + gp.arenaRadius + 4.0f }, 18.0f, 4.2f, 0, 1);
-    AddStorefrontSign(buckets, { gp.myriadPos.x, 4.2f, gp.myriadPos.z - 36.0f }, 10.0f, 2.6f, 1, 9);
-    AddStorefrontSign(buckets, { gp.scissortailPos.x, 4.2f, gp.scissortailPos.z - 46.0f }, 10.0f, 2.6f, 1, 10);
+    AddLandSign({ gp.wdShopPos.x, 12.2f, gp.wdShopPos.z - 5.2f }, 19.0f, 3.6f, 1, 0);
+    AddLandSign({ gp.wdShopPos.x - 24.0f, 2.6f, gp.wdShopPos.z - 22.5f }, 5.6f, 2.6f, 1, 0);
+    AddLandSign({ gp.arenaCenter.x, 15.0f, gp.arenaCenter.z - gp.arenaRadius - 4.0f }, 18.0f, 4.2f, 1, 1);
+    AddLandSign({ gp.arenaCenter.x, 15.0f, gp.arenaCenter.z + gp.arenaRadius + 4.0f }, 18.0f, 4.2f, 0, 1);
+    AddLandSign({ gp.myriadPos.x, 4.2f, gp.myriadPos.z - 36.0f }, 10.0f, 2.6f, 1, 9);
+    AddLandSign({ gp.scissortailPos.x, 4.2f, gp.scissortailPos.z - 46.0f }, 10.0f, 2.6f, 1, 10);
     for (int i = -2; i <= 2; ++i)
-        AddStorefrontSign(buckets, { gp.autoAlleyPos.x + i * 26.0f, 6.8f, gp.autoAlleyPos.z - 13.6f }, 11.0f, 2.4f, 0, 31 + (i + 2));
+        AddLandSign({ gp.autoAlleyPos.x + i * 26.0f, 6.8f, gp.autoAlleyPos.z - 13.6f }, 11.0f, 2.4f, 0, 31 + (i + 2));
     for (int bi = 0; bi < 3; ++bi)
-        AddStorefrontSign(buckets, { gp.bricktownPos.x + 19.5f, 5.2f, gp.bricktownPos.z - 70.0f + bi * 52.0f }, 12.0f, 2.6f, 3, 16 + bi);
+        AddLandSign({ gp.bricktownPos.x + 19.5f, 5.2f, gp.bricktownPos.z - 70.0f + bi * 52.0f }, 12.0f, 2.6f, 3, 16 + bi);
 
     const int shopSignIds[4] = { 4, 5, 6, 3 };
     for (size_t si = 0; si < gp.shops.size(); ++si)
     {
         const auto& sh = gp.shops[si];
         float x = sh.worldPos.x, z = sh.worldPos.z;
-        AddBatchedBox(buckets, StaticMatBucket::Brick,      { x, 3.8f, z - 6.5f }, { 13.5f, 7.6f, 9.5f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { x, 7.85f, z - 6.5f }, { 14.2f, 0.5f, 10.2f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Glass,      { x, 2.2f, z - 1.65f }, { 9.2f, 3.4f, 0.2f }, false);
-        AddStorefrontSign(buckets, { x, 5.5f, z - 1.45f }, 10.2f, 2.4f, 0, shopSignIds[si % 4]);
+        AddLandBox(StaticMatBucket::Brick,      { x, 3.8f, z - 6.5f }, { 13.5f, 7.6f, 9.5f }, true);
+        AddLandBox(StaticMatBucket::Concrete,   { x, 7.85f, z - 6.5f }, { 14.2f, 0.5f, 10.2f }, false);
+        AddLandBox(StaticMatBucket::Glass,      { x, 2.2f, z - 1.65f }, { 9.2f, 3.4f, 0.2f }, false);
+        AddLandSign({ x, 5.5f, z - 1.45f }, 10.2f, 2.4f, 0, shopSignIds[si % 4]);
     }
     for (int i = 0; i < 2; ++i)
     {
         XMFLOAT3 qp = gp.questBoardPos[i];
-        AddBatchedBox(buckets, StaticMatBucket::Bark,       { qp.x, 1.6f, qp.z }, { 3.0f, 2.4f, 0.4f }, true);
-        AddStorefrontSign(buckets, { qp.x, 3.2f, qp.z + 0.28f }, 3.8f, 1.25f, 0, 7);
+        AddLandBox(StaticMatBucket::Bark,       { qp.x, 1.6f, qp.z }, { 3.0f, 2.4f, 0.4f }, true);
+        AddLandSign({ qp.x, 3.2f, qp.z + 0.28f }, 3.8f, 1.25f, 0, 7);
     }
-    AddStorefrontSign(buckets, { gp.housePlotPos.x, 2.8f, gp.housePlotPos.z - 6.2f }, 4.6f, 1.5f, 1, 14);
+    AddLandSign({ gp.housePlotPos.x, 2.8f, gp.housePlotPos.z - 6.2f }, 4.6f, 1.5f, 1, 14);
 
     // AUTHENTIC OKC DISTRICT COVER, HIDING PLACES & 3D GRASS TUFTS
     const XMFLOAT2 embarkStops[] = { { -164.0f, -196.0f }, { 16.0f, -164.0f }, { -344.0f, -196.0f }, { 196.0f, -164.0f }, { -164.0f, 16.0f }, { 16.0f, 196.0f } };
     for (const auto& bs : embarkStops)
     {
-        AddBatchedBox(buckets, StaticMatBucket::Concrete, { bs.x, 0.12f, bs.y }, { 4.8f, 0.24f, 2.4f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::LampPole, { bs.x, 2.65f, bs.y }, { 4.8f, 0.18f, 2.4f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Glass,    { bs.x, 1.35f, bs.y - 1.05f }, { 4.4f, 2.3f, 0.15f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::Bark,     { bs.x, 0.55f, bs.y - 0.55f }, { 3.2f, 0.45f, 0.55f }, true);
+        AddLandBox(StaticMatBucket::Concrete, { bs.x, 0.12f, bs.y }, { 4.8f, 0.24f, 2.4f }, false);
+        AddLandBox(StaticMatBucket::LampPole, { bs.x, 2.65f, bs.y }, { 4.8f, 0.18f, 2.4f }, false);
+        AddLandBox(StaticMatBucket::Glass,    { bs.x, 1.35f, bs.y - 1.05f }, { 4.4f, 2.3f, 0.15f }, true);
+        AddLandBox(StaticMatBucket::Bark,     { bs.x, 0.55f, bs.y - 0.55f }, { 3.2f, 0.45f, 0.55f }, true);
     }
     for (float bz = -200.0f; bz <= 40.0f; bz += 44.0f)
     {
-        AddBatchedBox(buckets, StaticMatBucket::Brick,   { gp.bricktownPos.x - 16.5f, 0.75f, bz }, { 1.1f, 1.5f, 10.5f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::Bark,    { gp.bricktownPos.x + 21.5f, 0.85f, bz + 12.0f }, { 2.4f, 1.7f, 2.4f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::Foliage, { gp.bricktownPos.x - 20.0f, 0.90f, bz + 18.0f }, { 2.2f, 1.4f, 2.2f }, true);
+        AddLandBox(StaticMatBucket::Brick,   { gp.bricktownPos.x - 16.5f, 0.75f, bz }, { 1.1f, 1.5f, 10.5f }, true);
+        AddLandBox(StaticMatBucket::Bark,    { gp.bricktownPos.x + 21.5f, 0.85f, bz + 12.0f }, { 2.4f, 1.7f, 2.4f }, true);
+        AddLandBox(StaticMatBucket::Foliage, { gp.bricktownPos.x - 20.0f, 0.90f, bz + 18.0f }, { 2.2f, 1.4f, 2.2f }, true);
     }
     for (int pi = 0; pi < 2; ++pi)
     {
         XMFLOAT3 pc = (pi == 0) ? gp.myriadPos : gp.scissortailPos;
         for (float ox : { -28.0f, 28.0f })
         {
-            AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { pc.x + ox, 0.75f, pc.z - 22.0f }, { 12.0f, 1.5f, 0.95f }, true);
-            AddBatchedBox(buckets, StaticMatBucket::Foliage,    { pc.x + ox, 1.15f, pc.z + 22.0f }, { 9.5f, 2.1f, 2.4f }, true);
-            AddBatchedBox(buckets, StaticMatBucket::Bark, { pc.x + ox, 3.2f, pc.z }, { 6.5f, 0.25f, 6.5f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::Bark, { pc.x + ox - 2.8f, 1.6f, pc.z - 2.8f }, { 0.35f, 3.2f, 0.35f }, true);
-            AddBatchedBox(buckets, StaticMatBucket::Bark, { pc.x + ox + 2.8f, 1.6f, pc.z + 2.8f }, { 0.35f, 3.2f, 0.35f }, true);
+            AddLandBox(StaticMatBucket::ArenaStone, { pc.x + ox, 0.75f, pc.z - 22.0f }, { 12.0f, 1.5f, 0.95f }, true);
+            AddLandBox(StaticMatBucket::Foliage,    { pc.x + ox, 1.15f, pc.z + 22.0f }, { 9.5f, 2.1f, 2.4f }, true);
+            AddLandBox(StaticMatBucket::Bark, { pc.x + ox, 3.2f, pc.z }, { 6.5f, 0.25f, 6.5f }, false);
+            AddLandBox(StaticMatBucket::Bark, { pc.x + ox - 2.8f, 1.6f, pc.z - 2.8f }, { 0.35f, 3.2f, 0.35f }, true);
+            AddLandBox(StaticMatBucket::Bark, { pc.x + ox + 2.8f, 1.6f, pc.z + 2.8f }, { 0.35f, 3.2f, 0.35f }, true);
         }
         for (int gi = 0; gi < 90; ++gi)
         {
             float a = static_cast<float>(gi) * 2.39996f;
             float r = 6.0f + std::sqrt(static_cast<float>(gi)) * 4.4f;
             float gx = pc.x + std::cos(a) * r, gz = pc.z + std::sin(a) * r;
-            AddBatchedBox(buckets, StaticMatBucket::Foliage, { gx, 0.22f, gz }, { 0.38f, 0.44f, 0.14f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::Foliage, { gx, 0.22f, gz }, { 0.14f, 0.44f, 0.38f }, false);
+            AddLandBox(StaticMatBucket::Foliage, { gx, 0.22f, gz }, { 0.38f, 0.44f, 0.14f }, false);
+            AddLandBox(StaticMatBucket::Foliage, { gx, 0.22f, gz }, { 0.14f, 0.44f, 0.38f }, false);
         }
     }
     {
         float wx = gp.wdShopPos.x, wz = gp.wdShopPos.z;
-        AddBatchedBox(buckets, StaticMatBucket::RedAccent,  { wx - 28.0f, 1.45f, wz + 14.0f }, { 2.8f, 2.9f, 7.5f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::Glass,      { wx + 30.0f, 1.45f, wz - 6.0f },  { 2.8f, 2.9f, 7.5f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::Bark,       { wx - 14.0f, 0.75f, wz - 14.0f }, { 2.6f, 1.5f, 2.6f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { wx + 18.0f, 0.95f, wz - 14.0f }, { 3.0f, 1.9f, 2.4f }, true);
-        AddBatchedBox(buckets, StaticMatBucket::LampPole,   { wx, 1.35f, wz + 28.0f },         { 62.0f, 2.7f, 0.4f }, true);
+        AddLandBox(StaticMatBucket::RedAccent,  { wx - 28.0f, 1.45f, wz + 14.0f }, { 2.8f, 2.9f, 7.5f }, true);
+        AddLandBox(StaticMatBucket::Glass,      { wx + 30.0f, 1.45f, wz - 6.0f },  { 2.8f, 2.9f, 7.5f }, true);
+        AddLandBox(StaticMatBucket::Bark,       { wx - 14.0f, 0.75f, wz - 14.0f }, { 2.6f, 1.5f, 2.6f }, true);
+        AddLandBox(StaticMatBucket::GoldAccent, { wx + 18.0f, 0.95f, wz - 14.0f }, { 3.0f, 1.9f, 2.4f }, true);
+        AddLandBox(StaticMatBucket::LampPole,   { wx, 1.35f, wz + 28.0f },         { 62.0f, 2.7f, 0.4f }, true);
     }
 
     // EXAGGERATED OVERSIZED INSTANCED PAYCOM CENTER COLISEUM (160m x 160m at ARENA_INST_X=2400)
@@ -555,19 +584,7 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
         AddBatchedBox(buckets, StaticMatBucket::LampGlow,   { ax,        6.7f, exZ - 0.5f }, { 9.2f, 0.55f, 0.6f }, false);
     }
 
-    // v2.5: Tessellated Rolling OKC Terrain Expansion Skirt (North -1450, South +720, West -1150, East +1150)
-    {
-        const float cell = 90.0f;
-        for (float gx = -1125.0f; gx <= 1125.0f; gx += cell)
-        {
-            for (float gz = -1425.0f; gz <= 705.0f; gz += cell)
-            {
-                if (gx > -660.0f && gx < 660.0f && gz > -660.0f && gz < 660.0f) continue;
-                float gy = physics::GetTerrainHeight(gx, gz);
-                AddBatchedBox(buckets, StaticMatBucket::Grass, { gx, gy - 1.5f, gz }, { cell + 1.0f, 3.0f, cell + 1.0f }, false);
-            }
-        }
-    }
+    // (Outer rolling terrain is seamlessly tessellated above with exact 25m shared boundary vertices!)
 
     // v2.5: ELEVATED I-40 CROSSTOWN EXPRESSWAY (z=+125m, 7.2m elevated concrete deck, girders, bridge piers, 4 real OKC exits & gantry signs!)
     {
@@ -763,69 +780,74 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
                     std::string bName  = bv.Get("name").AsString("");
                     StaticMatBucket bMat = (matStr == "brick") ? StaticMatBucket::Brick :
                                            (matStr == "glass" ? StaticMatBucket::Glass : StaticMatBucket::Concrete);
-                    AddBatchedBox(buckets, bMat, { bx, bh * 0.5f, bz }, { bw, bh, bd }, true);
+                    float by = physics::GetTerrainHeight(bx, bz);
+                    auto AddBldBox = [&](StaticMatBucket b, XMFLOAT3 c, XMFLOAT3 s, bool col) { AddBatchedBox(buckets, b, { c.x, c.y + by, c.z }, s, col); };
+                    auto AddBldSign = [&](XMFLOAT3 c, float w, float h, int dir, int idx) { AddStorefrontSign(buckets, { c.x, c.y + by, c.z }, w, h, dir, idx); };
+                    // Deep 6m concrete foundation skirt so buildings on slopes NEVER have floating corners!
+                    AddBatchedBox(buckets, StaticMatBucket::Concrete, { bx, by - 3.0f, bz }, { bw + 0.25f, 6.0f, bd + 0.25f }, false);
+                    AddBldBox(bMat, { bx, bh * 0.5f, bz }, { bw, bh, bd }, true);
                     // Dark weathered tar/gravel roof surface + raised 4-sided architectural parapet walls!
-                    AddBatchedBox(buckets, StaticMatBucket::Asphalt,  { bx, bh + 0.15f, bz }, { bw - 1.0f, 0.30f, bd - 1.0f }, false);
-                    AddBatchedBox(buckets, StaticMatBucket::Concrete, { bx, bh + 0.65f, bz + bd * 0.5f - 0.35f }, { bw + 0.5f, 1.3f, 0.7f }, false);
-                    AddBatchedBox(buckets, StaticMatBucket::Concrete, { bx, bh + 0.65f, bz - bd * 0.5f + 0.35f }, { bw + 0.5f, 1.3f, 0.7f }, false);
-                    AddBatchedBox(buckets, StaticMatBucket::Concrete, { bx + bw * 0.5f - 0.35f, bh + 0.65f, bz }, { 0.7f, 1.3f, bd }, false);
-                    AddBatchedBox(buckets, StaticMatBucket::Concrete, { bx - bw * 0.5f + 0.35f, bh + 0.65f, bz }, { 0.7f, 1.3f, bd }, false);
+                    AddBldBox(StaticMatBucket::Asphalt,  { bx, bh + 0.15f, bz }, { bw - 1.0f, 0.30f, bd - 1.0f }, false);
+                    AddBldBox(StaticMatBucket::Concrete, { bx, bh + 0.65f, bz + bd * 0.5f - 0.35f }, { bw + 0.5f, 1.3f, 0.7f }, false);
+                    AddBldBox(StaticMatBucket::Concrete, { bx, bh + 0.65f, bz - bd * 0.5f + 0.35f }, { bw + 0.5f, 1.3f, 0.7f }, false);
+                    AddBldBox(StaticMatBucket::Concrete, { bx + bw * 0.5f - 0.35f, bh + 0.65f, bz }, { 0.7f, 1.3f, bd }, false);
+                    AddBldBox(StaticMatBucket::Concrete, { bx - bw * 0.5f + 0.35f, bh + 0.65f, bz }, { 0.7f, 1.3f, bd }, false);
                     // Parapet stone coping cap + Rooftop HVAC units, exhaust vents & elevator penthouses!
-                    AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { bx, bh + 1.36f, bz + bd * 0.5f - 0.35f }, { bw + 0.7f, 0.18f, 0.88f }, false);
-                    AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { bx, bh + 1.36f, bz - bd * 0.5f + 0.35f }, { bw + 0.7f, 0.18f, 0.88f }, false);
-                    AddBatchedBox(buckets, StaticMatBucket::LampPole,   { bx - bw * 0.24f, bh + 0.95f, bz + bd * 0.20f }, { 2.8f, 1.4f, 2.2f }, false);
-                    AddBatchedBox(buckets, StaticMatBucket::LampPole,   { bx + bw * 0.22f, bh + 0.85f, bz - bd * 0.22f }, { 2.2f, 1.2f, 2.0f }, false);
-                    AddBatchedBox(buckets, StaticMatBucket::Concrete,   { bx - bw * 0.24f, bh + 1.80f, bz + bd * 0.20f }, { 0.8f, 0.65f, 0.8f }, false);
+                    AddBldBox(StaticMatBucket::ArenaStone, { bx, bh + 1.36f, bz + bd * 0.5f - 0.35f }, { bw + 0.7f, 0.18f, 0.88f }, false);
+                    AddBldBox(StaticMatBucket::ArenaStone, { bx, bh + 1.36f, bz - bd * 0.5f + 0.35f }, { bw + 0.7f, 0.18f, 0.88f }, false);
+                    AddBldBox(StaticMatBucket::LampPole,   { bx - bw * 0.24f, bh + 0.95f, bz + bd * 0.20f }, { 2.8f, 1.4f, 2.2f }, false);
+                    AddBldBox(StaticMatBucket::LampPole,   { bx + bw * 0.22f, bh + 0.85f, bz - bd * 0.22f }, { 2.2f, 1.2f, 2.0f }, false);
+                    AddBldBox(StaticMatBucket::Concrete,   { bx - bw * 0.24f, bh + 1.80f, bz + bd * 0.20f }, { 0.8f, 0.65f, 0.8f }, false);
                     if (bh >= 38.0f && bw >= 18.0f && bd >= 18.0f)
                     {
                         // Painted concrete Helipad with bold yellow 'H' on tall OKC towers!
-                        AddBatchedBox(buckets, StaticMatBucket::Concrete,   { bx,        bh + 0.36f, bz }, { 10.5f, 0.18f, 10.5f }, false);
-                        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { bx - 2.0f, bh + 0.48f, bz }, { 0.85f, 0.06f, 5.4f }, false);
-                        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { bx + 2.0f, bh + 0.48f, bz }, { 0.85f, 0.06f, 5.4f }, false);
-                        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { bx,        bh + 0.48f, bz }, { 4.0f,  0.06f, 0.85f }, false);
+                        AddBldBox(StaticMatBucket::Concrete,   { bx,        bh + 0.36f, bz }, { 10.5f, 0.18f, 10.5f }, false);
+                        AddBldBox(StaticMatBucket::GoldAccent, { bx - 2.0f, bh + 0.48f, bz }, { 0.85f, 0.06f, 5.4f }, false);
+                        AddBldBox(StaticMatBucket::GoldAccent, { bx + 2.0f, bh + 0.48f, bz }, { 0.85f, 0.06f, 5.4f }, false);
+                        AddBldBox(StaticMatBucket::GoldAccent, { bx,        bh + 0.48f, bz }, { 4.0f,  0.06f, 0.85f }, false);
                         // Offset elevator penthouse beside the helipad
-                        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { bx + bw * 0.28f, bh + 1.85f, bz + bd * 0.26f }, { bw * 0.22f, 3.1f, bd * 0.22f }, false);
+                        AddBldBox(StaticMatBucket::ArenaStone, { bx + bw * 0.28f, bh + 1.85f, bz + bd * 0.26f }, { bw * 0.22f, 3.1f, bd * 0.22f }, false);
                     }
                     else if (bh >= 16.0f)
                     {
                         // Elevator penthouse + roof access door on mid-rise buildings
-                        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { bx, bh + 1.8f, bz }, { bw * 0.28f, 2.8f, bd * 0.28f }, false);
-                        AddBatchedBox(buckets, StaticMatBucket::LampPole,   { bx, bh + 1.3f, bz + bd * 0.14f + 0.06f }, { 1.1f, 2.1f, 0.12f }, false);
+                        AddBldBox(StaticMatBucket::ArenaStone, { bx, bh + 1.8f, bz }, { bw * 0.28f, 2.8f, bd * 0.28f }, false);
+                        AddBldBox(StaticMatBucket::LampPole,   { bx, bh + 1.3f, bz + bd * 0.14f + 0.06f }, { 1.1f, 2.1f, 0.12f }, false);
                     }
                     if (bh >= 45.0f)
-                        AddBatchedBox(buckets, StaticMatBucket::LampPole, { bx + bw * 0.12f, bh + 8.5f, bz }, { 0.28f, 12.0f, 0.28f }, false);
+                        AddBldBox(StaticMatBucket::LampPole, { bx + bw * 0.12f, bh + 8.5f, bz }, { 0.28f, 12.0f, 0.28f }, false);
                     int eraH = static_cast<int>(std::fabs(bx * 7.0f + bz * 13.0f)) % 5;
                     if (eraH == 0 && bh >= 22.0f)
-                        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { bx, bh + 4.5f, bz }, { bw * 0.62f, 9.0f, bd * 0.62f }, false);
+                        AddBldBox(StaticMatBucket::ArenaStone, { bx, bh + 4.5f, bz }, { bw * 0.62f, 9.0f, bd * 0.62f }, false);
                     else if (eraH == 1 && bh >= 14.0f)
-                        AddBatchedBox(buckets, StaticMatBucket::Brick, { bx, bh + 2.1f, bz + bd * 0.5f - 0.5f }, { bw * 0.55f, 3.2f, 1.0f }, false);
+                        AddBldBox(StaticMatBucket::Brick, { bx, bh + 2.1f, bz + bd * 0.5f - 0.5f }, { bw * 0.55f, 3.2f, 1.0f }, false);
                     else if (eraH == 2)
-                        AddBatchedBox(buckets, StaticMatBucket::Concrete, { bx, 3.6f, bz + bd * 0.5f + 1.2f }, { bw * 0.72f, 0.45f, 2.4f }, false);
+                        AddBldBox(StaticMatBucket::Concrete, { bx, 3.6f, bz + bd * 0.5f + 1.2f }, { bw * 0.72f, 0.45f, 2.4f }, false);
                     {
                         float dZ = bz + bd * 0.5f;
                         float backZ = bz - bd * 0.5f;
-                        AddBatchedBox(buckets, StaticMatBucket::Glass,      { bx, 1.35f, dZ + 0.12f }, { 2.1f, 2.7f, 0.26f }, false);
-                        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { bx, 2.85f, dZ + 0.55f }, { 2.8f, 0.28f, 1.1f }, false);
+                        AddBldBox(StaticMatBucket::Glass,      { bx, 1.35f, dZ + 0.12f }, { 2.1f, 2.7f, 0.26f }, false);
+                        AddBldBox(StaticMatBucket::GoldAccent, { bx, 2.85f, dZ + 0.55f }, { 2.8f, 0.28f, 1.1f }, false);
                         int tmpl = (bh >= 28.0f) ? 6 : (bMat == StaticMatBucket::Brick ? 7 : ((eraH == 0) ? 5 : ((eraH == 3) ? 8 : 9)));
                         static const char* kBldNames[5] = { "OKC RETAIL SHOP", "OKC OFFICE TOWER", "OKC DINER & CAFE", "OKC INDUSTRIAL WAREHOUSE", "OKC AUTO GARAGE" };
-                        m_buildingDoors.push_back({ kBldNames[tmpl - 5], { bx, 0.0f, dZ + 1.0f }, { bx, 0.0f, dZ + 3.2f }, tmpl });
-                        AddBatchedBox(buckets, StaticMatBucket::Bark,       { bx - bw * 0.34f, 0.42f, dZ + 2.2f }, { 1.6f, 0.48f, 0.55f }, false);
-                        AddBatchedBox(buckets, StaticMatBucket::Brick,      { bx + bw * 0.34f, 0.40f, dZ + 2.2f }, { 1.2f, 0.80f, 1.20f }, false);
-                        AddBatchedBox(buckets, StaticMatBucket::Foliage,    { bx + bw * 0.34f, 1.15f, dZ + 2.2f }, { 1.0f, 0.90f, 1.00f }, false);
+                        m_buildingDoors.push_back({ kBldNames[tmpl - 5], { bx, by, dZ + 1.0f }, { bx, by, dZ + 3.2f }, tmpl });
+                        AddBldBox(StaticMatBucket::Bark,       { bx - bw * 0.34f, 0.42f, dZ + 2.2f }, { 1.6f, 0.48f, 0.55f }, false);
+                        AddBldBox(StaticMatBucket::Brick,      { bx + bw * 0.34f, 0.40f, dZ + 2.2f }, { 1.2f, 0.80f, 1.20f }, false);
+                        AddBldBox(StaticMatBucket::Foliage,    { bx + bw * 0.34f, 1.15f, dZ + 2.2f }, { 1.0f, 0.90f, 1.00f }, false);
                         // Back-alley Lived-In City Clutter (dumpsters, stacked wooden pallets, trash bags, AC units, yellow bollards & delivery box trucks!)
-                        AddBatchedBox(buckets, StaticMatBucket::Foliage,    { bx - bw * 0.28f, 0.72f, backZ - 1.35f }, { 2.2f, 1.45f, 1.55f }, false);
-                        AddBatchedBox(buckets, StaticMatBucket::Bark,       { bx + bw * 0.24f, 0.45f, backZ - 1.10f }, { 1.3f, 0.90f, 1.25f }, false);
-                        AddBatchedBox(buckets, StaticMatBucket::Asphalt,    { bx - bw * 0.10f, 0.34f, backZ - 1.15f }, { 0.8f, 0.68f, 0.75f }, false);
-                        AddBatchedBox(buckets, StaticMatBucket::LampPole,   { bx + bw * 0.38f, 0.55f, backZ - 0.85f }, { 1.0f, 1.10f, 0.85f }, false);
-                        AddBatchedBox(buckets, StaticMatBucket::GoldAccent, { bx - bw * 0.44f, 0.55f, backZ - 1.90f }, { 0.22f, 1.10f, 0.22f }, false);
+                        AddBldBox(StaticMatBucket::Foliage,    { bx - bw * 0.28f, 0.72f, backZ - 1.35f }, { 2.2f, 1.45f, 1.55f }, false);
+                        AddBldBox(StaticMatBucket::Bark,       { bx + bw * 0.24f, 0.45f, backZ - 1.10f }, { 1.3f, 0.90f, 1.25f }, false);
+                        AddBldBox(StaticMatBucket::Asphalt,    { bx - bw * 0.10f, 0.34f, backZ - 1.15f }, { 0.8f, 0.68f, 0.75f }, false);
+                        AddBldBox(StaticMatBucket::LampPole,   { bx + bw * 0.38f, 0.55f, backZ - 0.85f }, { 1.0f, 1.10f, 0.85f }, false);
+                        AddBldBox(StaticMatBucket::GoldAccent, { bx - bw * 0.44f, 0.55f, backZ - 1.90f }, { 0.22f, 1.10f, 0.22f }, false);
                         if (eraH == 3)
                         {
-                            AddBatchedBox(buckets, StaticMatBucket::Concrete, { bx + 1.5f, 1.75f, backZ - 4.2f }, { 2.4f, 2.5f, 5.2f }, true);
-                            AddBatchedBox(buckets, StaticMatBucket::LampPole, { bx + 1.5f, 1.15f, backZ - 7.4f }, { 2.2f, 1.8f, 1.8f }, false);
+                            AddBldBox(StaticMatBucket::Concrete, { bx + 1.5f, 1.75f, backZ - 4.2f }, { 2.4f, 2.5f, 5.2f }, true);
+                            AddBldBox(StaticMatBucket::LampPole, { bx + 1.5f, 1.15f, backZ - 7.4f }, { 2.2f, 1.8f, 1.8f }, false);
                         }
                     }
                     if (matStr == "brick")
-                        AddBatchedBox(buckets, StaticMatBucket::RedAccent, { bx, 4.0f, bz + bd * 0.5f + 0.45f }, { bw * 0.65f, 0.35f, 1.1f }, false);
+                        AddBldBox(StaticMatBucket::RedAccent, { bx, 4.0f, bz + bd * 0.5f + 0.45f }, { bw * 0.65f, 0.35f, 1.1f }, false);
 
                     int signIdx = -1;
                     if (!bName.empty())
@@ -853,11 +875,11 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
                         signIdx = 16 + (static_cast<int>(std::fabs(bx * 3.0f + bz * 5.0f)) % 32);
                     }
                     if (signIdx >= 0)
-                        AddStorefrontSign(buckets, { bx, 5.2f, bz + bd * 0.5f + 0.35f }, std::clamp(bw * 0.55f, 5.5f, 13.0f), 2.2f, 0, signIdx);
+                        AddBldSign({ bx, 5.2f, bz + bd * 0.5f + 0.35f }, std::clamp(bw * 0.55f, 5.5f, 13.0f), 2.2f, 0, signIdx);
                     if ((static_cast<int>(std::fabs(bx)) % 4) == 0)
                     {
-                        AddBatchedBox(buckets, StaticMatBucket::Foliage,  { bx + bw * 0.5f + 1.4f, 0.72f, bz - bd * 0.3f }, { 1.6f, 1.45f, 2.2f }, true);
-                        AddBatchedBox(buckets, StaticMatBucket::LampPole, { bx - bw * 0.5f - 1.1f, 0.85f, bz + bd * 0.3f }, { 1.2f, 1.70f, 1.2f }, true);
+                        AddBldBox(StaticMatBucket::Foliage,  { bx + bw * 0.5f + 1.4f, 0.72f, bz - bd * 0.3f }, { 1.6f, 1.45f, 2.2f }, true);
+                        AddBldBox(StaticMatBucket::LampPole, { bx - bw * 0.5f - 1.1f, 0.85f, bz + bd * 0.3f }, { 1.2f, 1.70f, 1.2f }, true);
                     }
                 }
             }
@@ -869,8 +891,9 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
     {
         for (float av : { -120.0f, 0.0f, 120.0f })
         {
-            AddBatchedBox(buckets, StaticMatBucket::LampPole, { p, 3.2f, av + 10.0f }, { 0.25f, 6.4f, 0.25f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::LampGlow, { p, 6.5f, av + 10.0f }, { 0.85f, 0.4f, 0.85f }, false);
+            float ly = physics::GetTerrainHeight(p, av + 10.0f);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { p, ly + 3.2f, av + 10.0f }, { 0.25f, 6.4f, 0.25f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampGlow, { p, ly + 6.5f, av + 10.0f }, { 0.85f, 0.4f, 0.85f }, false);
         }
     }
 
@@ -1421,7 +1444,7 @@ void CityWorld::Draw(
             }
             else
             {
-                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.6f, 1.3f, 1.6f) * XMMatrixTranslation(r.pos.x, 0.65f, r.pos.z), m_materials[static_cast<int>(StaticMatBucket::GoldAccent)], shadowPass);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.6f, 1.3f, 1.6f) * XMMatrixTranslation(r.pos.x, r.pos.y + 0.65f, r.pos.z), m_materials[static_cast<int>(StaticMatBucket::GoldAccent)], shadowPass);
             }
         }
 
@@ -1429,28 +1452,29 @@ void CityWorld::Draw(
         for (const auto& eg : gp.eggs)
         {
             if (eg.collected) continue;
-            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.25f, 0.16f, 1.25f) * XMMatrixTranslation(eg.pos.x, 0.08f, eg.pos.z), m_materials[static_cast<int>(StaticMatBucket::Bark)], shadowPass);
+            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.25f, 0.16f, 1.25f) * XMMatrixTranslation(eg.pos.x, eg.pos.y + 0.08f, eg.pos.z), m_materials[static_cast<int>(StaticMatBucket::Bark)], shadowPass);
             if (m_eggModel.IsLoaded())
             {
-                XMMATRIX ew = XMMatrixScaling(0.95f, 0.95f, 0.95f) * XMMatrixTranslation(eg.pos.x, 0.12f, eg.pos.z);
+                XMMATRIX ew = XMMatrixScaling(0.95f, 0.95f, 0.95f) * XMMatrixTranslation(eg.pos.x, eg.pos.y + 0.12f, eg.pos.z);
                 m_eggModel.Draw(ctx, objectCB, boneCB, ew, fallbackWhite, shadowPass, false, { 1, 1, 1, 1 });
             }
             else
             {
-                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.55f, 0.78f, 0.55f) * XMMatrixTranslation(eg.pos.x, 0.45f, eg.pos.z), m_materials[static_cast<int>(StaticMatBucket::ArenaStone)], shadowPass);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.55f, 0.78f, 0.55f) * XMMatrixTranslation(eg.pos.x, eg.pos.y + 0.45f, eg.pos.z), m_materials[static_cast<int>(StaticMatBucket::ArenaStone)], shadowPass);
             }
         }
 
         // Buildable Player House Plot (stages 0..3)
         int hLvl = gp.players[0].houseLevel;
         XMFLOAT3 hp = gp.housePlotPos;
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(10.0f, 0.2f, 10.0f) * XMMatrixTranslation(hp.x, 0.1f, hp.z), m_materials[static_cast<int>(StaticMatBucket::Concrete)], shadowPass);
+        float hpy = physics::GetTerrainHeight(hp.x, hp.z);
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(10.0f, 0.2f, 10.0f) * XMMatrixTranslation(hp.x, hpy + 0.1f, hp.z), m_materials[static_cast<int>(StaticMatBucket::Concrete)], shadowPass);
         if (hLvl >= 1)
-            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(8.0f, 3.6f, 8.0f) * XMMatrixTranslation(hp.x, 1.9f, hp.z), m_materials[static_cast<int>(StaticMatBucket::Brick)], shadowPass);
+            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(8.0f, 3.6f, 8.0f) * XMMatrixTranslation(hp.x, hpy + 1.9f, hp.z), m_materials[static_cast<int>(StaticMatBucket::Brick)], shadowPass);
         if (hLvl >= 2)
-            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(9.0f, 0.9f, 9.0f) * XMMatrixTranslation(hp.x, 4.1f, hp.z), m_materials[static_cast<int>(StaticMatBucket::Bark)], shadowPass);
+            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(9.0f, 0.9f, 9.0f) * XMMatrixTranslation(hp.x, hpy + 4.1f, hp.z), m_materials[static_cast<int>(StaticMatBucket::Bark)], shadowPass);
         if (hLvl >= 3)
-            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(6.0f, 3.2f, 6.0f) * XMMatrixTranslation(hp.x, 6.0f, hp.z), m_materials[static_cast<int>(StaticMatBucket::GoldAccent)], shadowPass);
+            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(6.0f, 3.2f, 6.0f) * XMMatrixTranslation(hp.x, hpy + 6.0f, hp.z), m_materials[static_cast<int>(StaticMatBucket::GoldAccent)], shadowPass);
     }
 
     // 3. Detailed Multi-Part Drivable, Parked & Traffic Vehicles (from gp.vehicles!)
@@ -1661,7 +1685,7 @@ void CityWorld::Draw(
             if (pu.isCruiser)
             {
                 if (!transparentPass)
-                    DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, { pu.pos.x, 0.0f, pu.pos.z }, pu.yaw, pu.animTime * 4.0f, { 0.10f, 0.12f, 0.16f, 1.0f }, true, pu.sirenPhase, shadowPass, VehicleKind::PoliceInterceptor, pu.moveSpeed, 0.0f, nullptr);
+                    DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, { pu.pos.x, physics::GetSurfaceHeight(pu.pos.x, pu.pos.z, pu.pos.y), pu.pos.z }, pu.yaw, pu.animTime * 4.0f, { 0.10f, 0.12f, 0.16f, 1.0f }, true, pu.sirenPhase, shadowPass, VehicleKind::PoliceInterceptor, pu.moveSpeed, 0.0f, nullptr);
             }
             else
             {
@@ -1785,8 +1809,9 @@ void CityWorld::Draw(
             mdl->UpdateAnimation(anim, gp.race.countdown > 0.0f ? 0.0f : ar.animTime);
             mdl->ApplyDinoAmbientPose((gp.lastTimeOfDay * 3600.0f), static_cast<float>(ri) * 1.4f, !gp.IsSpeciesCarnivore(ar.speciesIdx), sp.canFly, gp.race.countdown <= 0.0f, ar.speed);
             float sc = sp.targetHeight / std::max(mdl->GetHeight(), 0.1f);
-            XMMATRIX rw = XMMatrixScaling(sc, sc, sc) * XMMatrixRotationY(ar.yaw) * XMMatrixTranslation(ar.pos.x, 0.0f, ar.pos.z);
-            mdl->Draw(ctx, objectCB, boneCB, rw, fallbackWhite, shadowPass, transparentPass, { sp.tint.x, sp.tint.y, sp.tint.z, 1.0f });
+            float ry = physics::GetTerrainHeight(ar.pos.x, ar.pos.z);
+            XMMATRIX rw = XMMatrixScaling(sc, sc, sc) * XMMatrixRotationY(ar.yaw) * XMMatrixTranslation(ar.pos.x, ry, ar.pos.z);
+            mdl->Draw(ctx, objectCB, boneCB, rw, fallbackWhite, shadowPass, transparentPass, { sp.tint.x, sp.tint.y, sp.tint.z, 1.0f }, nullptr, 3);
         }
     }
 
@@ -1805,8 +1830,10 @@ void CityWorld::Draw(
         float sc = sp.targetHeight / nativeH;
         XMFLOAT4 tint = { sp.tint.x, sp.tint.y, sp.tint.z, 1.0f };
         if (wd.aggro) { tint.x *= 1.15f; tint.y *= 0.88f; tint.z *= 0.85f; }
-        XMMATRIX w = XMMatrixScaling(sc, sc, sc) * XMMatrixRotationY(wd.yaw) * XMMatrixTranslation(wd.pos.x, 0.0f, wd.pos.z);
-        mdl->Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, tint);
+        float wgy = physics::GetTerrainHeight(wd.pos.x, wd.pos.z);
+        float wy = sp.canFly ? std::max(wd.pos.y, wgy) : wgy;
+        XMMATRIX w = XMMatrixScaling(sc, sc, sc) * XMMatrixRotationY(wd.yaw) * XMMatrixTranslation(wd.pos.x, wy, wd.pos.z);
+        mdl->Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, tint, nullptr, 3);
     }
 
     // 6. Active Players + Owned Dinosaurs + Active Arena NPC Opponent

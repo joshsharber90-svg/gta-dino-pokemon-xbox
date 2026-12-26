@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "contentVersion": "2.4.0",
-  "minEngineVersion": "2.4.0.0",
+  "contentVersion": "2.5.0",
+  "minEngineVersion": "2.5.0.0",
   "baseUrl": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/",
   "notes": "v2.4.1 Wi-Fi balance update: slowed dinosaur evolution leveling (~10x slower to Apex: Juvenile 450 XP, Adult 1600 XP, Apex 4800 XP, agingRate 0.10).",
   "files": [
@@ -9,14 +9,14 @@
       "path": "data/game_config.json",
       "version": "2.4.0",
       "sha256": "fe4ef8b8e33560e080c03b75d1ced343600d2c9f2f206c9748746cbdf8732253",
-      "size": 1289,
+      "size": 1290,
       "bytes": 1290
     },
     {
       "path": "data/dinosaurs.json",
       "version": "2.4.0",
       "sha256": "dc1ae2b2583e789be40320fa4c95a9fb0b195407b3fa11c4d7cbff427f55bf38",
-      "size": 9537,
+      "size": 9538,
       "bytes": 9538
     },
     {
@@ -30,7 +30,7 @@
       "path": "data/quests.json",
       "version": "2.4.0",
       "sha256": "3a252b887d71e08526ad6c104aa42d62664789a89e8012bc02dfc91399e368c2",
-      "size": 2966,
+      "size": 9405,
       "bytes": 9405
     },
     {
@@ -66,8 +66,8 @@
     },
     {
       "path": "textures/okc_roadmap.jpg",
-      "sha256": "2531549c6a81914f0ba9ea78385e22600f1d9538d9cdfa86fee9a468d120bc01",
-      "size": 472137,
+      "sha256": "4aa9ee9de0e71279882c6b271e81c724c55dc150ee5b90d545cf65d0acb38e89",
+      "size": 448432,
       "version": "2.4.0",
       "bytes": 472137
     },
@@ -80,8 +80,8 @@
     },
     {
       "path": "shaders/pbr.hlsl",
-      "sha256": "fb4c04840c56869416489b81d2588c4ce64e0ba10ca8e6e08b6f8b36a73010ec",
-      "size": 20461,
+      "sha256": "2147272ffb34dde7455a09ef3c9220dc840bc0fcce682d3a46ef07797d41afab",
+      "size": 37108,
       "version": "2.4.0",
       "bytes": 37133
     },
@@ -145,37 +145,43 @@
       "path": "models/car_sedan.glb",
       "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/models/car_sedan.glb",
       "sha256": "231b9312e2412b020e9e668b383ab9e0d4c0cc1d6bc7b8b59835fc336075eb25",
-      "bytes": 116364
+      "bytes": 116364,
+      "size": 116364
     },
     {
       "path": "models/car_muscle.glb",
       "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/models/car_muscle.glb",
       "sha256": "8ec8390c427ebdd5e9887c4de538cc3bdf6cd92c51e584146c4fac2bf8141311",
-      "bytes": 123432
+      "bytes": 123432,
+      "size": 123432
     },
     {
       "path": "models/car_suv.glb",
       "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/models/car_suv.glb",
       "sha256": "9c62cf2e09f6d83704e1c67964f2d4686cd4be7ab657f19cb2bdee4bedcd5dd5",
-      "bytes": 120384
+      "bytes": 120384,
+      "size": 120384
     },
     {
       "path": "models/car_pickup.glb",
       "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/models/car_pickup.glb",
       "sha256": "e415f5aa4173661bf88b7ee50713d03bde97d0fa8dbad1497004f12bdf7e9308",
-      "bytes": 118052
+      "bytes": 118052,
+      "size": 118052
     },
     {
       "path": "models/car_police.glb",
       "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/models/car_police.glb",
       "sha256": "7acad703f29c45bdadeb498475634b7d17ee5790afd90fa96219d3f5857216b3",
-      "bytes": 138560
+      "bytes": 138560,
+      "size": 138560
     },
     {
       "path": "textures/ui_font.png",
       "url": "https://raw.githubusercontent.com/joshsharber90-svg/gta-dino-pokemon-xbox/main/assets/textures/ui_font.png",
-      "sha256": "b4e53bba2dde258796203250f785d58c961a22b4b966580b55b0349b94177908",
-      "bytes": 70890
+      "sha256": "39c53fae78f1cdbb2c3a98a7f2f2e203876d8ce2ce146836118c964388439c0b",
+      "bytes": 70890,
+      "size": 71017
     }
   ],
   "version": "2.5.0"
