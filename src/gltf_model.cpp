@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <unordered_map>
 
 static ComPtr<ID3D11ShaderResourceView> CreateTextureRGBA(
     ID3D11Device* device,
@@ -187,6 +188,25 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
     std::vector<UvXform> matUvXforms(data->materials_count);
 
     m_materials.resize(data->materials_count);
+    // v3.0.0 audit fix: upload each embedded glTF image ONCE per model and share the SRV
+    // across every material that references it (deduplicates redundant texture loads).
+    std::unordered_map<const cgltf_image*, ComPtr<ID3D11ShaderResourceView>> imageCache;
+    auto loadImageCached = [&](const cgltf_image* img) -> ComPtr<ID3D11ShaderResourceView> {
+        if (!img) return nullptr;
+        auto it = imageCache.find(img);
+        if (it != imageCache.end()) return it->second;
+        auto srv = LoadGltfImage(device, ctx, img, baseDir);
+        imageCache.emplace(img, srv);
+        return srv;
+    };
+    // Vehicle GLBs: only the verified exterior paint material ("BodyPaint") receives traffic tint.
+    std::string fileLower = path;
+    {
+        size_t sl = fileLower.find_last_of("/\\");
+        if (sl != std::string::npos) fileLower = fileLower.substr(sl + 1);
+        for (char& c : fileLower) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    const bool isVehicleModel = fileLower.rfind("car_", 0) == 0;
     for (cgltf_size i = 0; i < data->materials_count; ++i)
     {
         const cgltf_material& src = data->materials[i];
@@ -203,17 +223,17 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
             dst.metallicFactor = pbr.metallic_factor;
             dst.roughnessFactor = pbr.roughness_factor;
             if (pbr.base_color_texture.texture && pbr.base_color_texture.texture->image)
-                dst.baseColorSRV = LoadGltfImage(device, ctx, pbr.base_color_texture.texture->image, baseDir);
+                dst.baseColorSRV = loadImageCached(pbr.base_color_texture.texture->image);
             if (pbr.base_color_texture.has_transform)
             {
                 const auto& xf = pbr.base_color_texture.transform;
                 matUvXforms[i] = { true, xf.offset[0], xf.offset[1], xf.scale[0], xf.scale[1], xf.rotation };
             }
             if (pbr.metallic_roughness_texture.texture && pbr.metallic_roughness_texture.texture->image)
-                dst.roughSRV = LoadGltfImage(device, ctx, pbr.metallic_roughness_texture.texture->image, baseDir);
+                dst.roughSRV = loadImageCached(pbr.metallic_roughness_texture.texture->image);
         }
         if (src.normal_texture.texture && src.normal_texture.texture->image)
-            dst.normalSRV = LoadGltfImage(device, ctx, src.normal_texture.texture->image, baseDir);
+            dst.normalSRV = loadImageCached(src.normal_texture.texture->image);
 
         if (src.alpha_mode == cgltf_alpha_mode_mask)
             dst.alphaCutoff = src.alpha_cutoff;
@@ -229,11 +249,10 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
             else if (lo == "human_pants")  dst.bodyPart = 4;
             else if (lo == "human_shoes")  dst.bodyPart = 5;
             else if (lo == "human_eyes" || lo == "human_sclera" || lo == "human_lips" || lo == "human_belt") dst.bodyPart = 6;
-            else if (lo == "bodypaint" || lo.find("paint") != std::string::npos) dst.bodyPart = 10;
-            else if (lo == "darktrim" || lo == "interiordark" || lo == "tintedglass" || lo == "chrometrim" ||
-                     lo == "alloyrim" || lo == "rubbertire" || lo == "brakerotor" || lo == "headled" ||
-                     lo == "tailled" || lo == "licenseplate" || lo == "policewhite" || lo == "sirenred" || lo == "sirenblue")
-                dst.bodyPart = 11; // Non-tinted vehicle detail material (glass/chrome/lights/tires/interior)
+            else if (lo == "bodypaint") dst.bodyPart = 10; // verified exterior paint: receives traffic tint
+            else if (isVehicleModel)
+                dst.bodyPart = 11; // Every other vehicle material (baked single-atlas paint, glass, tires, rims,
+                                   // chrome, lights, interior, trim) keeps its authored photoreal color untinted
         }
         bool glassName = NameLooksLikeGlass(src.name);
         if (src.alpha_mode == cgltf_alpha_mode_blend || dst.baseColorFactor.w < 0.96f || glassName)
@@ -638,54 +657,69 @@ void GltfModel::ApplyDinoAmbientPose(float timeSec, float seed, bool isHerbivore
 
 void GltfModel::ApplyFlyerWingPose(float flapPhase, float flapAmp, float glideBlend, float bankRoll, float pitch, float timeSec)
 {
-    // v3.0: Compute wing rotations cleanly from bind pose (n.baseR), NEVER stacking onto glTF flap keyframes!
-    // Prevents vertex spiking, mesh stretching, and wing-to-body clipping during flight & landing.
-    auto setFromBase = [](GltfNode& n, float rx, float ry, float rz) {
-        XMVECTOR qBind = XMLoadFloat4(&n.baseR);
-        XMVECTOR qAdd  = XMQuaternionRotationRollPitchYaw(rx, ry, rz);
-        XMStoreFloat4(&n.animR, XMQuaternionNormalize(XMQuaternionMultiply(qAdd, qBind)));
+    // v3.0.0 audit fix: drives the artist rig bones Wing_L/Fore_L/Finger_L and Wing_R/Fore_R/Finger_R
+    // (plus legacy WingL_In/WingL_Out names). Rotations are ADDITIVE deltas composed on top of the
+    // current bind/clip pose (animR), never absolute overwrites, so the Glide/Flap/Bank clips stay intact.
+    auto toLower = [](std::string r) {
+        for (char& c : r) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        return r;
     };
-    auto mulRot = [&](GltfNode& n, float rx, float ry, float rz) {
-        setFromBase(n, std::clamp(rx, -0.75f, 0.75f), std::clamp(ry, -0.55f, 0.55f), std::clamp(rz, -0.88f, 0.88f));
+    auto addRot = [](GltfNode& n, float rx, float ry, float rz) {
+        if (std::fabs(rx) + std::fabs(ry) + std::fabs(rz) < 1e-5f) return;
+        XMVECTOR qCur = XMLoadFloat4(&n.animR);
+        XMVECTOR qAdd = XMQuaternionRotationRollPitchYaw(rx, ry, rz);
+        // Local-space delta applied after the clip rotation.
+        XMStoreFloat4(&n.animR, XMQuaternionNormalize(XMQuaternionMultiply(qAdd, qCur)));
     };
 
-    // Asymmetric bird/pterosaur wingbeat: faster powerful downstroke, arched slower recovery upstroke!
+    // Asymmetric pterosaur wingbeat: powerful downstroke, slower recovery upstroke.
     float s = std::sin(flapPhase);
     float asym = s + 0.22f * std::sin(2.0f * flapPhase - 0.55f);
-    // Outer wingtip lags ~0.85 rad behind inner shoulder for fluid aero flex!
+    // Outer wing segments lag behind the shoulder for fluid aero flex.
     float outerLag = std::sin(flapPhase - 0.85f) + 0.18f * std::sin(2.0f * (flapPhase - 0.85f));
+    float tipLag   = std::sin(flapPhase - 1.45f);
     float thermal  = std::sin(timeSec * 1.35f) * 0.045f + std::cos(timeSec * 0.82f) * 0.03f;
 
     float activeFlap = flapAmp * (1.0f - glideBlend * 0.86f);
-    // Dihedral upward sweep when soaring/gliding, tucked slightly when diving
     float glideDihedral = glideBlend * (0.14f - std::clamp(pitch, -0.35f, 0.45f) * 0.35f);
     float innerAngle = asym * activeFlap * 0.62f + glideDihedral + thermal * glideBlend;
-    float outerAngle = outerLag * activeFlap * 0.72f + glideDihedral * 0.55f - thermal * 1.4f * glideBlend;
-    // Forward/backward wing sweep during downstroke vs upstroke
+    float outerAngle = outerLag * activeFlap * 0.40f + glideDihedral * 0.35f - thermal * 0.8f * glideBlend;
+    float tipAngle   = tipLag * activeFlap * 0.22f;
     float wingSweep  = std::cos(flapPhase) * activeFlap * 0.18f - std::max(0.0f, pitch) * 0.28f;
-    // Subtle vertical body heave synced to each downstroke!
     float bodyHeave  = -std::sin(flapPhase - 0.42f) * activeFlap * 0.14f;
     float bodyPitch  = std::cos(flapPhase - 0.3f) * activeFlap * 0.06f;
 
+    innerAngle = std::clamp(innerAngle, -0.75f, 0.75f);
+    outerAngle = std::clamp(outerAngle, -0.55f, 0.55f);
+    tipAngle   = std::clamp(tipAngle, -0.35f, 0.35f);
+    wingSweep  = std::clamp(wingSweep, -0.45f, 0.45f);
+
     for (auto& n : m_nodes)
     {
-        if (n.name == "WingL_In")
-            mulRot(n, 0.0f, wingSweep, -innerAngle - bankRoll * 0.12f);
-        else if (n.name == "WingL_Out")
-            mulRot(n, 0.0f, wingSweep * 0.6f, -outerAngle);
-        else if (n.name == "WingR_In")
-            mulRot(n, 0.0f, -wingSweep, innerAngle - bankRoll * 0.12f);
-        else if (n.name == "WingR_Out")
-            mulRot(n, 0.0f, -wingSweep * 0.6f, outerAngle);
-        else if (n.name == "Torso")
+        const std::string nm = toLower(n.name);
+        // Wings extend along +/-X with bone axes aligned to the model, so the flap stroke is a
+        // rotation about local Z; left and right use opposite signs for a symmetric wingbeat.
+        if (nm == "wing_l" || nm == "wingl_in")
+            addRot(n, 0.0f, wingSweep, -(innerAngle + bankRoll * 0.12f));
+        else if (nm == "fore_l" || nm == "wingl_out")
+            addRot(n, 0.0f, wingSweep * 0.6f, -outerAngle);
+        else if (nm == "finger_l")
+            addRot(n, 0.0f, wingSweep * 0.3f, -tipAngle);
+        else if (nm == "wing_r" || nm == "wingr_in")
+            addRot(n, 0.0f, -wingSweep, innerAngle - bankRoll * 0.12f);
+        else if (nm == "fore_r" || nm == "wingr_out")
+            addRot(n, 0.0f, -wingSweep * 0.6f, outerAngle);
+        else if (nm == "finger_r")
+            addRot(n, 0.0f, -wingSweep * 0.3f, tipAngle);
+        else if (nm == "pteranodon" || nm == "torso")
         {
-            n.animT.y = n.baseT.y + std::clamp(bodyHeave, -0.16f, 0.16f);
-            mulRot(n, bodyPitch, 0.0f, 0.0f);
+            n.animT.y = n.animT.y + std::clamp(bodyHeave, -0.16f, 0.16f);
+            addRot(n, bodyPitch, 0.0f, 0.0f);
         }
-        else if (n.name == "Head")
+        else if (nm == "head")
         {
-            // Aerodynamic head stabilization: counter-pitch & look slightly into turns!
-            mulRot(n, -bodyPitch * 0.75f - pitch * 0.25f, -bankRoll * 0.35f, 0.0f);
+            // Aerodynamic head stabilization: counter-pitch and look slightly into turns.
+            addRot(n, -bodyPitch * 0.75f - pitch * 0.25f, -bankRoll * 0.35f, 0.0f);
         }
     }
     ComputeWorldMatrices();
@@ -699,30 +733,41 @@ void GltfModel::ApplyUpperBodyPose(const UpperBodyPose& pose)
         for (char& c : r) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
         return r;
     };
-    auto setRot = [&](const char* sub1, const char* sub2, const XMFLOAT3& euler) {
-        std::string k1 = toLower(sub1);
-        std::string k2 = sub2 ? toLower(sub2) : std::string();
+    // Strip rig prefixes such as "mixamorig:" so matching is exact on the joint name.
+    auto jointName = [&](const std::string& s) {
+        std::string r = toLower(s);
+        size_t colon = r.find_last_of(':');
+        if (colon != std::string::npos) r = r.substr(colon + 1);
+        return r;
+    };
+    auto isZero = [](const XMFLOAT3& e) {
+        return std::fabs(e.x) < 1e-5f && std::fabs(e.y) < 1e-5f && std::fabs(e.z) < 1e-5f;
+    };
+    // v3.0.0 audit fix: compose an ADDITIVE local delta on top of the current bind/clip rotation
+    // (animR * delta). Zero deltas are skipped so Mixamo idle/walk/run motion stays untouched.
+    auto addDelta = [&](const char* exact1, const char* exact2, const XMFLOAT3& euler) {
+        if (isZero(euler)) return;
+        std::string k1 = exact1 ? toLower(exact1) : std::string();
+        std::string k2 = exact2 ? toLower(exact2) : std::string();
         for (auto& n : m_nodes)
         {
-            std::string ln = toLower(n.name);
-            if (ln.find(k1) != std::string::npos || (!k2.empty() && ln.find(k2) != std::string::npos))
+            std::string jn = jointName(n.name);
+            if (jn == k1 || (!k2.empty() && jn == k2))
             {
-                XMVECTOR q = XMQuaternionRotationRollPitchYaw(euler.x, euler.y, euler.z);
-                XMStoreFloat4(&n.animR, q);
+                XMVECTOR qCur = XMLoadFloat4(&n.animR);
+                XMVECTOR qAdd = XMQuaternionRotationRollPitchYaw(euler.x, euler.y, euler.z);
+                XMStoreFloat4(&n.animR, XMQuaternionNormalize(XMQuaternionMultiply(qAdd, qCur)));
                 break;
             }
         }
     };
-    if (pose.spineEuler.x != 0.0f || pose.spineEuler.y != 0.0f || pose.spineEuler.z != 0.0f)
-        setRot("Spine", nullptr, pose.spineEuler);
-    if (pose.chestEuler.x != 0.0f || pose.chestEuler.y != 0.0f || pose.chestEuler.z != 0.0f)
-        setRot("Chest", "Spine2", pose.chestEuler);
-    if (pose.headEuler.x != 0.0f || pose.headEuler.y != 0.0f || pose.headEuler.z != 0.0f)
-        setRot("Head", nullptr, pose.headEuler);
-    setRot("UpperArmR", "RightArm", pose.armREuler);
-    setRot("ForearmR",  "RightForeArm", pose.foreArmREuler);
-    setRot("UpperArmL", "LeftArm", pose.armLEuler);
-    setRot("ForearmL",  "LeftForeArm", pose.foreArmLEuler);
+    addDelta("spine", nullptr, pose.spineEuler);
+    addDelta("spine2", "chest", pose.chestEuler);
+    addDelta("head", nullptr, pose.headEuler); // exact: never matches "HeadTop_End"
+    addDelta("rightarm", "upperarmr", pose.armREuler);
+    addDelta("rightforearm", "forearmr", pose.foreArmREuler);
+    addDelta("leftarm", "upperarml", pose.armLEuler);
+    addDelta("leftforearm", "forearml", pose.foreArmLEuler);
     ComputeWorldMatrices();
 }
 
@@ -810,6 +855,7 @@ bool SameMaterialGroup(const PbrMaterial& a, const PbrMaterial& b)
            SameSrv(a.normalSRV, b.normalSRV) &&
            SameSrv(a.roughSRV, b.roughSRV) &&
            a.isTransparent == b.isTransparent &&
+           a.bodyPart == b.bodyPart && // keep tintable BodyPaint separate from untinted glass/tires/trim
            a.isGlass == b.isGlass &&
            a.normalFlipY == b.normalFlipY &&
            a.nightEmissive == b.nightEmissive &&

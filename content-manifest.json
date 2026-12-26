@@ -8,9 +8,9 @@
     {
       "path": "data/dinosaurs.json",
       "version": "3.0.0",
-      "sha256": "9a6fa44011e4de70753edf00b1ca35bde628e58e6243476fbf402446ddb62e76",
-      "size": 8592,
-      "bytes": 8592
+      "sha256": "2862cef75807181a9001ff4ffa4f244d799c0e90fa7cd3765702a0a630b95956",
+      "size": 9538,
+      "bytes": 9538
     },
     {
       "path": "data/game_config.json",
@@ -29,9 +29,9 @@
     {
       "path": "data/quests.json",
       "version": "3.0.0",
-      "sha256": "37d8417b6b24274848ec5ebe8c7bf8debb403702f9b8885fb540e19364c6c2be",
-      "size": 7041,
-      "bytes": 7041
+      "sha256": "ed8241c645d28b2fb6a72beea0c42a51f04e97b4221a7e6d2da44e91306fd1d0",
+      "size": 9405,
+      "bytes": 9405
     },
     {
       "path": "data/shops.json",
@@ -50,58 +50,58 @@
     {
       "path": "models/bench.glb",
       "version": "3.0.0",
-      "sha256": "74daf26059dd6e62126829fdf6ee07eb2de702c82f8b36ea20db08a2ffd9687b",
-      "size": 1234948,
-      "bytes": 1234948
+      "sha256": "1a09dc2e5e4a8fc319636262a19fc0f2db3fac2d64e9f010fbff9e4bb39b2fb8",
+      "size": 621108,
+      "bytes": 621108
     },
     {
       "path": "models/brachiosaurus.glb",
       "version": "3.0.0",
-      "sha256": "6e0ef830c5a2fa47db3b3a7e06b1e6d28746030f5faec5d4e06d14bbc213789f",
-      "size": 2508336,
-      "bytes": 2508336
+      "sha256": "353ea4af569bcfc35a8fe0b0dd85b0b6c7e1d5a7917b583c03c4ccdaee08b983",
+      "size": 2223472,
+      "bytes": 2223472
     },
     {
       "path": "models/bush.glb",
       "version": "3.0.0",
-      "sha256": "7cd80c2d90179df1ef286744f9358b4dc15f3f0353c3f99e40f901e7ecb2cd58",
-      "size": 794524,
-      "bytes": 794524
+      "sha256": "430393f560d097981516dd95e0119e5b133efaa194339543208daf88060db115",
+      "size": 185044,
+      "bytes": 185044
     },
     {
       "path": "models/car_concept.glb",
       "version": "3.0.0",
-      "sha256": "a2f8f02c746495fd10097aabefe813cfa43d7d38c9ffeb64e86e697257a0cc9b",
-      "size": 3827328,
-      "bytes": 3827328
+      "sha256": "62b888baa890399d604988c0a215f049f1b2f9fcb7187513268791f6106946ec",
+      "size": 3827324,
+      "bytes": 3827324
     },
     {
       "path": "models/car_hatchback.glb",
       "version": "3.0.0",
-      "sha256": "43dc210400cc3d4ccb1fcf014e279d4d29c265fceefd1dea19ed80dae245169d",
-      "size": 1092776,
-      "bytes": 1092776
+      "sha256": "e2e8b4a35d212d5467567906c68bc696f56b0527c7d5e5b6e25241a521945c0a",
+      "size": 859260,
+      "bytes": 859260
     },
     {
       "path": "models/car_minivan.glb",
       "version": "3.0.0",
-      "sha256": "7a2e5fd66e9143a5d6587d73610e4e45d609718815f92098c48670844ae00502",
-      "size": 1096352,
-      "bytes": 1096352
+      "sha256": "e12d8750b147c395a39963cd53747e991f60dd173ab559268ae732c837b64cc9",
+      "size": 847572,
+      "bytes": 847572
     },
     {
       "path": "models/car_muscle.glb",
       "version": "3.0.0",
-      "sha256": "02bd0bb58f29e864c4ee069f8ed2c0e49aab181b956d4508417a647b1f370a16",
-      "size": 3809752,
-      "bytes": 3809752
+      "sha256": "1c3dbea37d2b83221b97dce3aef4ba42c4d73a06d2efb3f14f90b897bef73ede",
+      "size": 2892072,
+      "bytes": 2892072
     },
     {
       "path": "models/car_offroad.glb",
       "version": "3.0.0",
-      "sha256": "d2d7ef0fc05037a4f7ea67634bead26705eff3350aa6a5078efd0a9d2c90df96",
-      "size": 706924,
-      "bytes": 706924
+      "sha256": "0da53376ca1ff190d866a2647229260af571a324dc98786e6b7a052032a78320",
+      "size": 629620,
+      "bytes": 629620
     },
     {
       "path": "models/car_pickup.glb",
@@ -113,51 +113,51 @@
     {
       "path": "models/car_police.glb",
       "version": "3.0.0",
-      "sha256": "d7d7549117e4cb9a17d361b35b5564dfa9ab6bd1ab4da724a4506f65b6b57e51",
-      "size": 1147448,
-      "bytes": 1147448
+      "sha256": "171478eeff81e55453000a039166b822984c0b24be026e0c8bbb78921098a64f",
+      "size": 895468,
+      "bytes": 895468
     },
     {
       "path": "models/car_sedan.glb",
       "version": "3.0.0",
-      "sha256": "518565a222aea06132f22b2bf4e8efe25839bd71e8f44044b1c7d12c61721ef3",
-      "size": 1060668,
-      "bytes": 1060668
+      "sha256": "2e44a54e9c7e9adb505d738be1052e07704e66323b9a5c618b60395285138c0e",
+      "size": 864896,
+      "bytes": 864896
     },
     {
       "path": "models/car_streetcoupe.glb",
       "version": "3.0.0",
-      "sha256": "790151a9eb21578ccfe9e5e6cd770782c49989b4b8a9bb9c040c09598d9f7d49",
-      "size": 2864548,
-      "bytes": 2864548
+      "sha256": "ee88b107517d0012a4b7ae1b51ae322737ac740320fab428e247e82f723e7600",
+      "size": 2187204,
+      "bytes": 2187204
     },
     {
       "path": "models/car_suv.glb",
       "version": "3.0.0",
-      "sha256": "c9f4b9f4f52ffb13e89e872fddb7b04c954050266aaf0e06f4b95e4454b41060",
-      "size": 1039044,
-      "bytes": 1039044
+      "sha256": "a9c1da0afe8c112563c50796a121ae47333382e4e6109cb2f594b0f2c3bffa16",
+      "size": 918320,
+      "bytes": 918320
     },
     {
       "path": "models/car_van.glb",
       "version": "3.0.0",
-      "sha256": "12d1598a6ee73186e8a798f67551fa5c7188bacfadeca009769f3f2619d78b73",
-      "size": 1119064,
-      "bytes": 1119064
+      "sha256": "8e7b174613186d149adbee29fe9ad059c4573d6ef0bda72e7f39aa9a9830374b",
+      "size": 896528,
+      "bytes": 896528
     },
     {
       "path": "models/car_wagon.glb",
       "version": "3.0.0",
-      "sha256": "fef3c8128e03809e2a0e4b9e4f008f81d78841a564a1e3804dbcb03edaf7a95f",
-      "size": 1001040,
-      "bytes": 1001040
+      "sha256": "f557464675965421aad78a00f611419774d485a7fcaab199e5e0fa117feb01ea",
+      "size": 843948,
+      "bytes": 843948
     },
     {
       "path": "models/carnotaurus.glb",
       "version": "3.0.0",
-      "sha256": "6868030b33a3ca59922bddf90a8c6b79667ec231d0d9f892cfc58d84c5b64198",
-      "size": 4964076,
-      "bytes": 4964076
+      "sha256": "2ac9aef08b0290d57625b6ec2d232284b775f380c621ba8777ff930db5a7bd8f",
+      "size": 4175332,
+      "bytes": 4175332
     },
     {
       "path": "models/dilophosaurus.glb",
@@ -183,16 +183,16 @@
     {
       "path": "models/hvac_unit.glb",
       "version": "3.0.0",
-      "sha256": "9c1172eccdb95f7226e5508f77864c9b9590c9d7a579c4589d3956647a488785",
-      "size": 1644060,
-      "bytes": 1644060
+      "sha256": "397ad53265d00aa5fee9e56957ff4cc6d56f0e03eda4a240199fa55127a78f45",
+      "size": 697632,
+      "bytes": 697632
     },
     {
       "path": "models/hydrant.glb",
       "version": "3.0.0",
-      "sha256": "d5895ee496ed60f3b0a6dd74c5d16abb1f86ba2777f9d204599d931ec724bccf",
-      "size": 1084412,
-      "bytes": 1084412
+      "sha256": "e69497e61a74f3a2e0332f3f2235cdb2ab8e417b577779c6e377b7df5e6be23c",
+      "size": 806608,
+      "bytes": 806608
     },
     {
       "path": "models/pachycephalosaurus.glb",
@@ -232,58 +232,58 @@
     {
       "path": "models/stegosaurus.glb",
       "version": "3.0.0",
-      "sha256": "6e858e505e6a3afc57eb99b5f035f1174b1a6169334013d66bb826bedada2a8f",
-      "size": 2229396,
-      "bytes": 2229396
+      "sha256": "12358c6a1a2b0ae1431cbb39b3e8cb43ee102660689417a96bcaeed7d0656a4c",
+      "size": 1932040,
+      "bytes": 1932040
     },
     {
       "path": "models/streetlamp.glb",
       "version": "3.0.0",
-      "sha256": "8fa37afdd518b49b040af47bb2a13b3605f5f0e5ad3b5e5fdda1e28ea5fe9140",
-      "size": 905752,
-      "bytes": 905752
+      "sha256": "6751532f1c79c8dd63902d0c0af23c608e315ea8ce8dd181e53baa9a6878b683",
+      "size": 419240,
+      "bytes": 419240
     },
     {
       "path": "models/trashcan.glb",
       "version": "3.0.0",
-      "sha256": "349e0e5f88f5726c0f71a98f90a303acec3f184e3b8200599e5abf2e974660ec",
-      "size": 819416,
-      "bytes": 819416
+      "sha256": "7766618241fcc976f896ed78648a5c51ee63c6e4395ef745b6e63e75ffa76cc3",
+      "size": 426284,
+      "bytes": 426284
     },
     {
       "path": "models/tree_oak.glb",
       "version": "3.0.0",
-      "sha256": "35345786909fab9c08fd6843a4931b9808402fb63acc5addd96a8696ee47ecbb",
-      "size": 6089188,
-      "bytes": 6089188
+      "sha256": "057cc695ce8501678fd06666f3f4faa73cd18bd953225b6b272d6ea351f43335",
+      "size": 2849440,
+      "bytes": 2849440
     },
     {
       "path": "models/tree_pine.glb",
       "version": "3.0.0",
-      "sha256": "e4b4dd3153b050485bd68ee1d8cdbb483d7ab3c393444bcfbff5ffadbfceb7a2",
-      "size": 5193316,
-      "bytes": 5193316
+      "sha256": "17ca319ccb13611f99b1cbdfb0427c2e097f584adaed3a1b5913f7f450242af3",
+      "size": 3065260,
+      "bytes": 3065260
     },
     {
       "path": "models/trex.glb",
       "version": "3.0.0",
-      "sha256": "c22bc4f5e65f76503d0fd483af6e9e95d3cd8a638668a48d214f83fad3b0bdfc",
-      "size": 5641380,
-      "bytes": 5641380
+      "sha256": "d4dae16142f5134c0c871aad3f969fed5c0a5009143dd54ff47c1fc11d3c1f6d",
+      "size": 4916164,
+      "bytes": 4916164
     },
     {
       "path": "models/triceratops.glb",
       "version": "3.0.0",
-      "sha256": "41cde22d36856d0ec43cb8f4af9d888cd82750772fdbba6d3ae88f514cee87a1",
-      "size": 2646280,
-      "bytes": 2646280
+      "sha256": "40ac345a250ce2e85c553b3552029e0b5f86151773a478a57d62416666da8b0f",
+      "size": 2334012,
+      "bytes": 2334012
     },
     {
       "path": "models/velociraptor.glb",
       "version": "3.0.0",
-      "sha256": "80d60df60840a004f4dac3c75ca828b4393da6b3a085eb4878b1169635886cb1",
-      "size": 1725280,
-      "bytes": 1725280
+      "sha256": "b25e0ba8e923bcb249abfdf80bae91f460158aadca79e00dc1909d5c13671d7c",
+      "size": 1470760,
+      "bytes": 1470760
     },
     {
       "path": "shaders/hud.hlsl",
@@ -309,86 +309,86 @@
     {
       "path": "textures/asphalt_diff.jpg",
       "version": "3.0.0",
-      "sha256": "10fe1dafe34fec51397dbe9011f798c68c4e3fc16abfd4d7aea0123122db8993",
-      "size": 3118607,
-      "bytes": 3118607
+      "sha256": "2b71a6bf1ee4e7034f93f74528cd9175eec1dcd3ec02110bdfd5d9cc5ebfcf3e",
+      "size": 329562,
+      "bytes": 329562
     },
     {
       "path": "textures/asphalt_nor.jpg",
       "version": "3.0.0",
-      "sha256": "1507655a981c5da937f181df7ac201a1512112724d42dbf597607680810756fa",
-      "size": 4848672,
-      "bytes": 4848672
+      "sha256": "f7789f4988d91d7e6a5f9195bab2d424db427adcd29f998d04d3317d2e866393",
+      "size": 876840,
+      "bytes": 876840
     },
     {
       "path": "textures/asphalt_rough.jpg",
       "version": "3.0.0",
-      "sha256": "c6962037eb41c6f0feafba22353e315d37ae8c8ea472dfd7d4fe28136904ceb5",
-      "size": 1599661,
-      "bytes": 1599661
+      "sha256": "3dd5b1b928abda1997ead67f677e973549cff663e3ecb7ad74f204bd4d70cae8",
+      "size": 75934,
+      "bytes": 75934
     },
     {
       "path": "textures/bark_diff.jpg",
       "version": "3.0.0",
-      "sha256": "0cdd066f34d357fdbf7eb99159e668a6dc346bb7fd093a9e27058eb827d09b9a",
-      "size": 2667267,
-      "bytes": 2667267
+      "sha256": "ed4afc4dc44a58201239e726385afa29bf70f2a18e31560dbba16a3c00f18c51",
+      "size": 577272,
+      "bytes": 577272
     },
     {
       "path": "textures/bark_nor.jpg",
       "version": "3.0.0",
-      "sha256": "fcd832acb93e0e5ef51f522da02aed7cc2fcebf2c1e1b9ccb90e1c6df5c46374",
-      "size": 4740909,
-      "bytes": 4740909
+      "sha256": "e82a1a8781235b98a891907e9631baa339e29485aae0511bcf84d9f61bd7892c",
+      "size": 945592,
+      "bytes": 945592
     },
     {
       "path": "textures/bark_rough.jpg",
       "version": "3.0.0",
-      "sha256": "8ce13f1be85940fcb9a3dc78afd1529755c6aec6b52e683656bffa92820887d8",
-      "size": 812553,
-      "bytes": 812553
+      "sha256": "382a480401e1a10c2c923e5e25415157cffe1e0f3cd5f352bbddd8f31c55a06e",
+      "size": 161642,
+      "bytes": 161642
     },
     {
       "path": "textures/brick_diff.jpg",
       "version": "3.0.0",
-      "sha256": "c37ef11bb94a533d1c758c5c7d7199264e90f19b23946766c7c59aa189c11ff6",
-      "size": 2969950,
-      "bytes": 2969950
+      "sha256": "0bf808de80424e1138bfe4905199c13167844593a5fd52f92a9d0e44aa71a2de",
+      "size": 541915,
+      "bytes": 541915
     },
     {
       "path": "textures/brick_nor.jpg",
       "version": "3.0.0",
-      "sha256": "78d1b66e03976139f4eafc7815331e439ab670d08f90cc52e3f5eb541877c4dc",
-      "size": 3751134,
-      "bytes": 3751134
+      "sha256": "ae5e4f7820e4a9e5bec183a22ecdb8b024902811845c9a03e1a7b351df2a5402",
+      "size": 680526,
+      "bytes": 680526
     },
     {
       "path": "textures/brick_rough.jpg",
       "version": "3.0.0",
-      "sha256": "54cbcc8acdbdfbc0a38407509ef72058ef5847b5713e689fa37ce9cc504c41c1",
-      "size": 1329161,
-      "bytes": 1329161
+      "sha256": "f0341bce80b04a044e6641b8774478e6d296095c9077bbfd08ff3d8afc6f9b0a",
+      "size": 242353,
+      "bytes": 242353
     },
     {
       "path": "textures/concrete_diff.jpg",
       "version": "3.0.0",
-      "sha256": "5af96604b20e29862b449d86981b196b18ba5cbcb8659c451dd8976411a36130",
-      "size": 3590812,
-      "bytes": 3590812
+      "sha256": "82cae6bf55c8409025f901998387679a6de3aa8cb7d287fb966f44896fd391d3",
+      "size": 422527,
+      "bytes": 422527
     },
     {
       "path": "textures/concrete_nor.jpg",
       "version": "3.0.0",
-      "sha256": "34b8f3b1206dafde25b26983ce34eb15fac4499c31772249558a4d5515795de5",
-      "size": 3493955,
-      "bytes": 3493955
+      "sha256": "5b07a64419194cee4b1d39ccafed876e4a68f2ef90fd4002861d7b55c8fe5b5b",
+      "size": 436027,
+      "bytes": 436027
     },
     {
       "path": "textures/concrete_rough.jpg",
       "version": "3.0.0",
-      "sha256": "1100fc9e5c363144aff1b0872d7ed426ca143b63b90a4cbf15e2ab89a14ca905",
-      "size": 3219426,
-      "bytes": 3219426
+      "sha256": "3983acf51d41f0ac4460126b176aa6dc465b4582160d38a5d6cdace9887cd751",
+      "size": 331215,
+      "bytes": 331215
     },
     {
       "path": "textures/contact_shadow.png",
@@ -400,30 +400,30 @@
     {
       "path": "textures/grass_diff.jpg",
       "version": "3.0.0",
-      "sha256": "1a2ddfa4652adbe00447b940c40019d46f4b88245bc1b341cdf622c2110b7bc5",
-      "size": 2624635,
-      "bytes": 2624635
+      "sha256": "0d8b3bdcd5fe3495fcdc9934daa3e4adfa3777712ac62f5053dfa89632c6889e",
+      "size": 571833,
+      "bytes": 571833
     },
     {
       "path": "textures/grass_nor.jpg",
       "version": "3.0.0",
-      "sha256": "2522704b40a81e0da84b024ba170834e34d0226fc9b15c679f69a56bb91dddb9",
-      "size": 3879028,
-      "bytes": 3879028
+      "sha256": "88b926c128eaef67d0ca1dff5740ab589e706f9b65fca915c180f6a6854db22e",
+      "size": 795783,
+      "bytes": 795783
     },
     {
       "path": "textures/grass_rough.jpg",
       "version": "3.0.0",
-      "sha256": "fc0fff40e3378f2f54d225db6e3e566a8563bb2c143eef0f09b543c9d4698776",
-      "size": 1495844,
-      "bytes": 1495844
+      "sha256": "b835e6c800c69ce954c1e8e0a1ceb27d332dc33a09ecb9d5a4f39c988ec8f9bd",
+      "size": 316814,
+      "bytes": 316814
     },
     {
       "path": "textures/okc_ground.jpg",
       "version": "3.0.0",
-      "sha256": "53a755900734a58920eae0d80ab277b851b45dd0574ec6ae96bfcc41784491eb",
-      "size": 532640,
-      "bytes": 532640
+      "sha256": "8d5dd9cdd775b04d4bae8aac3dde47cfa45bce1c12e30068bd0b1a6495c1d7b4",
+      "size": 272537,
+      "bytes": 272537
     },
     {
       "path": "textures/okc_roadmap.jpg",

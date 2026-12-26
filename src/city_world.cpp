@@ -1549,6 +1549,23 @@ void CityWorld::DrawTexturedQuad(
     ctx->DrawIndexed(6, 0, 0);
 }
 
+// v3.0.0 audit fix: vehicle distance culling. High-poly traffic/parked cars beyond the cull
+// radius of every active player are skipped (tighter radius in 3P/4P split-screen and shadow passes).
+static bool VehicleBeyondCullDistance(const GameplayState& gp, int activePlayers, const XMFLOAT3& pos, bool shadowPass)
+{
+    const int players = std::max(1, activePlayers);
+    float maxDist = (players >= 3) ? 180.0f : 220.0f;
+    if (shadowPass) maxDist = std::min(maxDist, 120.0f);
+    float bestSq = 1e12f;
+    for (int pi = 0; pi < players && pi < MAX_LOCAL_PLAYERS; ++pi)
+    {
+        const float dx = pos.x - gp.players[pi].pos.x;
+        const float dz = pos.z - gp.players[pi].pos.z;
+        bestSq = std::min(bestSq, dx * dx + dz * dz);
+    }
+    return bestSq > maxDist * maxDist;
+}
+
 void CityWorld::DrawDetailedVehicle(
     ID3D11DeviceContext* ctx,
     ID3D11Buffer* objectCB,
@@ -1614,15 +1631,9 @@ void CityWorld::DrawDetailedVehicle(
         ctx->UpdateSubresource(carDamageCB, 0, nullptr, &zeroCd, 0, 0);
     }
 
-    // Dynamic flashing roof LED lightbar glow for OKC Police Cruisers!
-    if (isPolice && !shadowPass && !transparentPass)
-    {
-        bool flashA = (std::sin(sirenPhase) >= 0.0f);
-        PbrMaterial redL;  redL.baseColorFactor  = { 1.0f, 0.06f, 0.06f, 1.0f }; redL.emissiveBoost  = 5.0f;
-        PbrMaterial blueL; blueL.baseColorFactor = { 0.08f, 0.42f, 1.0f, 1.0f }; blueL.emissiveBoost = 5.0f;
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.48f, 0.11f, 0.22f) * XMMatrixTranslation(-0.32f, 1.52f, -0.15f) * base, flashA ? redL : blueL, false);
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.48f, 0.11f, 0.22f) * XMMatrixTranslation( 0.32f, 1.52f, -0.15f) * base, flashA ? blueL : redL, false);
-    }
+    // v3.0.0 audit fix: the modeled LED lightbar on car_police.glb is the only roof lightbar.
+    // The two extra untextured flashing boxes that used to sit on top of it are removed.
+    (void)sirenPhase;
 }
 
 void CityWorld::Draw(
@@ -1762,7 +1773,10 @@ void CityWorld::Draw(
     if (!transparentPass)
     {
         for (const auto& v : gp.vehicles)
+        {
+            if (VehicleBeyondCullDistance(gp, activePlayers, v.pos, shadowPass)) continue;
             DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, v.pos, v.yaw, v.wheelSpin, v.tint, v.isPolice, v.sirenPhase, shadowPass, false, v.kind, v.speed, v.steerAngle, &v);
+        }
         // Persistent dark rubber drift/brake skidmarks on asphalt!
         if (!shadowPass && !gp.skidMarks.empty())
         {
@@ -1873,35 +1887,7 @@ void CityWorld::Draw(
             }
             XMFLOAT4 pTint = (ped.hitFlashTimer > 0.0f) ? XMFLOAT4{ 1.4f, 0.65f, 0.65f, 1.0f } : XMFLOAT4{ 1, 1, 1, 1 };
             m_playerModel.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, pTint, &pa);
-            if (ped.celebHatStyle > 0 && !transparentPass && ped.state != PedState::KnockedOut)
-            {
-                PbrMaterial chMat;
-                chMat.roughnessFactor = (ped.celebHatStyle == 4) ? 0.88f : 0.72f;
-                XMMATRIX hBase = XMMatrixRotationY(ped.yaw) * XMMatrixTranslation(ped.pos.x, ped.pos.y, ped.pos.z);
-                if (ped.celebHatStyle == 1)
-                {
-                    chMat.baseColorFactor = pa.jacket;
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.24f, 0.11f, 0.25f) * XMMatrixTranslation(0.0f, 1.77f, 0.0f) * hBase, chMat, shadowPass);
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.22f, 0.03f, 0.16f) * XMMatrixTranslation(0.0f, 1.73f, 0.15f) * hBase, chMat, shadowPass);
-                }
-                else if (ped.celebHatStyle == 2)
-                {
-                    chMat.baseColorFactor = pa.jacket;
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.23f, 0.14f, 0.24f) * XMMatrixTranslation(0.0f, 1.79f, 0.0f) * hBase, chMat, shadowPass);
-                }
-                else if (ped.celebHatStyle == 3)
-                {
-                    chMat.baseColorFactor = { 0.22f, 0.15f, 0.10f, 1.0f };
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.44f, 0.03f, 0.48f) * XMMatrixTranslation(0.0f, 1.74f, 0.0f) * hBase, chMat, shadowPass);
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.22f, 0.14f, 0.25f) * XMMatrixTranslation(0.0f, 1.82f, 0.0f) * hBase, chMat, shadowPass);
-                }
-                else if (ped.celebHatStyle == 4)
-                {
-                    chMat.baseColorFactor = pa.hair;
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.32f, 0.22f, 0.32f) * XMMatrixTranslation(0.0f, 1.79f, -0.01f) * hBase, chMat, shadowPass);
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.26f, 0.26f, 0.26f) * XMMatrixTranslation(0.0f, 1.82f, -0.01f) * hBase, chMat, shadowPass);
-                }
-            }
+            // v3.0.0 audit fix: no untextured box hats; the sculpted Ready Player Me hair/head shows cleanly.
         }
     }
 
@@ -1991,10 +1977,6 @@ void CityWorld::Draw(
                         wa.shoes  = { 0.38f, 0.24f, 0.14f, 1.0f }; // Work boots
                         m_playerModel.Draw(ctx, objectCB, boneCB, ww, fallbackWhite, shadowPass, transparentPass, { 1, 1, 1, 1 }, &wa);
                     }
-                    // Yellow hard hat
-                    DrawUnitBox(ctx, objectCB, fallbackWhite,
-                        XMMatrixScaling(0.42f, 0.24f, 0.42f) * XMMatrixTranslation(wk.pos.x, wk.pos.y + 1.88f, wk.pos.z),
-                        hatMat, shadowPass);
                 }
             }
         }
@@ -2013,7 +1995,8 @@ void CityWorld::Draw(
             bool flashA = (std::sin(pu.sirenPhase) >= 0.0f);
             if (pu.isCruiser)
             {
-                DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, { pu.pos.x, physics::GetSurfaceHeight(pu.pos.x, pu.pos.z, pu.pos.y), pu.pos.z }, pu.yaw, pu.animTime * 4.0f, { 0.10f, 0.12f, 0.16f, 1.0f }, true, pu.sirenPhase, shadowPass, transparentPass, VehicleKind::PoliceInterceptor, pu.moveSpeed, 0.0f, nullptr);
+                if (!VehicleBeyondCullDistance(gp, activePlayers, pu.pos, shadowPass))
+                    DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, { pu.pos.x, physics::GetSurfaceHeight(pu.pos.x, pu.pos.z, pu.pos.y), pu.pos.z }, pu.yaw, pu.animTime * 4.0f, { 0.10f, 0.12f, 0.16f, 1.0f }, true, pu.sirenPhase, shadowPass, transparentPass, VehicleKind::PoliceInterceptor, pu.moveSpeed, 0.0f, nullptr);
             }
             else
             {
@@ -2175,8 +2158,6 @@ void CityWorld::Draw(
                         crewApp.pants  = { 0.18f, 0.24f, 0.36f, 1.0f };
                         crewApp.shoes  = { 0.22f, 0.15f, 0.09f, 1.0f };
                         m_playerModel.Draw(ctx, objectCB, boneCB, ww, fallbackWhite, shadowPass, false, { 1, 1, 1, 1 }, &crewApp);
-                        // Yellow safety hard hat
-                        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.28f, 0.14f, 0.30f) * XMMatrixTranslation(wx, wy + 1.80f, wz), hatMat2, shadowPass);
                     }
                 }
             }
@@ -2326,8 +2307,10 @@ void CityWorld::Draw(
             bool ridingWild  = (p.tamingWildIdx >= 0 && p.tamingWildIdx < static_cast<int>(gp.wildDinos.size())
                                 && !gp.wildDinos[p.tamingWildIdx].tamed && gp.wildDinos[p.tamingWildIdx].respawnTimer <= 0.0f);
             bool mounted = ridingOwned || ridingWild;
+            const bool playerRunning = p.isMoving && (p.isSprinting || p.moveSpeed > 6.2f);
             int anim = mounted ? (m_playerRide >= 0 ? m_playerRide : (m_playerIdle >= 0 ? m_playerIdle : 0))
-                               : (p.isMoving ? (m_playerWalk >= 0 ? m_playerWalk : 0) : (m_playerIdle >= 0 ? m_playerIdle : 0));
+                               : (p.isMoving ? ((playerRunning && m_playerRun >= 0) ? m_playerRun : (m_playerWalk >= 0 ? m_playerWalk : 0))
+                                             : (m_playerIdle >= 0 ? m_playerIdle : 0));
             m_playerModel.UpdateAnimation(anim, p.animTime);
 
             UpperBodyPose ubp;
@@ -2448,14 +2431,14 @@ void CityWorld::Draw(
             if (ridingOwned)
             {
                 saddlePos = gp.GetDinoSaddleWorldPos(p.dinos[p.ridingDinoIdx]);
-                riderPos = { saddlePos.x, saddlePos.y - 0.34f, saddlePos.z };
+                riderPos = { saddlePos.x, saddlePos.y - 0.50f, saddlePos.z };
                 if (p.isFlying) bank = XMMatrixRotationZ(p.flightRoll) * XMMatrixRotationX(p.flightPitch);
             }
             else if (ridingWild)
             {
                 const auto& wd = gp.wildDinos[p.tamingWildIdx];
                 saddlePos = p.pos;
-                riderPos = { p.pos.x, p.pos.y - 0.34f, p.pos.z };
+                riderPos = { p.pos.x, p.pos.y - 0.50f, p.pos.z };
                 bank = XMMatrixRotationZ(wd.buckRoll) * XMMatrixRotationX(wd.buckPitch);
             }
             XMMATRIX downed = (p.respawnTimer > 0.0f) ? (XMMatrixRotationX(1.52f) * XMMatrixTranslation(0.0f, 0.28f, 0.0f)) : XMMatrixIdentity();
@@ -2476,40 +2459,7 @@ void CityWorld::Draw(
                 DrawHeldWeapon(ctx, objectCB, fallbackWhite, handW, p.equippedTool, shadowPass);
             }
 
-            // Per-player 3D Hat Style (1=Baseball Cap, 2=Beanie, 3=Cowboy Hat)
-            if (p.hatStyle > 0 && !transparentPass)
-            {
-                PbrMaterial hatMat;
-                hatMat.roughnessFactor = 0.72f;
-                float hatYOffset = mounted ? -0.38f : 0.0f;
-                XMMATRIX headBase = downed * bank * XMMatrixRotationY(p.yaw) * XMMatrixTranslation(riderPos.x, riderPos.y + hatYOffset, riderPos.z);
-                if (p.hatStyle == 1) // Baseball Cap (crown + forward brim)
-                {
-                    hatMat.baseColorFactor = playerApp.jacket;
-                    DrawUnitBox(ctx, objectCB, fallbackWhite,
-                        XMMatrixScaling(0.24f, 0.11f, 0.25f) * XMMatrixTranslation(0.0f, 1.77f, 0.0f) * headBase, hatMat, shadowPass);
-                    DrawUnitBox(ctx, objectCB, fallbackWhite,
-                        XMMatrixScaling(0.22f, 0.03f, 0.16f) * XMMatrixTranslation(0.0f, 1.73f, 0.15f) * headBase, hatMat, shadowPass);
-                }
-                else if (p.hatStyle == 2) // Knit Beanie
-                {
-                    hatMat.baseColorFactor = { std::min(1.0f, playerApp.jacket.x * 0.85f + 0.15f),
-                                               std::min(1.0f, playerApp.jacket.y * 0.85f + 0.15f),
-                                               std::min(1.0f, playerApp.jacket.z * 0.85f + 0.15f), 1.0f };
-                    DrawUnitBox(ctx, objectCB, fallbackWhite,
-                        XMMatrixScaling(0.23f, 0.14f, 0.24f) * XMMatrixTranslation(0.0f, 1.79f, 0.0f) * headBase, hatMat, shadowPass);
-                    DrawUnitBox(ctx, objectCB, fallbackWhite,
-                        XMMatrixScaling(0.16f, 0.07f, 0.16f) * XMMatrixTranslation(0.0f, 1.87f, -0.02f) * headBase, hatMat, shadowPass);
-                }
-                else if (p.hatStyle == 3) // Cowboy Hat (wide brim + tall crown)
-                {
-                    hatMat.baseColorFactor = { 0.46f, 0.29f, 0.15f, 1.0f };
-                    DrawUnitBox(ctx, objectCB, fallbackWhite,
-                        XMMatrixScaling(0.46f, 0.04f, 0.48f) * XMMatrixTranslation(0.0f, 1.76f, 0.0f) * headBase, hatMat, shadowPass);
-                    DrawUnitBox(ctx, objectCB, fallbackWhite,
-                        XMMatrixScaling(0.22f, 0.16f, 0.26f) * XMMatrixTranslation(0.0f, 1.85f, 0.0f) * headBase, hatMat, shadowPass);
-                }
-            }
+            // v3.0.0 audit fix: player box hats removed so the sculpted hair/head shows cleanly.
 
             // 3D Sculpted Leather Saddle (models/saddle.glb) seated flush on mounted owned dino's back (bareback rodeo has no saddle!)
             if (ridingOwned && !transparentPass)
@@ -2570,7 +2520,22 @@ void CityWorld::Draw(
             if (d.knockedOut) continue;
             bool isThisRiddenFlyer = (static_cast<int>(di) == p.ridingDinoIdx && p.isFlying);
             bool moving = isThisRiddenFlyer || (d.moveSpeed > 0.25f);
-            int anim = isThisRiddenFlyer ? mdl->FindAnimation("idle") : (moving ? mdl->FindAnimation("walk") : mdl->FindAnimation("idle"));
+            int anim;
+            if (isThisRiddenFlyer)
+            {
+                // New flyer rigs only have Glide/Flap/Bank (no "idle"): flap when thrusting/climbing, glide when soaring.
+                const bool gliding = (p.glideBlend >= 0.5f) && (p.flapAmp < 0.6f);
+                anim = mdl->FindAnimation(gliding ? "glide" : "flap");
+                if (anim < 0) anim = mdl->FindAnimation("flap");
+            }
+            else if (sp.canFly)
+            {
+                anim = moving ? mdl->FindAnimation("flap") : mdl->FindAnimation("glide");
+            }
+            else
+            {
+                anim = moving ? mdl->FindAnimation("walk") : mdl->FindAnimation("idle");
+            }
             float evalT = moving ? d.animTime : (anim >= 0 ? d.animTime : 0.0f);
             if (anim < 0) anim = mdl->FindAnimation("walk");
             mdl->UpdateAnimation(anim, evalT);
@@ -2636,6 +2601,7 @@ void CityWorld::Draw(
     {
         // Vehicle transparent tinted glass windows & soft radial ground contact shadows
         for (const auto& v : gp.vehicles)
+            if (VehicleBeyondCullDistance(gp, activePlayers, v.pos, false)) continue;
             DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, v.pos, v.yaw, v.wheelSpin, v.tint, v.isPolice, v.sirenPhase, false, true, v.kind, v.speed, v.steerAngle, &v);
 
         // Soft ground contact shadows under active players, pedestrians & wild dinosaurs
