@@ -2161,17 +2161,39 @@ void CityWorld::Draw(
     // 4a. Flying Building Debris Chunks & Building Damage Sites + Construction Repair Crews
     if (!transparentPass)
     {
+        // v3.4.0: Breakable median bushes (shatter into leaves on car impact with zero snagging!)
+        if (!shadowPass && m_worldPropModels[static_cast<int>(WorldPropKind::Bush)].IsLoaded())
+        {
+            for (const auto& bush : gp.breakableBushes)
+            {
+                if (bush.broken) continue;
+                if (!IsInViewCone(cc, bush.pos, 130.0f, 1.8f)) continue;
+                XMMATRIX bw = XMMatrixScaling(bush.scale, bush.scale, bush.scale) * XMMatrixTranslation(bush.pos.x, bush.pos.y, bush.pos.z);
+                m_worldPropModels[static_cast<int>(WorldPropKind::Bush)].Draw(ctx, objectCB, boneCB, bw, fallbackWhite, false, false, { 1, 1, 1, 1 });
+            }
+        }
         for (const auto& ch : gp.debris)
         {
             PbrMaterial mat = m_materials[static_cast<int>(ch.isBrick ? StaticMatBucket::Brick : StaticMatBucket::Concrete)];
-            float shade = 0.42f + 0.22f * std::fabs(std::sin(ch.rot * 3.7f));
-            mat.baseColorFactor = { mat.baseColorFactor.x * shade, mat.baseColorFactor.y * shade, mat.baseColorFactor.z * shade, 1.0f };
-            mat.roughnessFactor = 0.94f;
-            float sx = ch.size * (0.75f + 0.55f * std::fabs(std::cos(ch.rot * 2.1f)));
-            float sy = ch.size * (0.42f + 0.36f * std::fabs(std::sin(ch.rot * 4.3f)));
-            float sz = ch.size * (0.70f + 0.60f * std::fabs(std::sin(ch.rot * 1.7f)));
-            XMMATRIX w = XMMatrixScaling(sx, sy, sz) * XMMatrixRotationRollPitchYaw(ch.rot * 0.65f, ch.rot, ch.rot * 0.40f) * XMMatrixTranslation(ch.pos.x, ch.pos.y, ch.pos.z);
-            DrawUnitBox(ctx, objectCB, fallbackWhite, w, mat, shadowPass);
+            if (ch.isLeaf)
+            {
+                mat.baseColorFactor = { 0.16f + 0.08f * std::fabs(std::sin(ch.rot * 2.3f)), 0.48f + 0.16f * std::fabs(std::cos(ch.rot * 3.1f)), 0.14f, 1.0f };
+                mat.roughnessFactor = 0.72f;
+                float sx = ch.size * 1.15f, sy = ch.size * 0.16f, sz = ch.size * 0.85f;
+                XMMATRIX w = XMMatrixScaling(sx, sy, sz) * XMMatrixRotationRollPitchYaw(ch.rot * 1.4f, ch.rot * 2.1f, ch.rot * 0.9f) * XMMatrixTranslation(ch.pos.x, ch.pos.y, ch.pos.z);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, w, mat, shadowPass);
+            }
+            else
+            {
+                float shade = 0.42f + 0.22f * std::fabs(std::sin(ch.rot * 3.7f));
+                mat.baseColorFactor = { mat.baseColorFactor.x * shade, mat.baseColorFactor.y * shade, mat.baseColorFactor.z * shade, 1.0f };
+                mat.roughnessFactor = 0.94f;
+                float sx = ch.size * (0.75f + 0.55f * std::fabs(std::cos(ch.rot * 2.1f)));
+                float sy = ch.size * (0.42f + 0.36f * std::fabs(std::sin(ch.rot * 4.3f)));
+                float sz = ch.size * (0.70f + 0.60f * std::fabs(std::sin(ch.rot * 1.7f)));
+                XMMATRIX w = XMMatrixScaling(sx, sy, sz) * XMMatrixRotationRollPitchYaw(ch.rot * 0.65f, ch.rot, ch.rot * 0.40f) * XMMatrixTranslation(ch.pos.x, ch.pos.y, ch.pos.z);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, w, mat, shadowPass);
+            }
         }
 
         PbrMaterial crackMat;
@@ -2512,7 +2534,7 @@ void CityWorld::Draw(
         PbrMaterial rainMat;
         rainMat.baseColorFactor = { 0.78f, 0.86f, 0.96f, 1.0f };
         rainMat.emissiveBoost = 0.25f + gp.weather.lightningFlash * 0.9f;
-        int nDrops = static_cast<int>(gp.weather.rainIntensity * 75.0f);
+        int nDrops = static_cast<int>(gp.weather.rainIntensity * 110.0f);
         for (int pi = 0; pi < activePlayers; ++pi)
         {
             const XMFLOAT3& cp = gp.players[pi].pos;

@@ -8,6 +8,8 @@ cbuffer PostCB : register(b0)
     float2 gBlurDir;
     float  gExposure;
     float  gVignetteStrength;
+    float4 gPlayerDesat; // x..w = P1..P4 grayscale factor (0..1) for GTA 'wasted' sequence
+    float4 gSplitParams; // x = activePlayers (1..4), y = rainVignette, z,w = pad
 };
 
 Texture2D gSceneTex : register(t0);
@@ -84,9 +86,29 @@ float4 CompositePS(PostVSOut input) : SV_TARGET
     float luma = dot(color, float3(0.2126f, 0.7152f, 0.0722f));
     color = saturate(lerp(float3(luma, luma, luma), color, 1.12f));
 
+    // v3.4.0: Per-viewport GTA 'wasted' grayscale desaturation (preserves 1.32 TV exposure lift on live viewports!)
+    float desat = gPlayerDesat.x;
+    if (gSplitParams.x > 1.5f && gSplitParams.x < 2.5f)
+    {
+        desat = (input.uv.y < 0.5f) ? gPlayerDesat.x : gPlayerDesat.y;
+    }
+    else if (gSplitParams.x >= 2.5f)
+    {
+        if (input.uv.y < 0.5f)
+            desat = (input.uv.x < 0.5f) ? gPlayerDesat.x : gPlayerDesat.y;
+        else
+            desat = (input.uv.x < 0.5f) ? gPlayerDesat.z : gPlayerDesat.w;
+    }
+    if (desat > 0.001f)
+    {
+        float wLuma = dot(color, float3(0.2126f, 0.7152f, 0.0722f));
+        float3 grayCol = float3(wLuma, wLuma, wLuma) * 0.86f;
+        color = lerp(color, grayCol, saturate(desat));
+    }
+
     // Gentle cinematic vignette
     float2 centered = input.uv * 2.0f - 1.0f;
-    float vig = 1.0f - dot(centered, centered) * gVignetteStrength;
+    float vig = 1.0f - dot(centered, centered) * (gVignetteStrength + desat * 0.14f);
     color *= saturate(vig);
 
     // Single sRGB gamma encode for B8G8R8A8_UNORM backbuffer

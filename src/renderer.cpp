@@ -648,10 +648,11 @@ HRESULT Renderer::RenderFrame(
                     float dYaw = p.camYaw - m_chaseYaw[pi];
                     while (dYaw > 3.14159265f) dYaw -= 6.2831853f;
                     while (dYaw < -3.14159265f) dYaw += 6.2831853f;
-                    float elasticRate = (dv.slipIntensity > 0.25f) ? 0.075f : 0.16f;
+                    // v3.4.0: Loose rubber-band drift chase camera (swings out to reveal car side profile) + smooth right-stick rear-look!
+                    float elasticRate = (dv.slipIntensity > 0.22f) ? 0.062f : 0.145f;
                     m_chaseYaw[pi] += dYaw * elasticRate;
-                    useYaw = m_chaseYaw[pi];
-                    heightBoost = 1.15f;
+                    useYaw = m_chaseYaw[pi] + p.rearLookOffset;
+                    heightBoost = 1.18f;
                 }
                 else
                 {
@@ -750,24 +751,62 @@ HRESULT Renderer::RenderFrame(
         fcb.skyParams     = { skyDayF, nearRadius, ambInt, nightLampBoost };
         fcb.weatherParams = { sunsetW, gp.weather.wetness, gp.weather.overcast, gp.weather.lightningFlash };
 
-        // v3.3.0: Pack up to 4 dynamic warm point lights (explosions first, then muzzle flashes)
+        // v3.4.0: Pack up to 24 dynamic point lights (explosions, muzzle flashes, alternating red/blue police lightbars, headlights & brake lights!)
         int dli = 0;
+        auto pushLight = [&](float lx, float ly, float lz, float rad, float cr, float cg, float cb, float intensity) {
+            if (dli >= FrameCB::MAX_DYN_LIGHTS) return;
+            float ddx = lx - camPos.x, ddz = lz - camPos.z;
+            if (ddx * ddx + ddz * ddz > 130.0f * 130.0f) return;
+            fcb.dynLightPosRad[dli] = { lx, ly, lz, rad };
+            fcb.dynLightCol[dli]    = { cr, cg, cb, intensity };
+            ++dli;
+        };
         for (const auto& ex : gp.explosions)
         {
-            if (dli >= 4) break;
+            if (dli >= FrameCB::MAX_DYN_LIGHTS) break;
             float t = std::clamp(ex.age / std::max(ex.maxAge, 0.1f), 0.0f, 1.0f);
             if (t >= 0.72f) continue;
             float fade = (1.0f - t / 0.72f);
-            fcb.dynLightPosRad[dli] = { ex.pos.x, ex.pos.y + 1.8f, ex.pos.z, std::max(20.0f, ex.maxRadius * 4.0f) };
-            fcb.dynLightCol[dli]    = { 1.0f, 0.64f, 0.26f, 14.0f * fade * fade };
-            ++dli;
+            pushLight(ex.pos.x, ex.pos.y + 1.8f, ex.pos.z, std::max(22.0f, ex.maxRadius * 4.2f), 1.0f, 0.64f, 0.26f, 14.0f * fade * fade);
         }
         for (const auto& mf : gp.muzzleFlashes)
         {
-            if (dli >= 4) break;
-            fcb.dynLightPosRad[dli] = { mf.pos.x, mf.pos.y, mf.pos.z, 9.5f };
-            fcb.dynLightCol[dli]    = { 1.0f, 0.78f, 0.38f, 5.2f };
-            ++dli;
+            if (dli >= FrameCB::MAX_DYN_LIGHTS) break;
+            pushLight(mf.pos.x, mf.pos.y, mf.pos.z, 10.5f, 1.0f, 0.78f, 0.38f, 5.4f);
+        }
+        // Active police cruiser alternating red/blue lightbars (reflect vividly across wet asphalt, buildings & cars!)
+        float sirenBoost = 1.0f + gp.weather.wetness * 0.45f + (1.0f - dayFactor) * 0.55f;
+        for (const auto& pu : gp.policeUnits)
+        {
+            if (!pu.isCruiser || dli >= FrameCB::MAX_DYN_LIGHTS - 1) continue;
+            float rxP = std::cos(pu.yaw) * 0.55f, rzP = -std::sin(pu.yaw) * 0.55f;
+            float pulse = std::sin(pu.sirenPhase * (pu.yelpMode ? 2.4f : 1.5f));
+            float redI  = (pulse >= 0.0f ? 7.8f : 1.4f) * sirenBoost;
+            float blueI = (pulse <  0.0f ? 8.2f : 1.4f) * sirenBoost;
+            pushLight(pu.pos.x - rxP, pu.pos.y + 2.05f, pu.pos.z - rzP, 22.0f, 1.00f, 0.08f, 0.06f, redI);
+            pushLight(pu.pos.x + rxP, pu.pos.y + 2.05f, pu.pos.z + rzP, 22.0f, 0.08f, 0.34f, 1.00f, blueI);
+        }
+        // Nearby vehicle headlights & bright red brake lights (especially vivid in rain & at night!)
+        for (const auto& v : gp.vehicles)
+        {
+            if (dli >= FrameCB::MAX_DYN_LIGHTS) break;
+            if (v.wrecked) continue;
+            float ddx = v.pos.x - camPos.x, ddz = v.pos.z - camPos.z;
+            if (ddx * ddx + ddz * ddz > 62.0f * 62.0f) continue;
+            float fxV = std::sin(v.yaw), fzV = std::cos(v.yaw);
+            if (v.isPolice)
+            {
+                float pulse = std::sin(v.sirenPhase * 1.8f + totalTime * 9.0f);
+                pushLight(v.pos.x, v.pos.y + 2.05f, v.pos.z, 20.0f,
+                          pulse >= 0.0f ? 1.0f : 0.08f, pulse >= 0.0f ? 0.08f : 0.34f, pulse >= 0.0f ? 0.06f : 1.0f, 6.8f * sirenBoost);
+            }
+            if (v.driverPlayerIdx >= 0 || v.brakingNow || dayFactor < 0.65f || gp.weather.wetness > 0.25f)
+            {
+                if (v.driverPlayerIdx >= 0 || dayFactor < 0.65f || gp.weather.wetness > 0.35f)
+                    pushLight(v.pos.x + fxV * (v.halfL + 1.8f), v.pos.y + 0.85f, v.pos.z + fzV * (v.halfL + 1.8f), 16.0f, 1.0f, 0.94f, 0.80f, 3.6f * sirenBoost * 0.7f);
+                if (v.brakingNow || (v.driverPlayerIdx >= 0 && gp.weather.wetness > 0.25f))
+                    pushLight(v.pos.x - fxV * (v.halfL + 0.4f), v.pos.y + 0.82f, v.pos.z - fzV * (v.halfL + 0.4f), 11.0f, 1.0f, 0.08f, 0.06f, (v.brakingNow ? 4.8f : 2.1f) * sirenBoost);
+            }
         }
 
         m_ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, &fcb, 0, 0);
@@ -827,7 +866,7 @@ HRESULT Renderer::RenderFrame(
 
     // 4a. Bloom Bright Extract (HDR -> Bloom[0])
     {
-        PostCB pc = { { 1.0f / m_bloomW, 1.0f / m_bloomH }, 1.15f, 0.35f, { 1, 0 }, 1.32f, 0.12f };
+        PostCB pc = { { 1.0f / m_bloomW, 1.0f / m_bloomH }, 1.15f, 0.35f, { 1, 0 }, 1.32f, 0.12f, { 0, 0, 0, 0 }, { static_cast<float>(activePlayers), 0, 0, 0 } };
         m_ctx->UpdateSubresource(m_postCB.Get(), 0, nullptr, &pc, 0, 0);
         ID3D11RenderTargetView* rt = m_bloomRTV[0].Get();
         m_ctx->OMSetRenderTargets(1, &rt, nullptr);
@@ -840,7 +879,7 @@ HRESULT Renderer::RenderFrame(
     // 4b. Bloom Blur H (Bloom[0] -> Bloom[1])
     {
         m_ctx->PSSetShaderResources(0, 2, nullSRVs);
-        PostCB pc = { { 1.0f / m_bloomW, 1.0f / m_bloomH }, 1.15f, 0.35f, { 1.0f, 0.0f }, 1.32f, 0.12f };
+        PostCB pc = { { 1.0f / m_bloomW, 1.0f / m_bloomH }, 1.15f, 0.35f, { 1.0f, 0.0f }, 1.32f, 0.12f, { 0, 0, 0, 0 }, { static_cast<float>(activePlayers), 0, 0, 0 } };
         m_ctx->UpdateSubresource(m_postCB.Get(), 0, nullptr, &pc, 0, 0);
         ID3D11RenderTargetView* rt = m_bloomRTV[1].Get();
         m_ctx->OMSetRenderTargets(1, &rt, nullptr);
@@ -852,7 +891,7 @@ HRESULT Renderer::RenderFrame(
     // 4c. Bloom Blur V (Bloom[1] -> Bloom[0])
     {
         m_ctx->PSSetShaderResources(0, 2, nullSRVs);
-        PostCB pc = { { 1.0f / m_bloomW, 1.0f / m_bloomH }, 1.15f, 0.35f, { 0.0f, 1.0f }, 1.32f, 0.12f };
+        PostCB pc = { { 1.0f / m_bloomW, 1.0f / m_bloomH }, 1.15f, 0.35f, { 0.0f, 1.0f }, 1.32f, 0.12f, { 0, 0, 0, 0 }, { static_cast<float>(activePlayers), 0, 0, 0 } };
         m_ctx->UpdateSubresource(m_postCB.Get(), 0, nullptr, &pc, 0, 0);
         ID3D11RenderTargetView* rt = m_bloomRTV[0].Get();
         m_ctx->OMSetRenderTargets(1, &rt, nullptr);
@@ -861,11 +900,20 @@ HRESULT Renderer::RenderFrame(
         m_ctx->PSSetShader(m_bloomBlurPS.Get(), nullptr, 0);
         m_ctx->Draw(3, 0);
     }
-    // 4d. Composite (HDR + Bloom[0] -> Backbuffer with ACES + Vignette + single sRGB gamma)
-    // v3.3.0: Living-room TV brightness & readability lift (exposure 1.32, softer vignette 0.12)
+    // 4d. Composite (HDR + Bloom[0] -> Backbuffer with ACES + Per-Viewport 'wasted' Grayscale + 1.32 TV Exposure Lift)
     {
         m_ctx->PSSetShaderResources(0, 2, nullSRVs);
-        PostCB pc = { { 1.0f / m_width, 1.0f / m_height }, 1.25f, 0.22f, { 0, 0 }, 1.32f, 0.12f };
+        float pDesat[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+        for (int i = 0; i < std::min(activePlayers, 4); ++i)
+        {
+            if (gp.players[i].respawnTimer > 0.0f)
+                pDesat[i] = std::clamp((2.5f - gp.players[i].respawnTimer) / 0.55f, 0.18f, 0.96f);
+        }
+        PostCB pc = {
+            { 1.0f / m_width, 1.0f / m_height }, 1.25f, 0.22f, { 0, 0 }, 1.32f, 0.12f,
+            { pDesat[0], pDesat[1], pDesat[2], pDesat[3] },
+            { static_cast<float>(activePlayers), gp.weather.rainIntensity, 0.0f, 0.0f }
+        };
         m_ctx->UpdateSubresource(m_postCB.Get(), 0, nullptr, &pc, 0, 0);
         ID3D11RenderTargetView* rt = m_backbufferRTV.Get();
         m_ctx->OMSetRenderTargets(1, &rt, nullptr);

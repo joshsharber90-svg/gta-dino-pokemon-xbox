@@ -12,7 +12,7 @@ static constexpr int kMinCompatSaveSchema = 240;
 bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, float timeOfDay)
 {
     mjson::Value root = mjson::Value::Obj();
-    root["version"] = mjson::Value::Str("3.3.0.0");
+    root["version"] = mjson::Value::Str("3.4.0.0");
     root["saveSchema"] = mjson::Value::Num(kSaveSchemaVersion);
     root["careerChapter"] = mjson::Value::Num(gp.careerChapter);
     root["careerStage"] = mjson::Value::Num(gp.careerStage);

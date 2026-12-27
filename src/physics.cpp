@@ -365,4 +365,476 @@ namespace physics
         float side = std::fabs(dx * rx + dz * rz);
         return (fwd > -ptRadius && fwd < length + ptRadius && side < halfWidth + ptRadius);
     }
+
+    // =========================================================================
+    // v3.4.0: Zero-Tangling Spatial Hash Grid + Capsule/OBB/Multi-Sphere +
+    //         Baumgarte Impulse Solver + ORCA Velocity Avoidance + Safe Sweeps
+    // =========================================================================
+    SpatialHashGrid::SpatialHashGrid()
+    {
+        m_buckets.resize(kBucketCount);
+        m_dedupStamp.reserve(1024);
+    }
+
+    void SpatialHashGrid::Clear()
+    {
+        ++m_stamp;
+        if (m_stamp == 0)
+        {
+            for (auto& b : m_buckets) { b.stamp = 0; b.ids.clear(); }
+            m_stamp = 1;
+        }
+    }
+
+    void SpatialHashGrid::InsertPoint(int id, float x, float z, float radius)
+    {
+        int x0 = CellCoord(x - radius), x1 = CellCoord(x + radius);
+        int z0 = CellCoord(z - radius), z1 = CellCoord(z + radius);
+        for (int cz = z0; cz <= z1; ++cz)
+        {
+            for (int cx = x0; cx <= x1; ++cx)
+            {
+                auto& b = m_buckets[HashCell(cx, cz)];
+                if (b.stamp != m_stamp) { b.stamp = m_stamp; b.ids.clear(); }
+                b.ids.push_back(id);
+            }
+        }
+    }
+
+    void SpatialHashGrid::InsertAABB(int id, const AABB& box)
+    {
+        int x0 = CellCoord(box.minPt.x), x1 = CellCoord(box.maxPt.x);
+        int z0 = CellCoord(box.minPt.z), z1 = CellCoord(box.maxPt.z);
+        for (int cz = z0; cz <= z1; ++cz)
+        {
+            for (int cx = x0; cx <= x1; ++cx)
+            {
+                auto& b = m_buckets[HashCell(cx, cz)];
+                if (b.stamp != m_stamp) { b.stamp = m_stamp; b.ids.clear(); }
+                b.ids.push_back(id);
+            }
+        }
+    }
+
+    void SpatialHashGrid::QueryRadius(float x, float z, float radius, std::vector<int>& outIds) const
+    {
+        outIds.clear();
+        ++m_queryStamp;
+        if (m_queryStamp == 0)
+        {
+            std::fill(m_dedupStamp.begin(), m_dedupStamp.end(), 0u);
+            m_queryStamp = 1;
+        }
+        int x0 = CellCoord(x - radius), x1 = CellCoord(x + radius);
+        int z0 = CellCoord(z - radius), z1 = CellCoord(z + radius);
+        for (int cz = z0; cz <= z1; ++cz)
+        {
+            for (int cx = x0; cx <= x1; ++cx)
+            {
+                const auto& b = m_buckets[HashCell(cx, cz)];
+                if (b.stamp != m_stamp) continue;
+                for (int id : b.ids)
+                {
+                    if (id < 0) continue;
+                    if (static_cast<size_t>(id) >= m_dedupStamp.size())
+                        m_dedupStamp.resize(static_cast<size_t>(id) + 64, 0u);
+                    if (m_dedupStamp[static_cast<size_t>(id)] != m_queryStamp)
+                    {
+                        m_dedupStamp[static_cast<size_t>(id)] = m_queryStamp;
+                        outIds.push_back(id);
+                    }
+                }
+            }
+        }
+    }
+
+    void SpatialHashGrid::QueryAABB(const AABB& box, std::vector<int>& outIds) const
+    {
+        outIds.clear();
+        ++m_queryStamp;
+        if (m_queryStamp == 0)
+        {
+            std::fill(m_dedupStamp.begin(), m_dedupStamp.end(), 0u);
+            m_queryStamp = 1;
+        }
+        int x0 = CellCoord(box.minPt.x), x1 = CellCoord(box.maxPt.x);
+        int z0 = CellCoord(box.minPt.z), z1 = CellCoord(box.maxPt.z);
+        for (int cz = z0; cz <= z1; ++cz)
+        {
+            for (int cx = x0; cx <= x1; ++cx)
+            {
+                const auto& b = m_buckets[HashCell(cx, cz)];
+                if (b.stamp != m_stamp) continue;
+                for (int id : b.ids)
+                {
+                    if (id < 0) continue;
+                    if (static_cast<size_t>(id) >= m_dedupStamp.size())
+                        m_dedupStamp.resize(static_cast<size_t>(id) + 64, 0u);
+                    if (m_dedupStamp[static_cast<size_t>(id)] != m_queryStamp)
+                    {
+                        m_dedupStamp[static_cast<size_t>(id)] = m_queryStamp;
+                        outIds.push_back(id);
+                    }
+                }
+            }
+        }
+    }
+
+    bool ResolveCircleVsAABBsGrid(XMFLOAT3& pos, float radius, const std::vector<AABB>& colliders, const SpatialHashGrid* grid, XMFLOAT3* outNormal)
+    {
+        if (!grid)
+        {
+            XMFLOAT3 n = { 0, 0, 0 };
+            bool h = ResolveCircleVsAABBsNormal(pos, radius, colliders, n);
+            if (outNormal) *outNormal = n;
+            return h;
+        }
+        static thread_local std::vector<int> cand;
+        grid->QueryRadius(pos.x, pos.z, radius + 1.0f, cand);
+        bool hit = false;
+        XMFLOAT3 accN = { 0, 0, 0 };
+        constexpr float kSlop = 0.015f;
+        for (int iter = 0; iter < 2; ++iter)
+        {
+            for (int idx : cand)
+            {
+                if (idx < 0 || idx >= static_cast<int>(colliders.size())) continue;
+                const auto& b = colliders[static_cast<size_t>(idx)];
+                if (pos.y >= b.maxPt.y - 0.35f) continue;
+                if (pos.y + 1.85f < b.minPt.y) continue;
+                float cx = std::clamp(pos.x, b.minPt.x, b.maxPt.x);
+                float cz = std::clamp(pos.z, b.minPt.z, b.maxPt.z);
+                float dx = pos.x - cx;
+                float dz = pos.z - cz;
+                float distSq = dx * dx + dz * dz;
+                if (distSq < radius * radius)
+                {
+                    if (distSq > 1e-6f)
+                    {
+                        float dist = std::sqrt(distSq);
+                        float pen = radius - dist;
+                        if (pen > kSlop)
+                        {
+                            float nx = dx / dist, nz = dz / dist;
+                            float push = (pen - kSlop) * 0.85f + kSlop;
+                            pos.x += nx * push;
+                            pos.z += nz * push;
+                            accN.x += nx; accN.z += nz;
+                            hit = true;
+                        }
+                    }
+                    else
+                    {
+                        float dL = std::fabs(pos.x - b.minPt.x);
+                        float dR = std::fabs(b.maxPt.x - pos.x);
+                        float dB = std::fabs(pos.z - b.minPt.z);
+                        float dF = std::fabs(b.maxPt.z - pos.z);
+                        float m = std::min(std::min(dL, dR), std::min(dB, dF));
+                        if (m == dL) { pos.x = b.minPt.x - radius; accN.x -= 1.0f; }
+                        else if (m == dR) { pos.x = b.maxPt.x + radius; accN.x += 1.0f; }
+                        else if (m == dB) { pos.z = b.minPt.z - radius; accN.z -= 1.0f; }
+                        else { pos.z = b.maxPt.z + radius; accN.z += 1.0f; }
+                        hit = true;
+                    }
+                }
+            }
+        }
+        if (outNormal)
+        {
+            float nl = std::sqrt(accN.x * accN.x + accN.z * accN.z);
+            if (nl > 1e-4f) *outNormal = { accN.x / nl, 0.0f, accN.z / nl };
+            else *outNormal = { 0, 0, 0 };
+        }
+        return hit;
+    }
+
+    void SolveImpulseSeparation(
+        XMFLOAT3& posA, float& velAX, float& velAZ, float invMassA,
+        XMFLOAT3& posB, float& velBX, float& velBZ, float invMassB,
+        const XMFLOAT2& normal, float pen, float restitution)
+    {
+        float invSum = invMassA + invMassB;
+        if (invSum <= 1e-6f) return;
+        constexpr float kSlop = 0.015f;     // 1.5 cm Baumgarte slop eliminates jitter/spasm
+        constexpr float kBaumgarte = 0.42f; // smooth positional stabilization per iteration
+        float corr = std::max(0.0f, pen - kSlop) * kBaumgarte / invSum;
+        posA.x += normal.x * corr * invMassA;
+        posA.z += normal.y * corr * invMassA;
+        posB.x -= normal.x * corr * invMassB;
+        posB.z -= normal.y * corr * invMassB;
+
+        float rvx = velAX - velBX;
+        float rvz = velAZ - velBZ;
+        float vn = rvx * normal.x + rvz * normal.y;
+        if (vn < 0.0f)
+        {
+            float j = -(1.0f + restitution) * vn / invSum;
+            velAX += normal.x * j * invMassA;
+            velAZ += normal.y * j * invMassA;
+            velBX -= normal.x * j * invMassB;
+            velBZ -= normal.y * j * invMassB;
+        }
+    }
+
+    bool ResolveCapsuleVsCapsule(
+        Capsule2D& a, float& velAX, float& velAZ, float invMassA,
+        Capsule2D& b, float& velBX, float& velBZ, float invMassB,
+        float restitution)
+    {
+        // Vertical overlap check (players on roofs/bridges never collide with street entities!)
+        if (a.base.y > b.base.y + b.height || b.base.y > a.base.y + a.height) return false;
+        float minDist = a.radius + b.radius;
+        bool collided = false;
+        for (int iter = 0; iter < 2; ++iter)
+        {
+            float dx = a.base.x - b.base.x;
+            float dz = a.base.z - b.base.z;
+            float dSq = dx * dx + dz * dz;
+            if (dSq >= minDist * minDist) break;
+            float d = std::sqrt(std::max(dSq, 1e-6f));
+            XMFLOAT2 n = (d > 1e-4f) ? XMFLOAT2{ dx / d, dz / d } : XMFLOAT2{ 1.0f, 0.0f };
+            float pen = minDist - d;
+            SolveImpulseSeparation(a.base, velAX, velAZ, invMassA, b.base, velBX, velBZ, invMassB, n, pen, restitution);
+            collided = true;
+        }
+        return collided;
+    }
+
+    bool ResolveOBBVsOBB(
+        const XMFLOAT3& cA, float yawA, float halfWA, float halfLA,
+        const XMFLOAT3& cB, float yawB, float halfWB, float halfLB,
+        XMFLOAT2& outNormal, float& outPen)
+    {
+        if (std::fabs(cA.y - cB.y) > 2.8f) return false;
+        float sA = std::sin(yawA), coA = std::cos(yawA);
+        float sB = std::sin(yawB), coB = std::cos(yawB);
+        XMFLOAT2 axes[4] = {
+            { coA, -sA }, { sA, coA }, // A right, A forward
+            { coB, -sB }, { sB, coB }  // B right, B forward
+        };
+        float dx = cA.x - cB.x;
+        float dz = cA.z - cB.z;
+        float minPen = 1e9f;
+        XMFLOAT2 bestAxis = { 1.0f, 0.0f };
+        for (int i = 0; i < 4; ++i)
+        {
+            const XMFLOAT2& ax = axes[i];
+            float projA = halfWA * std::fabs(axes[0].x * ax.x + axes[0].y * ax.y)
+                        + halfLA * std::fabs(axes[1].x * ax.x + axes[1].y * ax.y);
+            float projB = halfWB * std::fabs(axes[2].x * ax.x + axes[2].y * ax.y)
+                        + halfLB * std::fabs(axes[3].x * ax.x + axes[3].y * ax.y);
+            float dist = std::fabs(dx * ax.x + dz * ax.y);
+            float pen = (projA + projB) - dist;
+            if (pen <= 0.0f) return false;
+            if (pen < minPen)
+            {
+                minPen = pen;
+                float sign = ((dx * ax.x + dz * ax.y) >= 0.0f) ? 1.0f : -1.0f;
+                bestAxis = { ax.x * sign, ax.y * sign };
+            }
+        }
+        outNormal = bestAxis;
+        outPen = minPen;
+        return true;
+    }
+
+    DinoSphereChain BuildDinoSphereChain(const XMFLOAT3& pos, float yaw, float scale, bool isFlyer, float animPhase)
+    {
+        DinoSphereChain chain;
+        float fx = std::sin(yaw), fz = std::cos(yaw);
+        float rx = fz, rz = -fx;
+        float sway = std::sin(animPhase * 2.6f) * 0.28f * scale;
+        // Sphere 0: Torso core
+        chain.pts[0] = { pos.x, pos.y + 0.9f * scale, pos.z };
+        chain.rads[0] = std::clamp(0.85f * scale, 0.55f, 2.8f);
+        // Sphere 1: Head / neck forward
+        chain.pts[1] = { pos.x + fx * (1.35f * scale) + rx * (sway * 0.35f), pos.y + 1.25f * scale, pos.z + fz * (1.35f * scale) + rz * (sway * 0.35f) };
+        chain.rads[1] = std::clamp(0.62f * scale, 0.42f, 2.1f);
+        // Sphere 2: Tail aft (swaying slightly with stride)
+        chain.pts[2] = { pos.x - fx * (1.55f * scale) - rx * sway, pos.y + 0.85f * scale, pos.z - fz * (1.55f * scale) - rz * sway };
+        chain.rads[2] = std::clamp(0.58f * scale, 0.38f, 1.9f);
+        chain.count = 3;
+        if (isFlyer)
+        {
+            float wingSpan = std::clamp(1.65f * scale, 1.1f, 3.8f);
+            float flapY = std::sin(animPhase * 5.2f) * 0.45f * scale;
+            chain.pts[3] = { pos.x + rx * wingSpan, pos.y + 0.95f * scale + flapY, pos.z + rz * wingSpan };
+            chain.rads[3] = std::clamp(0.52f * scale, 0.35f, 1.4f);
+            chain.pts[4] = { pos.x - rx * wingSpan, pos.y + 0.95f * scale + flapY, pos.z - rz * wingSpan };
+            chain.rads[4] = std::clamp(0.52f * scale, 0.35f, 1.4f);
+            chain.count = 5;
+        }
+        return chain;
+    }
+
+    bool ResolveDinoChainVsAABBs(XMFLOAT3& pos, float yaw, float scale, bool isFlyer, float animPhase, const std::vector<AABB>& colliders, const SpatialHashGrid* grid)
+    {
+        DinoSphereChain chain = BuildDinoSphereChain(pos, yaw, scale, isFlyer, animPhase);
+        bool anyHit = false;
+        for (int i = 0; i < chain.count; ++i)
+        {
+            XMFLOAT3 p = chain.pts[i];
+            XMFLOAT3 orig = p;
+            if (ResolveCircleVsAABBsGrid(p, chain.rads[i], colliders, grid))
+            {
+                float dx = p.x - orig.x;
+                float dz = p.z - orig.z;
+                // Torso gets full correction; extremities share smoothed push so tails/wings never clip walls or jitter!
+                float w = (i == 0) ? 1.0f : 0.65f;
+                pos.x += dx * w;
+                pos.z += dz * w;
+                anyHit = true;
+            }
+        }
+        return anyHit;
+    }
+
+    bool ResolveDinoChainVsOBB(XMFLOAT3& pos, float yaw, float scale, bool isFlyer, float animPhase, const XMFLOAT3& obbCenter, float obbYaw, float halfW, float halfL, XMFLOAT2* outNormal, float* outPen)
+    {
+        DinoSphereChain chain = BuildDinoSphereChain(pos, yaw, scale, isFlyer, animPhase);
+        bool anyHit = false;
+        float maxPen = 0.0f;
+        XMFLOAT2 bestN = { 0, 0 };
+        for (int i = 0; i < chain.count; ++i)
+        {
+            if (std::fabs(chain.pts[i].y - obbCenter.y) > 3.2f) continue;
+            XMFLOAT3 p = chain.pts[i];
+            XMFLOAT3 orig = p;
+            XMFLOAT2 n = { 0, 0 };
+            float pen = 0.0f;
+            if (ResolveCircleVsOBB(p, chain.rads[i], obbCenter, obbYaw, halfW, halfL, &n, &pen))
+            {
+                float w = (i == 0) ? 0.90f : 0.55f;
+                pos.x += (p.x - orig.x) * w;
+                pos.z += (p.z - orig.z) * w;
+                if (pen > maxPen) { maxPen = pen; bestN = n; }
+                anyHit = true;
+            }
+        }
+        if (outNormal) *outNormal = bestN;
+        if (outPen) *outPen = maxPen;
+        return anyHit;
+    }
+
+    XMFLOAT2 ComputeOrcaVelocity(const OrcaAgent& self, const std::vector<OrcaAgent>& neighbors, XMFLOAT2 prefVel, float maxSpeed, float timeHorizon)
+    {
+        XMFLOAT2 vel = prefVel;
+        float invTau = 1.0f / std::max(timeHorizon, 0.25f);
+        for (const auto& nb : neighbors)
+        {
+            float relPx = nb.pos.x - self.pos.x;
+            float relPz = nb.pos.y - self.pos.y;
+            float distSq = relPx * relPx + relPz * relPz;
+            float combinedR = self.radius + nb.radius + 0.18f;
+            float maxCheckR = combinedR + maxSpeed * timeHorizon + 2.5f;
+            if (distSq > maxCheckR * maxCheckR || distSq < 1e-6f) continue;
+
+            float relVx = vel.x - nb.vel.x;
+            float relVz = vel.y - nb.vel.y;
+            float combinedRSq = combinedR * combinedR;
+            XMFLOAT2 u = { 0.0f, 0.0f };
+            XMFLOAT2 n = { 0.0f, 0.0f };
+
+            if (distSq > combinedRSq)
+            {
+                // Time-horizon velocity obstacle projection
+                float wx = relVx - relPx * invTau;
+                float wz = relVz - relPz * invTau;
+                float wLenSq = wx * wx + wz * wz;
+                float dotProd = wx * relPx + wz * relPz;
+                if (dotProd < 0.0f && dotProd * dotProd > combinedRSq * wLenSq)
+                {
+                    float wLen = std::sqrt(std::max(wLenSq, 1e-6f));
+                    n = { wx / wLen, wz / wLen };
+                    float push = combinedR * invTau - wLen;
+                    if (push > 0.0f) u = { n.x * push, n.y * push };
+                }
+                else
+                {
+                    // Project onto closest velocity-obstacle leg
+                    float dist = std::sqrt(distSq);
+                    float leg = std::sqrt(std::max(distSq - combinedRSq, 1e-4f));
+                    float cross = relPx * wz - relPz * wx;
+                    if (cross > 0.0f)
+                        n = { (relPx * leg - relPz * combinedR) / distSq, (relPx * combinedR + relPz * leg) / distSq };
+                    else
+                        n = { -(relPx * leg + relPz * combinedR) / distSq, -(-relPx * combinedR + relPz * leg) / distSq };
+                    // Only apply if current relative velocity enters VO
+                    float proj = relVx * (-n.y) + relVz * n.x;
+                    float pen = (relVx * n.x + relVz * n.y);
+                    if (pen < 0.0f && proj > 0.0f)
+                        u = { -n.x * pen * 0.65f, -n.y * pen * 0.65f };
+                }
+            }
+            else
+            {
+                // Already overlapping: smooth separation velocity
+                float dist = std::sqrt(distSq);
+                n = { -relPx / dist, -relPz / dist };
+                float push = (combinedR - dist) * 3.2f;
+                u = { n.x * push, n.y * push };
+            }
+
+            float share = (nb.weight > 5.0f) ? 1.0f : 0.52f;
+            vel.x += u.x * share;
+            vel.y += u.y * share;
+        }
+        float spdSq = vel.x * vel.x + vel.y * vel.y;
+        if (spdSq > maxSpeed * maxSpeed && spdSq > 1e-6f)
+        {
+            float invS = maxSpeed / std::sqrt(spdSq);
+            vel.x *= invS;
+            vel.y *= invS;
+        }
+        return vel;
+    }
+
+    XMFLOAT3 FindSafeClearanceSpot(
+        const XMFLOAT3& anchor, float yaw, float entityRadius,
+        const std::vector<AABB>& colliders, const SpatialHashGrid* bldGrid,
+        const std::vector<XMFLOAT3>& obstacleCenters, const std::vector<float>& obstacleRadii)
+    {
+        // 8-slot spiral sweep (left, right, back-left, back-right, front-left, front-right, back, front)
+        static const float kAngles[8] = { -1.5708f, 1.5708f, -2.3562f, 2.3562f, -0.7854f, 0.7854f, 3.1416f, 0.0f };
+        static const float kRings[3]  = { 1.85f, 3.15f, 4.55f };
+        auto isClear = [&](const XMFLOAT3& cand) -> bool {
+            XMFLOAT3 test = cand;
+            if (ResolveCircleVsAABBsGrid(test, entityRadius + 0.15f, colliders, bldGrid))
+            {
+                float ddx = test.x - cand.x, ddz = test.z - cand.z;
+                if (ddx * ddx + ddz * ddz > 0.04f) return false;
+            }
+            size_t nObs = std::min(obstacleCenters.size(), obstacleRadii.size());
+            for (size_t i = 0; i < nObs; ++i)
+            {
+                if (std::fabs(obstacleCenters[i].y - cand.y) > 2.6f) continue;
+                float dx = cand.x - obstacleCenters[i].x;
+                float dz = cand.z - obstacleCenters[i].z;
+                float minR = entityRadius + obstacleRadii[i];
+                if (dx * dx + dz * dz < minR * minR) return false;
+            }
+            return true;
+        };
+
+        for (float r : kRings)
+        {
+            for (float aOff : kAngles)
+            {
+                float ang = yaw + aOff;
+                XMFLOAT3 cand = {
+                    anchor.x + std::sin(ang) * r,
+                    anchor.y,
+                    anchor.z + std::cos(ang) * r
+                };
+                float gY = GetGroundHeight(cand.x, cand.z, anchor.y);
+                float roofY = GetRoofSupportY(cand, entityRadius, anchor.y, colliders);
+                cand.y = (anchor.y > gY + 1.8f && roofY > gY + 1.0f) ? roofY : gY;
+                if (isClear(cand)) return cand;
+            }
+        }
+        XMFLOAT3 fallback = { anchor.x - std::cos(yaw) * 2.2f, GetGroundHeight(anchor.x, anchor.z, anchor.y), anchor.z + std::sin(yaw) * 2.2f };
+        ResolveCircleVsAABBsGrid(fallback, entityRadius, colliders, bldGrid);
+        return fallback;
+    }
+
 }

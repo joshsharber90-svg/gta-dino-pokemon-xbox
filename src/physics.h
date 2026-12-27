@@ -24,6 +24,99 @@ namespace physics
     XMFLOAT3 ClampCameraAgainstAABBs(const XMFLOAT3& target, const XMFLOAT3& desiredCam, const std::vector<AABB>& colliders);
     float Dist2D(const XMFLOAT3& a, const XMFLOAT3& b);
     bool IsInForwardBox(const XMFLOAT3& origin, float yaw, float length, float halfWidth, const XMFLOAT3& pt, float ptRadius);
+
+    // =========================================================================
+    // v3.4.0: Zero-Tangling Spatial Hash Grid (8m cells), OBB/Capsule/Multi-Sphere
+    //         Colliders, Baumgarte Sequential Impulse Solver, ORCA Avoidance & Safe Sweeps
+    // =========================================================================
+    class SpatialHashGrid
+    {
+    public:
+        static constexpr float kCellSize = 8.0f;
+        static constexpr int   kBucketCount = 4096;
+
+        SpatialHashGrid();
+        void Clear();
+        void InsertPoint(int id, float x, float z, float radius);
+        void InsertAABB(int id, const AABB& b);
+        void QueryRadius(float x, float z, float radius, std::vector<int>& outIds) const;
+        void QueryAABB(const AABB& b, std::vector<int>& outIds) const;
+
+    private:
+        static inline int CellCoord(float v) { return static_cast<int>(std::floor(v / kCellSize)); }
+        static inline uint32_t HashCell(int cx, int cz)
+        {
+            uint32_t h = static_cast<uint32_t>(cx) * 73856093u ^ static_cast<uint32_t>(cz) * 19349663u;
+            return h & (kBucketCount - 1u);
+        }
+        struct Bucket
+        {
+            uint32_t stamp = 0;
+            std::vector<int> ids;
+        };
+        std::vector<Bucket> m_buckets;
+        uint32_t m_stamp = 1;
+        mutable std::vector<uint32_t> m_dedupStamp;
+        mutable uint32_t m_queryStamp = 1;
+    };
+
+    struct Capsule2D
+    {
+        XMFLOAT3 base = { 0, 0, 0 };
+        float radius = 0.45f;
+        float height = 1.75f;
+    };
+
+    struct DinoSphereChain
+    {
+        XMFLOAT3 pts[5] = {};
+        float rads[5] = {};
+        int count = 0;
+    };
+
+    struct OrcaAgent
+    {
+        XMFLOAT2 pos = { 0, 0 };
+        XMFLOAT2 vel = { 0, 0 };
+        float radius = 0.5f;
+        float weight = 1.0f;
+    };
+
+    // Grid-accelerated building AABB resolution (falls back gracefully if grid is null)
+    bool ResolveCircleVsAABBsGrid(XMFLOAT3& pos, float radius, const std::vector<AABB>& colliders, const SpatialHashGrid* grid, XMFLOAT3* outNormal = nullptr);
+
+    // 2-iteration Sequential Impulse + 1.5 cm Baumgarte slop separation (eliminates vibrating/spasming!)
+    void SolveImpulseSeparation(
+        XMFLOAT3& posA, float& velAX, float& velAZ, float invMassA,
+        XMFLOAT3& posB, float& velBX, float& velBZ, float invMassB,
+        const XMFLOAT2& normal, float pen, float restitution = 0.12f);
+
+    // Capsule-vs-Capsule (with vertical Y-range check so roof/street entities never collide!)
+    bool ResolveCapsuleVsCapsule(
+        Capsule2D& a, float& velAX, float& velAZ, float invMassA,
+        Capsule2D& b, float& velBX, float& velBZ, float invMassB,
+        float restitution = 0.08f);
+
+    // 2D XZ Separating Axis Theorem OBB-vs-OBB for cars (exact MTV normal & penetration)
+    bool ResolveOBBVsOBB(
+        const XMFLOAT3& cA, float yawA, float halfWA, float halfLA,
+        const XMFLOAT3& cB, float yawB, float halfWB, float halfLB,
+        XMFLOAT2& outNormal, float& outPen);
+
+    // Animated Multi-Sphere Chain for large dinosaurs (torso, head/neck, tail, and flyer wings)
+    DinoSphereChain BuildDinoSphereChain(const XMFLOAT3& pos, float yaw, float scale, bool isFlyer, float animPhase);
+    bool ResolveDinoChainVsAABBs(XMFLOAT3& pos, float yaw, float scale, bool isFlyer, float animPhase, const std::vector<AABB>& colliders, const SpatialHashGrid* grid);
+    bool ResolveDinoChainVsOBB(XMFLOAT3& pos, float yaw, float scale, bool isFlyer, float animPhase, const XMFLOAT3& obbCenter, float obbYaw, float halfW, float halfL, XMFLOAT2* outNormal = nullptr, float* outPen = nullptr);
+
+    // 2D ORCA / reciprocal velocity obstacle local steering (zero crowd/traffic tangling)
+    XMFLOAT2 ComputeOrcaVelocity(const OrcaAgent& self, const std::vector<OrcaAgent>& neighbors, XMFLOAT2 prefVel, float maxSpeed, float timeHorizon = 1.5f);
+
+    // 8-slot spiral safe-dismount & spawn clearance sweep (never clips into walls, roofs, or cars!)
+    XMFLOAT3 FindSafeClearanceSpot(
+        const XMFLOAT3& anchor, float yaw, float entityRadius,
+        const std::vector<AABB>& colliders, const SpatialHashGrid* bldGrid,
+        const std::vector<XMFLOAT3>& obstacleCenters, const std::vector<float>& obstacleRadii);
+
     inline bool IsLookingAt(const XMFLOAT3& eye, const XMFLOAT3& fwd, const XMFLOAT3& target, float maxDist, float minCos)
     {
         float dx = target.x - eye.x, dy = target.y - eye.y, dz = target.z - eye.z;

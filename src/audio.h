@@ -40,6 +40,10 @@ enum class SfxId
     DinoBellowHerbivore,
     DinoScreechFlyer,
     DinoWingFlap,
+    // v3.4.0: Urgent police yelp, iconic GTA 'wasted' bass-drop drone, and breakable bush foliage crunch
+    PoliceSirenYelp,
+    WastedSting,
+    BushCrunch,
     Count
 };
 

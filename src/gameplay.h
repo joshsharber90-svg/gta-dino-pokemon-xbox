@@ -4,6 +4,7 @@
 #include "asset_resolver.h"
 #include "audio.h"
 #include "d3d_types.h"
+#include "physics.h"
 #include "input.h"
 #include <string>
 #include <vector>
@@ -354,6 +355,9 @@ struct WorldVehicle
     float smokeLevel = 0.0f;
     int   fireStage = 0;           // 0 none, 1 smolder, 2 engine fire, 3 engulfed
     float frontCrush = 0.0f;
+    bool  bumperDetached = false;
+    float wheelSusp[4] = { 0.0f, 0.0f, 0.0f, 0.0f }; // v3.4.0: 4-wheel raycast suspension compression (FL, FR, RL, RR)
+    bool  brakingNow = false;
     std::vector<XMFLOAT2> waypoints;
     size_t nextWp = 0;
 };
@@ -379,6 +383,16 @@ struct DebrisChunk
     bool hazardActive = false; // v3.0: falling masonry deals real crush damage!
     float mass = 1.0f;
     int   bounces = 0;
+    bool  isLeaf = false; // v3.4.0: green leafy foliage particles from smashed median bushes
+};
+
+struct BreakableBush
+{
+    XMFLOAT3 pos = { 0, 0, 0 };
+    float radius = 1.05f;
+    float scale = 1.0f;
+    bool  broken = false;
+    float respawnTimer = 0.0f;
 };
 
 struct DestructibleBuilding
@@ -491,6 +505,12 @@ struct PoliceUnit
     float reloadPause = 0.0f;
     float repositionTimer = 0.0f;
     bool  dispatchedOfficer = false;
+    // v3.4.0: 5-Star GTA tactical police AI (0=Pursue, 1=FlankLeft, 2=FlankRight, 3=InterceptCutoff, 4=PitManeuver, 5=Roadblock)
+    int   tactic = 0;
+    float doorOpenAngle = 0.0f;
+    bool  yelpMode = false;
+    float velX = 0.0f;
+    float velZ = 0.0f;
 };
 
 struct BloodParticle
@@ -858,6 +878,14 @@ struct PlayerState
 
     std::string toastText;
     float toastTimer = 0.0f;
+
+    // v3.4.0: Road-Graph A* Turn-by-Turn OKC GPS Navigation & Right-Stick Rear-Look
+    std::vector<XMFLOAT2> gpsPath;
+    std::string gpsTurnText;
+    std::string currentStreetName;
+    float gpsUpdateTimer = 0.0f;
+    float rearLookOffset = 0.0f;
+    bool  wastedFlag = false;
 };
 
 struct QuestProgress
@@ -1154,6 +1182,18 @@ public:
     CityIncident incident;
 
     float incidentCooldown = 25.0f;
+
+    // v3.4.0: 8m Spatial Hash Grids (zero O(N^2) tangling!), breakable median bushes & A* GPS
+    physics::SpatialHashGrid bldGrid;
+    bool bldGridBuilt = false;
+    std::vector<AABB> cachedColliders;
+    physics::SpatialHashGrid pedGrid;
+    physics::SpatialHashGrid vehGrid;
+    std::vector<BreakableBush> breakableBushes;
+
+    void RebuildBuildingGrid(const std::vector<AABB>& colliders);
+    void TriggerCrashPanic(const XMFLOAT3& pos, float radius);
+    void UpdatePlayerGpsRoute(PlayerState& p, float dt);
 
     int  ScaleDinoGrowthXp(int xpGain) const;
 

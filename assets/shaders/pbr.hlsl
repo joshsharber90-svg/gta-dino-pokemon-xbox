@@ -14,8 +14,8 @@ cbuffer FrameCB : register(b0)
     float4   gFogColor;      // rgb = color, w = fog start
     float4   gSkyParams;     // x = dayFactor, y = cascadeSplitDist, z = ambientIntensity, w = nightLampBoost
     float4   gWeatherParams; // x = sunsetW, y = wetness, z = overcast, w = lightningFlash
-    float4   gDynLightPosRad[4]; // xyz = world pos, w = radius (muzzle flash & explosion lights)
-    float4   gDynLightCol[4];    // rgb = linear HDR color, w = intensity
+    float4   gDynLightPosRad[24]; // xyz = world pos, w = radius (sirens, headlights, brake lights, muzzle flashes & explosions)
+    float4   gDynLightCol[24];    // rgb = linear HDR color, w = intensity
 };
 
 cbuffer ObjectCB : register(b1)
@@ -844,12 +844,31 @@ float4 MainPS(VSOutput input) : SV_TARGET
     }
 
     float wet = saturate(gWeatherParams.y);
-    if (wet > 0.05f && input.worldNormal.y > 0.80f && (isSatGround || isRoadSurf) && !isFacade && !isGlass)
+    float wetPuddleFactor = 0.0f;
+    if (wet > 0.05f && input.worldNormal.y > 0.78f && (isSatGround || isRoadSurf) && !isFacade && !isGlass)
     {
-        float puddle = smoothstep(0.38f, 0.68f, ValueNoise2D(input.worldPos.xz * 0.14f));
-        float wetLocal = saturate(wet * (0.68f + 0.32f * puddle));
-        albedo *= (1.0f - wetLocal * 0.24f);
-        roughness = lerp(roughness, 0.14f, wetLocal * 0.78f);
+        // v3.4.0: Multi-scale rain puddles + animated raindrop ripple normals + mirror-slick wet asphalt PBR!
+        float pMacro = ValueNoise2D(input.worldPos.xz * 0.11f);
+        float pMed   = ValueNoise2D(input.worldPos.xz * 0.38f + float2(7.3f, 3.1f));
+        float puddle = smoothstep(0.32f, 0.66f, pMacro * 0.68f + pMed * 0.32f);
+        float wetLocal = saturate(wet * (0.72f + 0.28f * puddle));
+        wetPuddleFactor = wetLocal * (0.45f + 0.55f * puddle);
+        albedo *= (1.0f - wetLocal * 0.32f);
+        roughness = lerp(roughness, lerp(0.16f, 0.055f, puddle), wetLocal * 0.88f);
+        if (wet > 0.22f && camDist < 55.0f)
+        {
+            float tRip = gCameraPos.w * 4.2f;
+            float2 rpUV = input.worldPos.xz * 2.6f;
+            float r1 = sin(length(frac(rpUV) - 0.5f) * 26.0f - tRip);
+            float r2 = sin(length(frac(rpUV * 1.37f + float2(0.41f, 0.67f)) - 0.5f) * 22.0f - tRip * 1.18f);
+            float ripAmp = wetPuddleFactor * 0.032f * saturate(1.0f - camDist / 55.0f);
+            N = normalize(N + float3(r1 * ripAmp, 0.0f, r2 * ripAmp));
+        }
+    }
+    else if (wet > 0.15f && !isFacade && !isGlass && !isWaterSurf && !isDinoSkin && input.worldNormal.y > 0.15f)
+    {
+        // Glossy rainwater clearcoat sheen on cars and street props during rain
+        roughness = lerp(roughness, max(roughness * 0.55f, 0.08f), wet * 0.55f);
     }
 
     // =========================================================================
@@ -891,9 +910,9 @@ float4 MainPS(VSOutput input) : SV_TARGET
     float3 R       = reflect(-V, N);
     float3 skySpec = SampleSkyColor(R);
     float  dayF    = gSkyParams.x;
-    // v3.3.0: Dynamic point lights (muzzle flashes & explosions illuminating hands, streets, cars & facades!)
-    [unroll]
-    for (int li = 0; li < 4; ++li)
+    // v3.4.0: 24 Dynamic point lights (red/blue police lightbars, headlights, brake lights, muzzle flashes & explosions!)
+    // True GGX + Fresnel specular casts vivid elongated reflections on rain-slick asphalt, cars, and wet walls.
+    for (int li = 0; li < 24; ++li)
     {
         float lRad = gDynLightPosRad[li].w;
         float lInt = gDynLightCol[li].w;
@@ -901,18 +920,22 @@ float4 MainPS(VSOutput input) : SV_TARGET
         {
             float3 toL = gDynLightPosRad[li].xyz - input.worldPos;
             float distSq = dot(toL, toL);
-            float distL = sqrt(max(distSq, 1e-4f));
-            if (distL < lRad)
+            if (distSq < lRad * lRad)
             {
+                float distL = sqrt(max(distSq, 1e-4f));
                 float3 Lp = toL / distL;
                 float u = saturate(1.0f - distL / lRad);
-                float atten = (u * u) / (1.0f + distSq * 0.08f);
+                float atten = (u * u) / (1.0f + distSq * 0.055f);
                 float NdotLp = max(dot(N, Lp), 0.0f);
                 float3 Hp = normalize(V + Lp);
                 float NdotHp = max(dot(N, Hp), 0.0f);
-                float Dp = DistributionGGX(NdotHp, roughness);
-                float3 specP = (Dp * 0.25f) * F0;
-                Lo += (kD * albedo / PI + specP) * gDynLightCol[li].rgb * (lInt * atten * (0.20f + 0.80f * NdotLp));
+                float HdotVp = max(dot(Hp, V), 0.0f);
+                float effRough = max(roughness, 0.06f);
+                float Dp = DistributionGGX(NdotHp, effRough);
+                float3 Fp = FresnelSchlick(HdotVp, max(F0, float3(0.04f, 0.04f, 0.04f)));
+                float wetBoost = 1.0f + wetPuddleFactor * 1.85f;
+                float3 specP = (Dp * 0.28f * wetBoost) * Fp;
+                Lo += (kD * albedo / PI * (0.18f + 0.82f * NdotLp) + specP * (0.35f + 0.65f * NdotLp)) * gDynLightCol[li].rgb * (lInt * atten);
             }
         }
     }
@@ -943,7 +966,8 @@ float4 MainPS(VSOutput input) : SV_TARGET
     float3 F_ibl        = FresnelSchlickRoughness(NdotV, F0, roughness);
     float3 kD_ibl       = (1.0f - F_ibl) * (1.0f - metallic);
     float  specIblScale = (1.0f - roughness) * (1.0f - roughness);
-    float3 ambient      = ((kD_ibl * albedo * hemiIrradiance * 0.95f) + (F_ibl * skySpec * specIblScale * 0.48f)) * contactAO;
+    float  wetSkyBoost  = 0.48f + wetPuddleFactor * 0.72f;
+    float3 ambient      = ((kD_ibl * albedo * hemiIrradiance * 0.95f) + (F_ibl * skySpec * specIblScale * wetSkyBoost)) * contactAO;
 
     // Restrained Fresnel sky reflection ONLY on actual recessed glass window panes — NEVER on roofs or masonry!
     if (glassPaneStrength > 0.01f)

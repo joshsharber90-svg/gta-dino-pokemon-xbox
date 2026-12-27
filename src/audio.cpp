@@ -215,11 +215,37 @@ void AudioEngine::SynthesizeAll()
         return std::tanh((sub + crackle) * 2.4f) * 0.98f;
     });
 
-    // PoliceSiren: short two-tone yelp
-    makeBuf(SfxId::PoliceSiren, 0.45f, [](float t, float u, auto& /*noise*/) {
+    // PoliceSiren: long GTA-style rising/falling wail
+    makeBuf(SfxId::PoliceSiren, 0.85f, [](float t, float u, auto& /*noise*/) {
         float env = std::sin(3.14159f * u);
-        float f = 680.0f + 420.0f * std::sin(TWO_PI * 2.4f * t);
-        return std::tanh(std::sin(TWO_PI * f * t) * 1.5f) * env * 0.45f;
+        float f = 640.0f + 490.0f * std::sin(3.14159f * u);
+        return std::tanh(std::sin(TWO_PI * f * t) * 1.55f) * env * 0.44f;
+    });
+
+    // PoliceSirenYelp: urgent high-tempo pursuit yelp when cruisers close in
+    makeBuf(SfxId::PoliceSirenYelp, 0.52f, [](float t, float u, auto& /*noise*/) {
+        float env = std::sin(3.14159f * u);
+        float f = 760.0f + 560.0f * std::sin(TWO_PI * 5.8f * t);
+        return std::tanh(std::sin(TWO_PI * f * t) * 1.65f) * env * 0.46f;
+    });
+
+    // WastedSting: deep cinematic bass-drop + echoing low drone for iconic GTA 'wasted' sequence
+    makeBuf(SfxId::WastedSting, 1.85f, [](float t, float u, auto& noise) {
+        float punch = std::exp(-u * 6.0f);
+        float drone = std::exp(-u * 1.35f) * std::min(1.0f, u * 18.0f);
+        float fSub  = 64.0f - 34.0f * std::min(1.0f, u * 1.6f);
+        float sub   = std::sin(TWO_PI * fSub * t) * 1.15f * (0.45f * punch + 0.55f * drone);
+        float fifth = std::sin(TWO_PI * (fSub * 1.498f) * t) * 0.36f * drone;
+        float echo  = std::sin(TWO_PI * 110.0f * t) * 0.18f * std::exp(-u * 2.2f) * (0.65f + 0.35f * std::sin(TWO_PI * 3.5f * t));
+        float thud  = noise() * 0.48f * std::exp(-u * 16.0f);
+        return std::tanh((sub + fifth + echo + thud) * 1.85f) * 0.94f;
+    });
+
+    // BushCrunch: crisp leafy foliage rustle & snap when smashing median shrubs
+    makeBuf(SfxId::BushCrunch, 0.24f, [](float t, float u, auto& noise) {
+        float env = std::sin(3.14159f * u) * std::exp(-u * 2.4f);
+        float twig = std::sin(TWO_PI * (240.0f - 90.0f * u) * t) * 0.28f * std::exp(-u * 12.0f);
+        return std::tanh((noise() * 0.72f + twig) * 1.6f) * env * 0.65f;
     });
 
     // DinoStomp: deep seismic footstep for Brachiosaurus / T-Rex
@@ -500,7 +526,8 @@ void AudioEngine::LoadOverrides(const AssetResolver& resolver)
         "audio/car_engine_loop.wav", "audio/tire_screech_loop.wav", "audio/car_horn.wav",
         "audio/car_door_open.wav", "audio/car_door_close.wav", "audio/car_crash.wav",
         "audio/dino_roar_large.wav", "audio/dino_chirp_raptor.wav", "audio/dino_bellow_herbivore.wav",
-        "audio/dino_screech_flyer.wav", "audio/dino_wing_flap.wav"
+        "audio/dino_screech_flyer.wav", "audio/dino_wing_flap.wav",
+        "audio/police_siren_yelp.wav", "audio/wasted_sting.wav", "audio/bush_crunch.wav"
     };
     static const char* kOverrides[static_cast<int>(SfxId::Count)] = {
         "sfx/footstep.wav", "sfx/dino_roar.wav", "sfx/egg_hatch.wav",
@@ -512,7 +539,8 @@ void AudioEngine::LoadOverrides(const AssetResolver& resolver)
         "sfx/car_engine_loop.wav", "sfx/tire_screech_loop.wav", "sfx/car_horn.wav",
         "sfx/car_door_open.wav", "sfx/car_door_close.wav", "sfx/car_crash.wav",
         "sfx/dino_roar_large.wav", "sfx/dino_chirp_raptor.wav", "sfx/dino_bellow_herbivore.wav",
-        "sfx/dino_screech_flyer.wav", "sfx/dino_wing_flap.wav"
+        "sfx/dino_screech_flyer.wav", "sfx/dino_wing_flap.wav",
+        "sfx/police_siren_yelp.wav", "sfx/wasted_sting.wav", "sfx/bush_crunch.wav"
     };
     for (int i = 0; i < static_cast<int>(SfxId::Count); ++i)
     {

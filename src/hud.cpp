@@ -477,14 +477,54 @@ void HudRenderer::DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, c
         DrawRect(wp.x - 2.5f, wp.y - 2.5f, 5, 5, dc);
     }
 
-    // Police units on radar (flashing blue/red dots!)
+    // v3.4.0: Road-Graph A* Blue GPS Route Polyline on Minimap!
+    if (p.gpsPath.size() >= 2)
+    {
+        for (size_t gi = 0; gi + 1 < p.gpsPath.size(); ++gi)
+        {
+            XMFLOAT2 a = toMap(p.gpsPath[gi].x, p.gpsPath[gi].y);
+            XMFLOAT2 b = toMap(p.gpsPath[gi + 1].x, p.gpsPath[gi + 1].y);
+            float segDx = b.x - a.x, segDy = b.y - a.y;
+            float segLen = std::sqrt(segDx * segDx + segDy * segDy);
+            int steps = std::clamp(static_cast<int>(segLen / 3.0f), 1, 48);
+            for (int s = 0; s <= steps; ++s)
+            {
+                float t = static_cast<float>(s) / static_cast<float>(steps);
+                float px = a.x + segDx * t;
+                float py = a.y + segDy * t;
+                DrawRect(px - 2.6f, py - 2.6f, 5.2f, 5.2f, { 0.04f, 0.12f, 0.28f, 0.85f });
+                DrawRect(px - 1.8f, py - 1.8f, 3.6f, 3.6f, { 0.18f, 0.62f, 1.00f, 0.98f });
+            }
+        }
+    }
+
+    // v3.4.0: Compact Turn-by-Turn OKC GPS Navigation Banner above Minimap ("Turn Right 150 ft | N Robinson Ave")
+    if (!p.gpsTurnText.empty())
+    {
+        float gSc = (vp.h < 600.0f) ? 1.05f : 1.25f;
+        float gH = 26.0f;
+        float gY = my - gH - 4.0f;
+        if (gY > vp.y + 4.0f)
+        {
+            DrawRect(mx - 3, gY, mapSize + 6, gH, { 0.04f, 0.08f, 0.16f, 0.86f });
+            DrawRect(mx - 3, gY, 3.5f, gH, { 0.18f, 0.64f, 1.00f, 1.0f });
+            DrawText(mx + 5, gY + 3, gSc, p.gpsTurnText, { 0.94f, 0.98f, 1.0f, 1.0f });
+            if (!p.currentStreetName.empty())
+                DrawText(mx + 5, gY + 14, gSc * 0.78f, p.currentStreetName, { 0.56f, 0.82f, 1.0f, 0.95f });
+        }
+    }
+
+    // v3.4.0: High-contrast flashing red/blue police blips on radar!
     for (const auto& pu : gp.policeUnits)
     {
         if (!inRadar(pu.pos.x, pu.pos.z)) continue;
         XMFLOAT2 ppu = toMap(pu.pos.x, pu.pos.z);
-        bool fl = (std::sin(pu.sirenPhase) >= 0.0f);
-        XMFLOAT4 pc = fl ? XMFLOAT4{ 0.15f, 0.45f, 1.0f, 1.0f } : XMFLOAT4{ 1.0f, 0.15f, 0.15f, 1.0f };
-        DrawRect(ppu.x - 3, ppu.y - 3, 6, 6, pc);
+        bool fl = (std::sin(pu.sirenPhase * 1.8f) >= 0.0f);
+        XMFLOAT4 pc = fl ? XMFLOAT4{ 0.12f, 0.46f, 1.0f, 1.0f } : XMFLOAT4{ 1.0f, 0.12f, 0.12f, 1.0f };
+        XMFLOAT4 halo = fl ? XMFLOAT4{ 0.12f, 0.46f, 1.0f, 0.35f } : XMFLOAT4{ 1.0f, 0.12f, 0.12f, 0.35f };
+        DrawRect(ppu.x - 5.5f, ppu.y - 5.5f, 11, 11, halo);
+        DrawRect(ppu.x - 3.5f, ppu.y - 3.5f, 7, 7, { 0.04f, 0.05f, 0.08f, 0.95f });
+        DrawRect(ppu.x - 2.6f, ppu.y - 2.6f, 5.2f, 5.2f, pc);
     }
 
     // Optional GTA-style Career Mission Marker (bright gold square, clamped to radar edge!)
@@ -944,6 +984,44 @@ void HudRenderer::DrawPlayerViewportHud(
     if (p.inCutscene)
     {
         DrawCutsceneOverlay(vp, p);
+        UINT curEnd = static_cast<UINT>(m_verts.size());
+        if (curEnd > m_curRangeStart)
+        {
+            D3D11_RECT scRect = { (LONG)std::floor(vp.x), (LONG)std::floor(vp.y), (LONG)std::ceil(vp.x + vp.w), (LONG)std::ceil(vp.y + vp.h) };
+            m_ranges.push_back({ m_curRangeStart, curEnd - m_curRangeStart, scRect, true, false });
+        }
+        return;
+    }
+
+    // v3.4.0: Iconic GTA 'WASTED' Death Sequence — hides regular HUD cleanly while Pass 4d desaturates the 3D scene to grayscale,
+    // rendering bold centered crimson-red WASTED text unaffected by grayscale!
+    if (p.respawnTimer > 0.0f)
+    {
+        float fadeIn = std::clamp((2.5f - p.respawnTimer) / 0.45f, 0.0f, 1.0f);
+        float bandH = std::clamp(vp.h * 0.22f, 76.0f, 150.0f);
+        float bandY = vp.y + (vp.h - bandH) * 0.5f;
+        DrawRect(vp.x, bandY, vp.w, bandH, { 0.02f, 0.02f, 0.03f, 0.72f * fadeIn });
+        DrawRect(vp.x, bandY, vp.w, 2.5f, { 0.86f, 0.10f, 0.10f, 0.85f * fadeIn });
+        DrawRect(vp.x, bandY + bandH - 2.5f, vp.w, 2.5f, { 0.86f, 0.10f, 0.10f, 0.85f * fadeIn });
+
+        bool isBusted = (p.respawnBanner.find("BUSTED") != std::string::npos);
+        std::string mainWord = isBusted ? "BUSTED" : "WASTED";
+        float bigSc = sc * ((vp.h < 600.0f) ? 2.45f : 3.40f);
+        float wEst = static_cast<float>(mainWord.size()) * 6.5f * bigSc;
+        float wx = vp.x + (vp.w - wEst) * 0.5f;
+        float wy = bandY + bandH * 0.22f;
+        XMFLOAT4 mainCol = isBusted ? XMFLOAT4{ 0.26f, 0.60f, 1.00f, fadeIn } : XMFLOAT4{ 0.94f, 0.14f, 0.14f, fadeIn };
+        DrawText(wx + 3.0f, wy + 3.0f, bigSc, mainWord, { 0.0f, 0.0f, 0.0f, 0.85f * fadeIn });
+        DrawText(wx, wy, bigSc, mainWord, mainCol);
+
+        std::string subTxt = p.respawnBanner.empty() ? "RESPAWNING AT OKC HOSPITAL..." : p.respawnBanner;
+        float maxW = vp.w - 40.0f;
+        float sSc = sc * 0.82f;
+        float sEst = static_cast<float>(subTxt.size()) * 6.5f * sSc;
+        if (sEst > maxW && sEst > 1.0f) sSc *= (maxW / sEst);
+        float sx = vp.x + (vp.w - static_cast<float>(subTxt.size()) * 6.5f * sSc) * 0.5f;
+        DrawText(sx, bandY + bandH - 28.0f, sSc, subTxt, { 0.92f, 0.92f, 0.94f, 0.92f * fadeIn });
+
         UINT curEnd = static_cast<UINT>(m_verts.size());
         if (curEnd > m_curRangeStart)
         {
