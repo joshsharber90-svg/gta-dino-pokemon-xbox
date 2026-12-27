@@ -110,7 +110,8 @@ public:
         bool transparentPass = false,
         const XMFLOAT4& tintMul = { 1.0f, 1.0f, 1.0f, 1.0f },
         const HumanAppearance* appearance = nullptr,
-        uint8_t surfaceTypeOverride = 0
+        uint8_t surfaceTypeOverride = 0,
+        bool allowAlphaMaskShadow = true
     ) const;
     void DrawVehicle(
         ID3D11DeviceContext* ctx,
@@ -155,8 +156,7 @@ private:
         bool transparentPass,
         const XMFLOAT4& tintMul,
         const HumanAppearance* appearance,
-        uint8_t surfaceTypeOverride = 0,
-        bool allowAlphaMaskShadow = true) const;
+        uint8_t surfaceTypeOverride = 0) const;
     void UploadNodePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB) const;
     void UploadVehiclePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB, float wheelSpin, float steerAngle, float driverDoorAngle, float rearWheelSpin = -1e9f,
         float bodyRoll = 0.0f,
