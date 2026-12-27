@@ -6825,7 +6825,7 @@ void GameplayState::UpdatePlayer(
     p.steerLookAhead += (std::clamp(in.moveX * 0.95f, -0.95f, 0.95f) - p.steerLookAhead) * std::min(1.0f, 5.0f * dt);
 
     // Trigger active Dino Field Ability via [LB+RB] together OR [X] while mounted on a dino (when not interacting with a prompt)
-    bool trigFieldAbility = ((in.btnLB && in.btnRB) || (in.btnX && p.ridingDinoIdx >= 0 && p.activePrompt == PromptKind::None));
+    bool trigFieldAbility = ((in.btnLB && in.btnRB) || (in.btnX && p.ridingDinoIdx >= 0 && p.promptKind == PromptKind::None));
     if (trigFieldAbility && !p.dinos.empty())
     {
         TriggerDinoFieldAbility(p, lastActivePlayers, colliders, audio);

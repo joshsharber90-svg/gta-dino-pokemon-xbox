@@ -2318,7 +2318,7 @@ void CityWorld::Draw(
                     lensMat.baseColorFactor = (activeIdx == 2) ? XMFLOAT4{ 0.12f, 0.96f, 0.36f, 1.0f }
                                             : ((activeIdx == 1) ? XMFLOAT4{ 1.0f, 0.82f, 0.12f, 1.0f }
                                                                 : XMFLOAT4{ 1.0f, 0.14f, 0.12f, 1.0f });
-                    lensMat.emissiveFactor = { lensMat.baseColorFactor.x * 2.2f, lensMat.baseColorFactor.y * 2.2f, lensMat.baseColorFactor.z * 2.2f };
+                    lensMat.emissiveBoost = 2.4f;
                     float ly = armY - 0.28f - static_cast<float>(activeIdx) * 0.28f;
                     DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.46f, 0.22f, 0.46f) * XMMatrixTranslation(lx, ly, lz), lensMat, false);
                 };
@@ -2347,7 +2347,7 @@ void CityWorld::Draw(
             {
                 PbrMaterial geyserMat = m_materials[static_cast<int>(StaticMatBucket::Water)];
                 geyserMat.baseColorFactor = { 0.72f, 0.92f, 1.0f, 0.85f };
-                geyserMat.emissiveFactor  = { 0.18f, 0.32f, 0.42f };
+                geyserMat.emissiveBoost = 0.45f;
                 for (const auto& wp : gp.waterGeysers)
                 {
                     if (!IsInViewCone(cc, wp.pos, 75.0f, 12.0f)) continue;
