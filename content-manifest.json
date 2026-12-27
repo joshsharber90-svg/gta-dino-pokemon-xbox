@@ -167,6 +167,13 @@
       "bytes": 183129
     },
     {
+      "path": "data/pokemon_arena.json",
+      "version": "3.3.0",
+      "sha256": "7ea2e5b1fcbad57348c65fb9a8d161281350191e39060c3b735170852b2c71a6",
+      "size": 8564,
+      "bytes": 8564
+    },
+    {
       "path": "data/quests.json",
       "version": "3.3.0",
       "sha256": "35fabc50e4aab72a13412fe068b21dfdcc7855edd063ceb69afbfa5306d5420c",
@@ -307,11 +314,298 @@
       "bytes": 4175332
     },
     {
+      "path": "models/citizen_female_business_01.glb",
+      "version": "3.3.0",
+      "sha256": "0f737e9b8269f4cff28e3223bb07da13882c56a7156914729aeea8fb41610d4c",
+      "size": 3823976,
+      "bytes": 3823976
+    },
+    {
+      "path": "models/citizen_female_casual_01.glb",
+      "version": "3.3.0",
+      "sha256": "8ca319ea3229ce98eab9bf6a09a530fc149c70b950df2679576ab72ff9970e52",
+      "size": 3130776,
+      "bytes": 3130776
+    },
+    {
+      "path": "models/citizen_male_casual_01.glb",
+      "version": "3.3.0",
+      "sha256": "001022835e7c0134a4a1594369b5343cbd8815a1540b791c283d56ab6a1d910c",
+      "size": 2871604,
+      "bytes": 2871604
+    },
+    {
+      "path": "models/citizen_male_construction_01.glb",
+      "version": "3.3.0",
+      "sha256": "3e4b59ef3b97d51d2ea80c087d7cc067cbf67f483a94ac8e0d8fe3a6ca77ba74",
+      "size": 2009780,
+      "bytes": 2009780
+    },
+    {
+      "path": "models/citizen_male_delivery_01.glb",
+      "version": "3.3.0",
+      "sha256": "35fad942c38c59c5fdb2f5439343c225d5baa42f2c5f2ce7e6775fdf0784da7b",
+      "size": 2176776,
+      "bytes": 2176776
+    },
+    {
       "path": "models/dilophosaurus.glb",
       "version": "3.3.0",
       "sha256": "9c8ed7e06520f8a7746bc92c7d0114b437dcbb85d2c6eebf679563292706dc69",
       "size": 1022796,
       "bytes": 1022796
+    },
+    {
+      "path": "models/dino_armor_allosaurus_t1.glb",
+      "version": "3.3.0",
+      "sha256": "2719abd8adf573e5320e322cab7bc0651e014ab64d1a30653517a58f27833e56",
+      "size": 118000,
+      "bytes": 118000
+    },
+    {
+      "path": "models/dino_armor_allosaurus_t2.glb",
+      "version": "3.3.0",
+      "sha256": "678a8cb9d3095d0ddcd90cca4aca2e2b8e244d6a60bc551e6a170435b9be01f3",
+      "size": 381732,
+      "bytes": 381732
+    },
+    {
+      "path": "models/dino_armor_allosaurus_t3.glb",
+      "version": "3.3.0",
+      "sha256": "b562413f67b06b208590471abad7e28293494739bd2da631c49af4d5e72b9ad6",
+      "size": 524400,
+      "bytes": 524400
+    },
+    {
+      "path": "models/dino_armor_brachiosaurus_t1.glb",
+      "version": "3.3.0",
+      "sha256": "cef5f818138a1828d6a2188d5be4fb886e2ccbe99b9de4055ed4fbca869cd3b5",
+      "size": 125148,
+      "bytes": 125148
+    },
+    {
+      "path": "models/dino_armor_brachiosaurus_t2.glb",
+      "version": "3.3.0",
+      "sha256": "a678871094a25d94ff43339e62c2c034086e2622ee05290c1f0a7113096c9a44",
+      "size": 320448,
+      "bytes": 320448
+    },
+    {
+      "path": "models/dino_armor_brachiosaurus_t3.glb",
+      "version": "3.3.0",
+      "sha256": "022ebe662b1bb23e4b738d102d41537698c44a30b702978284b9719b7ef66529",
+      "size": 717336,
+      "bytes": 717336
+    },
+    {
+      "path": "models/dino_armor_carnotaurus_t1.glb",
+      "version": "3.3.0",
+      "sha256": "6605bec6b9ee66ac917c08549874bef6844ee926713c2382dfbdcad0d60109f5",
+      "size": 141620,
+      "bytes": 141620
+    },
+    {
+      "path": "models/dino_armor_carnotaurus_t2.glb",
+      "version": "3.3.0",
+      "sha256": "8c61e7a2a984de846d5a147e16e0432a9ba60aa8dbbd31c6808a6ada4f748322",
+      "size": 625080,
+      "bytes": 625080
+    },
+    {
+      "path": "models/dino_armor_carnotaurus_t3.glb",
+      "version": "3.3.0",
+      "sha256": "d70bf15a3caf102370b445cb4911da7a83a71618f1bd304dafaeb1d2ed30379b",
+      "size": 694840,
+      "bytes": 694840
+    },
+    {
+      "path": "models/dino_armor_dilophosaurus_t1.glb",
+      "version": "3.3.0",
+      "sha256": "4cb6629cfc6bccbb487561a9618e1038a173a3d4b27c3511ce921788efd49f1d",
+      "size": 112052,
+      "bytes": 112052
+    },
+    {
+      "path": "models/dino_armor_dilophosaurus_t2.glb",
+      "version": "3.3.0",
+      "sha256": "d9409f54e99f98ccabb8031bf52d1588ec93390b03e168d0f9c42994b4f7c982",
+      "size": 361540,
+      "bytes": 361540
+    },
+    {
+      "path": "models/dino_armor_dilophosaurus_t3.glb",
+      "version": "3.3.0",
+      "sha256": "1ddf1eaf25258564abd8376d7f8db444446622eddaa38badc4d34f03c6f565fd",
+      "size": 466552,
+      "bytes": 466552
+    },
+    {
+      "path": "models/dino_armor_diplodocus_t1.glb",
+      "version": "3.3.0",
+      "sha256": "5beea9fa8e399269e098760c55ff8cef6eb0d44b79e38e1dddc87cf9d48c1174",
+      "size": 156544,
+      "bytes": 156544
+    },
+    {
+      "path": "models/dino_armor_diplodocus_t2.glb",
+      "version": "3.3.0",
+      "sha256": "7b0a7ef97419f6df431b084ae644a1ec8c15f624ad571b4e0ffdcebe50b50441",
+      "size": 436652,
+      "bytes": 436652
+    },
+    {
+      "path": "models/dino_armor_diplodocus_t3.glb",
+      "version": "3.3.0",
+      "sha256": "6e260fcfb4ff7469743d1d67407d1cfa883f5e9e55d50558f2917bfe53f6333c",
+      "size": 483748,
+      "bytes": 483748
+    },
+    {
+      "path": "models/dino_armor_pachycephalosaurus_t1.glb",
+      "version": "3.3.0",
+      "sha256": "5eec6c83a2362803c207dcf5445f5060e8116062331b05c1a404747d2afc9299",
+      "size": 115388,
+      "bytes": 115388
+    },
+    {
+      "path": "models/dino_armor_pachycephalosaurus_t2.glb",
+      "version": "3.3.0",
+      "sha256": "edb67c413ec1c5c3a6f8dbd8a7c44e26930dbbe33463dcd87443be3414a133bf",
+      "size": 362972,
+      "bytes": 362972
+    },
+    {
+      "path": "models/dino_armor_pachycephalosaurus_t3.glb",
+      "version": "3.3.0",
+      "sha256": "b75c1db13541682441f36bc88f24054c2b0bb078163536fca76b91ce1d0776cb",
+      "size": 546584,
+      "bytes": 546584
+    },
+    {
+      "path": "models/dino_armor_pteranodon_t1.glb",
+      "version": "3.3.0",
+      "sha256": "0d04b5b77b3511c16d68b36b88b71b84cb5e5da2b3628d050eca58a833dfb520",
+      "size": 84224,
+      "bytes": 84224
+    },
+    {
+      "path": "models/dino_armor_pteranodon_t2.glb",
+      "version": "3.3.0",
+      "sha256": "873b1c4776378109d376d3f7320bbe7eade3fee3f61746a7c2b6d2a1fbd33da0",
+      "size": 147396,
+      "bytes": 147396
+    },
+    {
+      "path": "models/dino_armor_pteranodon_t3.glb",
+      "version": "3.3.0",
+      "sha256": "e4906c09183481641f5baaff13a673d4a0f91d33a1a90030b2b056c3fba112c1",
+      "size": 188484,
+      "bytes": 188484
+    },
+    {
+      "path": "models/dino_armor_quetzalcoatlus_t1.glb",
+      "version": "3.3.0",
+      "sha256": "f20c00e06dd214dea3f04d688d21739e1d2aa5d85dbcf39158d65c0a69bc1feb",
+      "size": 84284,
+      "bytes": 84284
+    },
+    {
+      "path": "models/dino_armor_quetzalcoatlus_t2.glb",
+      "version": "3.3.0",
+      "sha256": "7bc203ebdd3ecdaf8e20bc43350bec8c20a6086ac6ba8b5ca760b893c62d3c8c",
+      "size": 165204,
+      "bytes": 165204
+    },
+    {
+      "path": "models/dino_armor_quetzalcoatlus_t3.glb",
+      "version": "3.3.0",
+      "sha256": "3fa4e84e8a798007cb0994dc7e5338c32d3a574e01c7b7afdb08c5b433519931",
+      "size": 194844,
+      "bytes": 194844
+    },
+    {
+      "path": "models/dino_armor_stegosaurus_t1.glb",
+      "version": "3.3.0",
+      "sha256": "359498317d0986b790046880f5ddac05e380c0453519603ec5184e695764558b",
+      "size": 168020,
+      "bytes": 168020
+    },
+    {
+      "path": "models/dino_armor_stegosaurus_t2.glb",
+      "version": "3.3.0",
+      "sha256": "2f4ef586457b4c60c3327d4ea00e22e6d7d93955ce69024b9c46a5877d08af37",
+      "size": 624020,
+      "bytes": 624020
+    },
+    {
+      "path": "models/dino_armor_stegosaurus_t3.glb",
+      "version": "3.3.0",
+      "sha256": "1773f6735a2b7be2e25f26155398ce7aa98b3768739a7453c074b325a65ba073",
+      "size": 690720,
+      "bytes": 690720
+    },
+    {
+      "path": "models/dino_armor_trex_t1.glb",
+      "version": "3.3.0",
+      "sha256": "eb4d6e6df61da94cc002b827eb7c794018ee18b9f94228cd48a756433aae07b2",
+      "size": 150980,
+      "bytes": 150980
+    },
+    {
+      "path": "models/dino_armor_trex_t2.glb",
+      "version": "3.3.0",
+      "sha256": "2095212184408231e44606fb799d07250e39d01f377b2225157bcd76b6758d8b",
+      "size": 588960,
+      "bytes": 588960
+    },
+    {
+      "path": "models/dino_armor_trex_t3.glb",
+      "version": "3.3.0",
+      "sha256": "83ed142a4f3d2d011e3d9aaebb9ff73baa4c188a1ab5cfd11749d265ec91f3bd",
+      "size": 792304,
+      "bytes": 792304
+    },
+    {
+      "path": "models/dino_armor_triceratops_t1.glb",
+      "version": "3.3.0",
+      "sha256": "8c89c359b2dc8149e1e7884a673a8cef9bbf72fc10e47d42bca086fdec5a9fcc",
+      "size": 97556,
+      "bytes": 97556
+    },
+    {
+      "path": "models/dino_armor_triceratops_t2.glb",
+      "version": "3.3.0",
+      "sha256": "044ea3d81fbaf53e4329b93d54bc2c7aea3bc621c71a158dde5a3fe9b23a437e",
+      "size": 193812,
+      "bytes": 193812
+    },
+    {
+      "path": "models/dino_armor_triceratops_t3.glb",
+      "version": "3.3.0",
+      "sha256": "2e1b1c53a303585e06d95fad1202658eee0222380c153ef57c6794c786a4974f",
+      "size": 551188,
+      "bytes": 551188
+    },
+    {
+      "path": "models/dino_armor_velociraptor_t1.glb",
+      "version": "3.3.0",
+      "sha256": "80775fed5fcf8cc6b2b0d9af07f205a2332bd0095abe9d2969f081f5927210c3",
+      "size": 111932,
+      "bytes": 111932
+    },
+    {
+      "path": "models/dino_armor_velociraptor_t2.glb",
+      "version": "3.3.0",
+      "sha256": "b7bb5011090b4e764dc922e6e55cd1708aedbf570a47ebcc8565cedd38c793bf",
+      "size": 475604,
+      "bytes": 475604
+    },
+    {
+      "path": "models/dino_armor_velociraptor_t3.glb",
+      "version": "3.3.0",
+      "sha256": "0b99b528c96267af8957f32b4aeb39494e3b3cd4333d0d653b719ae194f23e8a",
+      "size": 767080,
+      "bytes": 767080
     },
     {
       "path": "models/dino_egg.glb",
@@ -375,6 +669,13 @@
       "sha256": "e69497e61a74f3a2e0332f3f2235cdb2ab8e417b577779c6e377b7df5e6be23c",
       "size": 806608,
       "bytes": 806608
+    },
+    {
+      "path": "models/officer_male_police_01.glb",
+      "version": "3.3.0",
+      "sha256": "2b5087a314517e192788cbaf40d0b78774014e681e13b2c1b73447c2480e0b09",
+      "size": 2652984,
+      "bytes": 2652984
     },
     {
       "path": "models/pachycephalosaurus.glb",
@@ -708,9 +1009,9 @@
     {
       "path": "textures/okc_signs.png",
       "version": "3.3.0",
-      "sha256": "08bf936682e9ab137664a57fdc34b584c18281630b6f2ddc49c5c5f58ab05db7",
-      "size": 1612692,
-      "bytes": 1612692
+      "sha256": "8211d18a823b04fac2826f68773557cc2a46e43d7ada24a92df09adfc4ec0d31",
+      "size": 510622,
+      "bytes": 510622
     },
     {
       "path": "textures/okc_storefronts.jpg",

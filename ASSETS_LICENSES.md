@@ -21,3 +21,5 @@ All textures from https://polyhaven.com/ under CC0 1.0 Public Domain:
 - stb_image.h (Public Domain / MIT)
 ## Firearms (v3.2.0)
 - Pistol, pump shotgun, assault rifle, sniper rifle, rocket launcher (gun_*.glb): vinish.dev Free Weapon 3D Models, Creative Commons Attribution 4.0 International (CC BY 4.0).
+
+- Rigged citizens and OKCPD officer (citizen_*.glb, officer_male_police_01.glb): Microsoft Rocketbox avatar library, MIT License, Copyright (c) 2020 Microsoft. Motion-capture idle/walk/run clips from the same library. Officer uniform recolored to OKCPD dark navy; shoulder patch source: Wikimedia Commons Patch_of_the_OCPD.jpeg.

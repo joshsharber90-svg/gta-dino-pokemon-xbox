@@ -100,6 +100,21 @@ struct OwnedDino
     int   burstLeft = 0;
     float repositionTimer = 0.0f;
     float timeSinceLastDamage = 99.0f;
+    // v4.2.0 Pokemon-Style Dino Battle: raising / armoring / loadout (persisted in save data)
+    int   trainerLevel = 1;     // 1..50 battle level
+    int   trainerXp = 0;        // XP toward next battle level
+    int   bond = 0;             // 0..100 bond / training boost
+    int   battleArmor = 0;      // 0 None, 1 Kevlar Saddle Harness, 2 Tactical Steel Plating, 3 Heavy Carbon-Titanium Exo-Armor
+    int   armorUnlocked = 0;    // highest unlocked battle armor tier 0..3
+    int   abilitySlot = 0;      // equipped special ability 0..3 (species-tailored list)
+    int   abilityMask = 0x1;    // unlocked special abilities
+    int   weaponSlot = 0;       // equipped dino-mounted weapon 0..3
+    int   weaponMask = 0x1;     // unlocked mounted weapons
+    int   trainHp = 0;          // 0..10 drill boosts
+    int   trainAtk = 0;
+    int   trainDef = 0;
+    int   trainSpd = 0;
+    bool  isRental = false;     // starter rental dino (never saved)
 };
 
 struct CareerStageDef
@@ -677,7 +692,12 @@ enum class MenuMode
     Trade,
     RaceSetup,
     HouseStorage,
-    CarModGarage
+    CarModGarage,
+    ArenaModeSelect,   // v4.2.0 either/or: Classic Arena Battle vs Pokemon-Style Dino Battle (+ Trainer Prep)
+    TrainerPrep,       // v4.2.0 Dino Trainer Prep / Loadout
+    PokemonBattle,     // v4.2.0 Pokemon-style 4-move battle command menu
+    PokemonSwitch,     // v4.2.0 switch dino list
+    PokemonBetween     // v4.2.0 between-battle menu (prep / next rival / leave)
 };
 
 enum class PromptKind
@@ -918,6 +938,14 @@ struct PlayerState
     float gpsUpdateTimer = 0.0f;
     float rearLookOffset = 0.0f;
     bool  wastedFlag = false;
+
+    // v4.2.0 Pokemon-Style Dino Battle per-player state
+    bool  pkInBattle = false;       // this player is inside the Pokemon-style battle instance
+    int   pkSide = -1;              // 0 = west platform trainer, 1 = east platform trainer, -1 = spectator
+    int   pkPrepDino = 0;           // Trainer Prep selected party dino
+    int   pkPrepReturn = 0;         // 0 = mode select, 1 = between battles, 2 = close to world
+    int   pkRivalWins = 0;          // progressive OKC rival ladder progress (persisted)
+    int   pkBattleWins = 0;         // total Pokemon-style wins (persisted)
 };
 
 struct QuestProgress
@@ -998,6 +1026,110 @@ struct BuyableHouse
     XMFLOAT4 wallColor = { 0.86f, 0.84f, 0.78f, 1.0f };
     XMFLOAT4 roofColor = { 0.32f, 0.24f, 0.20f, 1.0f };
     int storedCoins = 0, storedMedkits = 0, storedTreats = 0, storedWood = 0, storedMinerals = 0;
+};
+
+
+// ---------------------------------------------------------------------------
+// v4.2.0 Pokemon-Style Dinosaur Arena Battle (separate mode alongside Classic Arena)
+// ---------------------------------------------------------------------------
+struct PkBattleDino
+{
+    int   ownerPlayer = -1;    // -1 = AI rival
+    int   ownedIdx = -1;       // index into owner's dinos (human sides)
+    int   speciesIdx = 0;
+    int   stage = 2;
+    int   level = 1;
+    int   bond = 0;
+    int   armor = 0;
+    int   ability = 0;
+    int   weapon = 0;
+    float hp = 100.0f;
+    float maxHp = 100.0f;
+    float atk = 30.0f;
+    float def = 20.0f;
+    float spd = 10.0f;
+    int   ppAbility = 5;
+    int   ppWeapon = 4;
+    bool  fainted = false;
+    float guardBuff = 0.0f;
+    float atkBuff = 1.0f;
+    XMFLOAT3 pos = { 0, 0, 0 };
+    XMFLOAT3 home = { 0, 0, 0 };
+    float yaw = 0.0f;
+    float animTime = 0.0f;
+    float lunge = 0.0f;
+    float hitReact = 0.0f;
+    float roarPose = 0.0f;
+    float summonFx = 0.0f;
+    float recallFx = 0.0f;
+    float recoilFx = 0.0f;
+    float moveSpeed = 0.0f;
+    std::string name;
+};
+
+struct PkBattleSide
+{
+    int   trainerPlayer = -1;  // commander player index, -1 = AI rival trainer
+    std::vector<int> members;  // local player indices on this side (commander first)
+    std::vector<PkBattleDino> team;
+    int   active = 0;
+    int   pendingCmd = -1;     // 0..3 move, 4 = switch
+    int   pendingSwitch = -1;
+    int   cursor = 0;
+    int   switchCursor = 0;
+    bool  forcedSwitch = false;
+    int   rivalIdx = 0;
+    std::string trainerName;
+    XMFLOAT3 trainerPos = { 0, 0, 0 };
+    float trainerYaw = 0.0f;
+    float trainerAnim = 0.0f;
+    float trainerGesture = 0.0f;
+};
+
+struct PkProjectile
+{
+    bool active = false;
+    XMFLOAT3 pos = { 0, 0, 0 };
+    XMFLOAT3 vel = { 0, 0, 0 };
+    float life = 0.0f;
+    int kind = 0;
+    int targetSide = 0;
+};
+
+struct PkDamageNumber
+{
+    XMFLOAT3 pos = { 0, 0, 0 };
+    int amount = 0;
+    float life = 0.0f;
+    bool crit = false;
+    std::string label;
+};
+
+struct PokemonBattleState
+{
+    bool  active = false;
+    int   phase = 0;        // 0 intro, 1 choose, 2 execute, 3 forced switch, 4 result, 5 between battles
+    float timer = 0.0f;
+    bool  pvp = false;
+    int   rivalIdx = 0;
+    PkBattleSide sides[2];
+    int   order[2] = { 0, 1 };
+    int   execIdx = 0;
+    int   execStep = 0;
+    float execTimer = 0.0f;
+    int   turnCount = 0;
+    int   winnerSide = -1;
+    PkProjectile proj;
+    std::vector<PkDamageNumber> dmgNumbers;
+    std::string banner;
+    float bannerTimer = 0.0f;
+    std::string logLine;
+    float logTimer = 0.0f;
+    float camFocus = 0.0f;  // -1 west dino .. +1 east dino, 0 wide
+    float camShake = 0.0f;
+    float fxFlash = 0.0f;
+    XMFLOAT3 fxPos = { 0, 0, 0 };
+    int   fxKind = 0;
 };
 
 class GameplayState
@@ -1263,6 +1395,36 @@ public:
 
     int  ScaleDinoGrowthXp(int xpGain) const;
 
+    // v4.2.0 Pokemon-Style Dinosaur Arena Battle
+    PokemonBattleState pk;
+    static constexpr float PK_PLATFORM_OFFSET_X = 56.0f;  // west/east raised trainer platforms from arena center
+    static constexpr float PK_PLATFORM_DECK_Y   = 4.4f;   // deck walking surface height
+    static constexpr float PK_PLATFORM_HALF_X   = 4.6f;
+    static constexpr float PK_PLATFORM_HALF_Z   = 6.2f;
+    static constexpr float PK_DINO_OFFSET_X     = 10.5f;  // active dinos face off on the stadium floor
+    void OpenArenaModeSelect(PlayerState& p, AudioEngine& audio);
+    void OpenTrainerPrep(PlayerState& p, int returnTo, AudioEngine& audio);
+    void StartPokemonBattle(PlayerState& p, int activePlayers, AudioEngine& audio);
+    void UpdatePokemonBattle(float dt, int activePlayers, AudioEngine& audio);
+    void HandlePokemonMenuInput(PlayerState& p, const PlayerInputState& in, AudioEngine& audio);
+    void LeavePokemonBattle(PlayerState& p, AudioEngine& audio);
+    void RemoveRentalDinos(PlayerState& p);
+    int  PkSideOfPlayer(const PlayerState& p) const;
+    XMFLOAT3 PkPlatformStandPos(int side) const;
+    static const char* PkArmorName(int tier);
+    static int PkArmorCost(int tier);
+    const char* PkAbilityName(int speciesIdx, int slot) const;
+    static const char* PkWeaponName(int slot);
+    static int PkWeaponCost(int slot);
+    static int PkAbilityCost(int slot);
+    static const char* PkRivalName(int idx);
+    static int PkTypeOf(int speciesIdx);
+    static const char* PkTypeName(int type);
+    static float PkTypeEffectiveness(int atkType, int defType);
+    int  PkXpForNextLevel(int level) const { return 40 + level * 22; }
+    void PkComputeStats(const OwnedDino& d, PkBattleDino& out) const;
+    void PkEnsureStarterRental(PlayerState& p);
+
 private:
     void AwardXp(PlayerState& p, int xpGain, AudioEngine& audio);
     void AwardDinoXp(PlayerState& p, OwnedDino& d, int xpGain, AudioEngine& audio);
@@ -1283,4 +1445,5 @@ private:
     void HandleToolOrAttack(PlayerState& p, AudioEngine& audio);
     void ComputePlayerAimRay(PlayerState& p, bool holdLT, const std::vector<AABB>& colliders, bool advanceCameraState);
     void UpdateLookAtPrompt(PlayerState& p, const XMFLOAT3& camPos, const XMFLOAT3& camFwd);
+
 };

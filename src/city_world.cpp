@@ -209,6 +209,7 @@ void CityWorld::ResetGpuResources()
     // Recreate the model objects so Load() starts from empty state (Load appends
     // primitives/nodes when called again on an already-loaded model).
     m_playerModel = GltfModel{};
+    for (auto& cm : m_citizenModels) cm = GltfModel{};
     m_eggModel = GltfModel{};
     m_saddleModel = GltfModel{};
     for (auto& gm : m_gunModels) gm = GltfModel{};
@@ -1114,13 +1115,12 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
 
         // v3.5.0: Authentic Street-Level Oklahoma City Interstate Shields (I-35, I-40, I-240, US-77),
         // Green OKC Street-Name Signs on weathered galvanized posts, and Oklahoma red-clay soil shoulders.
-        auto addOkcSignPost = [&](float x, float z, float yaw, int col, int row, float signW, float signH, float postH) {
+        // v4.2.0: explicit atlas UVs (2048x1536) for corrected mixed-case OKC blades, Oklahoma shields, guide sign.
+        auto addOkcSignPost = [&](float x, float z, float yaw, float u0, float v0, float u1, float v1, float signW, float signH, float postH) {
             float gy = physics::GetTerrainHeight(x, z);
             // Weathered galvanized steel signpost (mounted strictly on sidewalk curb, never in road lanes)
             AddBatchedBox(buckets, StaticMatBucket::LampPole, { x, gy + postH * 0.5f, z }, { 0.11f, postH, 0.11f }, false);
             auto& b = buckets[static_cast<int>(StaticMatBucket::OkcSign)];
-            float u0 = col * 0.25f + 0.008f, u1 = (col + 1) * 0.25f - 0.008f;
-            float v0 = row * 0.50f + 0.015f, v1 = (row + 1) * 0.50f - 0.015f;
             float hw = signW * 0.5f, hh = signH * 0.5f;
             float sy = gy + postH - hh * 0.35f;
             float c = std::cos(yaw), sn = std::sin(yaw);
@@ -1148,14 +1148,17 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
             }
         };
         // Major OKC downtown & Bricktown intersections (strictly on sidewalk corners, x/z offset ±14.2m from road centerline)
-        addOkcSignPost(-14.2f,  14.2f, 0.0f,    0, 0, 1.35f, 1.35f, 3.85f); // I-35 Shield (Downtown)
-        addOkcSignPost( 14.2f, -14.2f, 1.5708f, 1, 0, 1.35f, 1.35f, 3.85f); // I-40 Shield (Reno/Bricktown)
-        addOkcSignPost(-14.2f, -14.2f, 0.0f,    0, 1, 1.95f, 0.72f, 3.65f); // N ROBINSON AVE
-        addOkcSignPost( 14.2f,  14.2f, 1.5708f, 1, 1, 1.95f, 0.72f, 3.65f); // W RENO AVE
-        addOkcSignPost( 75.8f,  14.2f, 0.0f,    2, 1, 1.95f, 0.72f, 3.65f); // E SHERIDAN AVE (Bricktown Canal)
-        addOkcSignPost(-75.8f,  14.2f, 0.0f,    2, 0, 1.35f, 1.35f, 3.85f); // I-240 Shield (South OKC)
-        addOkcSignPost(-75.8f, -14.2f, 1.5708f, 3, 1, 1.95f, 0.72f, 3.65f); // SE 83RD ST (WD Distributing)
-        addOkcSignPost( 75.8f, -75.8f, 0.0f,    3, 0, 1.35f, 1.35f, 3.85f); // US-77 OKLAHOMA Shield
+        addOkcSignPost(-14.2f,  14.2f, 0.0f,    0.01953f, 0.01953f, 0.22461f, 0.29297f, 1.35f, 1.35f, 3.85f); // I-35 Oklahoma shield
+        addOkcSignPost( 14.2f, -14.2f, 1.5708f, 0.23926f, 0.01953f, 0.44434f, 0.29297f, 1.35f, 1.35f, 3.85f); // I-40 Oklahoma shield
+        addOkcSignPost(-14.2f, -14.2f, 0.0f,    0.01953f, 0.55208f, 0.48828f, 0.64974f, 2.55f, 0.40f, 3.45f); // N Robinson Ave
+        addOkcSignPost( 14.2f,  14.2f, 1.5708f, 0.01953f, 0.44531f, 0.48828f, 0.54297f, 2.55f, 0.40f, 3.45f); // W Reno Ave
+        addOkcSignPost( 75.8f,  14.2f, 0.0f,    0.51172f, 0.44531f, 0.98047f, 0.54297f, 2.55f, 0.40f, 3.45f); // E Sheridan Ave (Bricktown Canal)
+        addOkcSignPost(-75.8f,  14.2f, 0.0f,    0.45898f, 0.01953f, 0.71533f, 0.29297f, 1.45f, 1.16f, 3.85f); // I-240 Oklahoma shield
+        addOkcSignPost(-75.8f, -14.2f, 1.5708f, 0.01953f, 0.33854f, 0.48828f, 0.43620f, 2.55f, 0.40f, 3.45f); // SE 83rd St (WD Distributing)
+        addOkcSignPost( 75.8f, -75.8f, 0.0f,    0.37500f, 0.66667f, 0.62500f, 1.00000f, 1.35f, 1.35f, 3.85f); // US-77 Oklahoma shield
+        addOkcSignPost( 75.8f,  75.8f, 1.5708f, 0.51172f, 0.33854f, 0.98047f, 0.43620f, 2.55f, 0.40f, 3.45f); // S Eastern Ave
+        addOkcSignPost(-75.8f,  75.8f, 0.0f,    0.51172f, 0.55208f, 0.98047f, 0.64974f, 2.55f, 0.40f, 3.45f); // Mickey Mantle Dr
+        addOkcSignPost( 14.2f,  75.8f, 0.0f,    0.71680f, 0.02604f, 0.98047f, 0.29948f, 1.55f, 1.20f, 3.75f); // OKC guide: Oklahoma City / Bricktown / SE 83rd St
 
         // v4.0.0: Synchronized 3-Color OKC Traffic Signals at 12 major intersections (galvanized mast-arm poles at ±13.5m curb corners, 6.2m arm clearance!)
         m_trafficSignals.clear();
@@ -1198,7 +1201,7 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
 
         // v4.0.0: Overhead Green OKC Highway Gantries (I-40, I-35, Bricktown, SE 83rd St, US-77 Auto Alley, Devon Tower)
         // Strict 6.6m bottom clearance (>5.5m requirement) with solid steel curb truss towers at ±14.3m (outside 26m road ±13.0m)!
-        auto addOverheadGantry = [&](float gx, float gz, bool spansNSRoad, int signCol, int signRow) {
+        auto addOverheadGantry = [&](float gx, float gz, bool spansNSRoad, float u0, float v0, float u1, float v1) {
             float gy = physics::GetTerrainHeight(gx, gz);
             const float kClearanceH = 6.6f; // Bottom of sign/truss beam (6.6m > 5.5m)
             const float kTrussH = 1.15f;
@@ -1220,8 +1223,6 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
             }
             // Double-sided reflective green OKC highway sign panel mounted on the overhead truss
             auto& b = buckets[static_cast<int>(StaticMatBucket::OkcSign)];
-            float u0 = signCol * 0.25f + 0.008f, u1 = (signCol + 1) * 0.25f - 0.008f;
-            float v0 = signRow * 0.50f + 0.015f, v1 = (signRow + 1) * 0.50f - 0.015f;
             float hw = 4.6f, hh = 1.05f;
             float sy = gy + kClearanceH + hh + 0.05f;
             float yaw = spansNSRoad ? 0.0f : 1.5708f;
@@ -1248,12 +1249,12 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
                 b.indices.push_back(base+0); b.indices.push_back(base+2); b.indices.push_back(base+3);
             }
         };
-        addOverheadGantry(  45.0f,  180.0f, false, 1, 0); // I-40 CROSSTOWN / BRICKTOWN
-        addOverheadGantry(  90.0f,  495.0f, true,  3, 1); // I-35 SOUTH / SE 83RD ST (WD Distributing)
-        addOverheadGantry(-225.0f,  180.0f, false, 1, 0); // I-40 WEST / SCISSORTAIL & DOWNTOWN (I-40 shield)
-        addOverheadGantry(   0.0f, -495.0f, true,  3, 0); // US-77 / AUTO ALLEY (US-77 shield)
-        addOverheadGantry( 225.0f,  -90.0f, false, 2, 1); // BRICKTOWN / E SHERIDAN AVE
-        addOverheadGantry(-360.0f, -405.0f, true,  0, 1); // N ROBINSON AVE / DEVON TOWER CORRIDOR
+        addOverheadGantry(  45.0f,  180.0f, false, 0.23926f, 0.01953f, 0.44434f, 0.29297f); // I-40 Oklahoma shield
+        addOverheadGantry(  90.0f,  495.0f, true,  0.01953f, 0.33854f, 0.48828f, 0.43620f); // SE 83rd St
+        addOverheadGantry(-225.0f,  180.0f, false, 0.23926f, 0.01953f, 0.44434f, 0.29297f); // I-40 Oklahoma shield
+        addOverheadGantry(   0.0f, -495.0f, true,  0.37500f, 0.66667f, 0.62500f, 1.00000f); // US-77 Oklahoma shield
+        addOverheadGantry( 225.0f,  -90.0f, false, 0.51172f, 0.44531f, 0.98047f, 0.54297f); // E Sheridan Ave
+        addOverheadGantry(-360.0f, -405.0f, true,  0.01953f, 0.55208f, 0.48828f, 0.64974f); // N Robinson Ave
 
         // Authentic Oklahoma red-clay soil shoulders & park beds along outer road verges
         for (float rx : { -198.0f, -108.0f, 108.0f, 198.0f })
@@ -1677,6 +1678,7 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
         m.roughnessFactor = 0.28f;
         m.emissiveBoost = 0.06f; // subtle retro-reflective sheen at night
         m.uvScale = 1.0f;
+        m.alphaCutoff = 0.40f; // v4.2.0: discard transparent atlas background so shield/blade silhouettes stay clean
     }
     {
         // v3.5.0: Authentic OKLAHOMA CITY POLICE cruiser livery & Oklahoma license plates
@@ -1754,8 +1756,43 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
     m_playerRun  = m_playerModel.FindAnimation("run");
     m_playerRide = m_playerModel.FindAnimation("ride");
 
+    // v4.2.0: Rocketbox crowd variety + OKCPD officer. soldier.glb stays the playable character.
+    {
+        static const char* kCitizenFiles[6] = {
+            "models/citizen_male_casual_01.glb",
+            "models/citizen_female_casual_01.glb",
+            "models/citizen_female_business_01.glb",
+            "models/citizen_male_construction_01.glb",
+            "models/citizen_male_delivery_01.glb",
+            "models/officer_male_police_01.glb"
+        };
+        for (int ci = 0; ci < 6; ++ci)
+        {
+            m_citizenModels[ci].Load(device, ctx, resolver.Resolve(kCitizenFiles[ci]));
+            if (m_citizenModels[ci].IsLoaded())
+            {
+                m_citizenIdle[ci] = m_citizenModels[ci].FindAnimation("idle");
+                m_citizenWalk[ci] = m_citizenModels[ci].FindAnimation("walk");
+                m_citizenRun[ci]  = m_citizenModels[ci].FindAnimation("run");
+            }
+        }
+    }
+
     m_eggModel.Load(device, ctx, resolver.Resolve("models/dino_egg.glb"));
     m_saddleModel.Load(device, ctx, resolver.Resolve("models/saddle.glb"));
+    // v4.2.0 fitted battle armor shells (surface-fitted per dinosaur model, tiers 1..3)
+    {
+        static const char* kArmorModels[12] = { "brachiosaurus", "trex", "triceratops", "velociraptor", "stegosaurus", "pteranodon",
+                                               "dilophosaurus", "carnotaurus", "pachycephalosaurus", "allosaurus", "diplodocus", "quetzalcoatlus" };
+        for (const char* mn : kArmorModels)
+            for (int t = 1; t <= 3; ++t)
+            {
+                std::string key = std::string(mn) + "_t" + std::to_string(t);
+                auto mdl = std::make_unique<GltfModel>();
+                mdl->Load(device, ctx, resolver.Resolve("models/dino_armor_" + key + ".glb"));
+                m_dinoArmorModels[key] = std::move(mdl);
+            }
+    }
     m_gunModels[0].Load(device, ctx, resolver.Resolve("models/gun_pistol.glb"));
     m_gunModels[1].Load(device, ctx, resolver.Resolve("models/gun_shotgun.glb"));
     m_gunModels[2].Load(device, ctx, resolver.Resolve("models/gun_assault_rifle.glb"));
@@ -2682,7 +2719,7 @@ void CityWorld::Draw(
 
     // 4. GTA 5 Interactive Pedestrians (walk, flee, fight-back, KO pose!)
     // v3.3.0: Skip during transparent pass & far shadow cascade; cull per viewport camera cone & cap skinned peds for 60 FPS split-screen!
-    if (!transparentPass && !(shadowPass && cc.isFarShadow) && m_playerModel.IsLoaded())
+    if (!transparentPass && !(shadowPass && cc.isFarShadow) && (m_playerModel.IsLoaded() || m_citizenModels[0].IsLoaded()))
     {
         const float pedMaxD = shadowPass
             ? (splitN >= 2 ? 30.0f : 42.0f)
@@ -2695,8 +2732,19 @@ void CityWorld::Draw(
             const auto& ped = gp.pedestrians[pedIdx];
             if (!IsInViewCone(cc, ped.pos, pedMaxD, 10.0f)) continue;
             ++drawnPeds;
-            int pAnim = (ped.state == PedState::Flee || ped.state == PedState::Fight) ? (m_playerRun >= 0 ? m_playerRun : m_playerWalk) : (m_playerWalk >= 0 ? m_playerWalk : 0);
-            m_playerModel.UpdateAnimation(pAnim >= 0 ? pAnim : 0, ped.animTime);
+            // v4.2.0: sidewalk crowd picks one of the 5 civilian Rocketbox models; soldier.glb is the fallback.
+            const int citizenIdx = static_cast<int>(pedIdx % 5);
+            const bool useCitizen = m_citizenModels[citizenIdx].IsLoaded();
+            GltfModel& pedModel = useCitizen ? m_citizenModels[citizenIdx] : m_playerModel;
+            if (!pedModel.IsLoaded()) continue;
+            const bool fleeing = (ped.state == PedState::Flee || ped.state == PedState::Fight);
+            int pAnim;
+            if (useCitizen)
+                pAnim = fleeing ? (m_citizenRun[citizenIdx] >= 0 ? m_citizenRun[citizenIdx] : m_citizenWalk[citizenIdx])
+                                : (m_citizenWalk[citizenIdx] >= 0 ? m_citizenWalk[citizenIdx] : m_citizenIdle[citizenIdx]);
+            else
+                pAnim = fleeing ? (m_playerRun >= 0 ? m_playerRun : m_playerWalk) : (m_playerWalk >= 0 ? m_playerWalk : 0);
+            pedModel.UpdateAnimation(pAnim >= 0 ? pAnim : 0, ped.animTime);
             // Lifelike seeded per-NPC ambient routine (phone check, window-shopping, gesturing, breathing, look-at-threat!)
             if (ped.state != PedState::KnockedOut && ped.state != PedState::KnockedDown)
             {
@@ -2737,7 +2785,7 @@ void CityWorld::Draw(
                     np.foreArmREuler = { 0.65f * env, 0.0f, 0.0f };
                     np.armLEuler = { 0.30f * env + 0.15f * std::cos((gp.lastTimeOfDay * 3600.0f) * 4.2f + seed) * env, 0.0f, -0.12f * env };
                 }
-                m_playerModel.ApplyUpperBodyPose(np);
+                pedModel.ApplyUpperBodyPose(np);
             }
             float fallP = (ped.state == PedState::KnockedOut) ? 1.52f : ((ped.state == PedState::KnockedDown) ? ped.knockPitch : 0.0f);
             float fallR = (ped.state == PedState::KnockedDown && ped.ragdoll.active) ? ped.ragdoll.torsoRoll : 0.0f;
@@ -2747,7 +2795,7 @@ void CityWorld::Draw(
                 UpperBodyPose rdp; rdp.active = true;
                 rdp.armLEuler = { ped.ragdoll.armLAngle, 0.0f, -0.45f };
                 rdp.armREuler = { ped.ragdoll.armRAngle, 0.0f,  0.45f };
-                m_playerModel.ApplyUpperBodyPose(rdp);
+                pedModel.ApplyUpperBodyPose(rdp);
             }
             XMMATRIX ko = (fallP > 0.01f) ? (XMMatrixRotationZ(fallR) * XMMatrixRotationX(fallP) * XMMatrixTranslation(0, pelvY, 0)) : XMMatrixIdentity();
             // Realistic body-type proportions on the artist-made human, kept within ~1.60-1.98 m.
@@ -2764,7 +2812,7 @@ void CityWorld::Draw(
                 pa.jacket = ped.celebJacket; pa.pants = ped.celebPants; pa.shoes = ped.celebShoes;
             }
             XMFLOAT4 pTint = (ped.hitFlashTimer > 0.0f) ? XMFLOAT4{ 1.4f, 0.65f, 0.65f, 1.0f } : XMFLOAT4{ 1, 1, 1, 1 };
-            m_playerModel.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, pTint, &pa);
+            pedModel.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, pTint, useCitizen ? nullptr : &pa);
             // v3.0.0 audit fix: no untextured box hats; the sculpted Ready Player Me hair/head shows cleanly.
         }
     }
@@ -2869,15 +2917,18 @@ void CityWorld::Draw(
                 for (int wi = 0; wi < 3; ++wi)
                 {
                     const auto& wk = ds.workers[wi];
-                    if (m_playerModel.IsLoaded())
+                    const bool useWorker = m_citizenModels[3].IsLoaded();
+                    GltfModel& workerModel = useWorker ? m_citizenModels[3] : m_playerModel;
+                    if (workerModel.IsLoaded())
                     {
-                        m_playerModel.UpdateAnimation(m_playerWalk >= 0 ? m_playerWalk : 0, wk.animTime);
+                        int wAnim = useWorker ? m_citizenWalk[3] : m_playerWalk;
+                        workerModel.UpdateAnimation(wAnim >= 0 ? wAnim : 0, wk.animTime);
                         XMMATRIX ww = XMMatrixScaling(1.04f, 1.00f, 1.02f) * XMMatrixRotationY(wk.yaw) * XMMatrixTranslation(wk.pos.x, wk.pos.y, wk.pos.z);
                         HumanAppearance wa = MakePedAppearance(static_cast<size_t>(wi) + 7, { 1, 1, 1, 1 });
                         wa.jacket = { 0.96f, 0.46f, 0.08f, 1.0f }; // Hi-vis orange vest
                         wa.pants  = { 0.24f, 0.34f, 0.48f, 1.0f }; // Work jeans
                         wa.shoes  = { 0.38f, 0.24f, 0.14f, 1.0f }; // Work boots
-                        m_playerModel.Draw(ctx, objectCB, boneCB, ww, fallbackWhite, shadowPass, transparentPass, { 1, 1, 1, 1 }, &wa);
+                        workerModel.Draw(ctx, objectCB, boneCB, ww, fallbackWhite, shadowPass, transparentPass, { 1, 1, 1, 1 }, useWorker ? nullptr : &wa);
                     }
                 }
             }
@@ -2901,15 +2952,19 @@ void CityWorld::Draw(
             }
             else
             {
-                if (m_playerModel.IsLoaded())
+                const bool useOfficer = m_citizenModels[5].IsLoaded();
+                GltfModel& officerModel = useOfficer ? m_citizenModels[5] : m_playerModel;
+                if (officerModel.IsLoaded())
                 {
-                    m_playerModel.UpdateAnimation(m_playerRun >= 0 ? m_playerRun : (m_playerWalk >= 0 ? m_playerWalk : 0), pu.animTime);
+                    int oAnim = useOfficer ? (m_citizenRun[5] >= 0 ? m_citizenRun[5] : m_citizenWalk[5])
+                                           : (m_playerRun >= 0 ? m_playerRun : (m_playerWalk >= 0 ? m_playerWalk : 0));
+                    officerModel.UpdateAnimation(oAnim >= 0 ? oAnim : 0, pu.animTime);
                     XMMATRIX ow = XMMatrixRotationY(pu.yaw) * XMMatrixTranslation(pu.pos.x, pu.pos.y, pu.pos.z);
                     HumanAppearance oa = MakePedAppearance(static_cast<size_t>(&pu - gp.policeUnits.data()) + 2, { 1, 1, 1, 1 });
                     oa.jacket = { 0.12f, 0.20f, 0.44f, 1.0f }; // Dark navy police uniform
                     oa.pants  = { 0.10f, 0.15f, 0.32f, 1.0f };
                     oa.shoes  = { 0.08f, 0.08f, 0.10f, 1.0f };
-                    m_playerModel.Draw(ctx, objectCB, boneCB, ow, fallbackWhite, shadowPass, transparentPass, { 1, 1, 1, 1 }, &oa);
+                    officerModel.Draw(ctx, objectCB, boneCB, ow, fallbackWhite, shadowPass, transparentPass, { 1, 1, 1, 1 }, useOfficer ? nullptr : &oa);
                 }
                 // v3.0.0 audit fix: untextured box police cap removed; the sculpted officer head shows cleanly.
             }
@@ -3072,21 +3127,24 @@ void CityWorld::Draw(
                     DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(b.width * 0.96f, wallH, b.depth * 0.96f) * XMMatrixTranslation(b.center.x, b.center.y + wallH * 0.5f, b.center.z), bMat, shadowPass);
                 }
                 // Active Hard-Hat Construction Crew working on site (10%..98%)!
-                if (prog >= 0.10f && prog < 0.98f && m_playerModel.IsLoaded())
+                const bool useCrew = m_citizenModels[3].IsLoaded();
+                GltfModel& crewModel = useCrew ? m_citizenModels[3] : m_playerModel;
+                if (prog >= 0.10f && prog < 0.98f && crewModel.IsLoaded())
                 {
                     for (int wi = 0; wi < 2; ++wi)
                     {
                         float wx = b.center.x + (wi == 0 ? -2.2f : 2.2f);
                         float wz = b.center.z + b.depth * 0.5f + 2.2f;
                         float wy = physics::GetTerrainHeight(wx, wz);
-                        m_playerModel.UpdateAnimation(m_playerIdle, gp.lastTimeOfDay * 3600.0f + wi * 1.7f);
+                        int cAnim = useCrew ? m_citizenIdle[3] : m_playerIdle;
+                        crewModel.UpdateAnimation(cAnim >= 0 ? cAnim : 0, gp.lastTimeOfDay * 3600.0f + wi * 1.7f);
                         XMMATRIX ww = XMMatrixRotationY(wi == 0 ? 3.14159f : 2.8f) * XMMatrixTranslation(wx, wy, wz);
                         HumanAppearance crewApp;
                         crewApp.skin = { 0.86f, 0.68f, 0.54f, 1.0f }; crewApp.hair = { 0.18f, 0.14f, 0.10f, 1.0f };
                         crewApp.jacket = { 0.98f, 0.48f, 0.06f, 1.0f }; // High-vis construction vest!
                         crewApp.pants  = { 0.18f, 0.24f, 0.36f, 1.0f };
                         crewApp.shoes  = { 0.22f, 0.15f, 0.09f, 1.0f };
-                        m_playerModel.Draw(ctx, objectCB, boneCB, ww, fallbackWhite, shadowPass, false, { 1, 1, 1, 1 }, &crewApp);
+                        crewModel.Draw(ctx, objectCB, boneCB, ww, fallbackWhite, shadowPass, false, { 1, 1, 1, 1 }, useCrew ? nullptr : &crewApp);
                     }
                 }
             }
@@ -3593,6 +3651,7 @@ void CityWorld::Draw(
             if (!mdl || !mdl->IsLoaded()) continue;
             const auto& sp = gp.species[std::clamp(d.speciesIdx, 0, static_cast<int>(gp.species.size()) - 1)];
             if (d.knockedOut) continue;
+            if (d.pos.y < -20.0f) continue; // v4.2.0 benched Pokemon-battle party members wait out of sight
             bool isThisRiddenFlyer = (static_cast<int>(di) == p.ridingDinoIdx && sp.canFly);
             bool moving = (isThisRiddenFlyer && (p.isFlying || p.isMoving || d.moveSpeed > 0.25f)) || (!isThisRiddenFlyer && d.moveSpeed > 0.25f);
             int anim;
@@ -3671,6 +3730,9 @@ void CityWorld::Draw(
             }
         }
     }
+
+    // v4.2.0 Pokemon-Style Dino Battle: raised trainer platforms, rival trainer, armor, mounted weapons, FX
+    DrawPokemonArenaBattle(ctx, objectCB, boneCB, fallbackWhite, gp, shadowPass, transparentPass);
 
     // 7. Combat & Destruction VFX: Flying 3D RPG Rockets & Directional Metallic Sparks (Muzzle flashes & thin tracers render semi-transparently below!)
     if (!shadowPass && !transparentPass)
@@ -3839,5 +3901,245 @@ void CityWorld::Draw(
                 drawSmokePuff({ ex.pos.x, ex.pos.y + r * 0.38f, ex.pos.z }, r * 2.25f, { 1.0f, 0.52f, 0.12f, fade * 0.92f }, 4.6f, t * 2.4f);
             drawSmokePuff({ ex.pos.x, ex.pos.y + r * (0.50f + t * 0.75f), ex.pos.z }, r * 2.85f, { 0.22f, 0.20f, 0.19f, fade * 0.82f }, 0.0f, -t * 1.6f);
         }
+    }
+}
+
+
+// v4.2.0 Pokemon-Style Dinosaur Arena Battle visuals: raised trainer platforms (only while the
+// Pokemon-style battle is active, so Classic Arena stays untouched), AI rival trainer, AI rival
+// dinosaurs, fitted armor shells, mounted weapons, projectiles and summon beams.
+void CityWorld::DrawPokemonArenaBattle(
+    ID3D11DeviceContext* ctx,
+    ID3D11Buffer* objectCB,
+    ID3D11Buffer* boneCB,
+    ID3D11ShaderResourceView* fallbackWhite,
+    const GameplayState& gp,
+    bool shadowPass,
+    bool transparentPass)
+{
+    if (!gp.pk.active) return;
+    const float ax = GameplayState::ARENA_INST_X, az = GameplayState::ARENA_INST_Z;
+    const float deckY = GameplayState::PK_PLATFORM_DECK_Y;
+
+    auto box = [&](StaticMatBucket b, float cx, float cy, float cz, float sx, float sy, float sz, const XMFLOAT4* tint = nullptr) {
+        PbrMaterial m = m_materials[static_cast<int>(b)];
+        if (tint) m.baseColorFactor = *tint;
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(sx, sy, sz) * XMMatrixTranslation(cx, cy, cz), m, shadowPass);
+    };
+
+    if (!transparentPass)
+    {
+        const XMFLOAT4 steelTint = { 0.62f, 0.65f, 0.70f, 1.0f };
+        const XMFLOAT4 darkSteel = { 0.30f, 0.32f, 0.36f, 1.0f };
+        for (int s = 0; s < 2; ++s)
+        {
+            const float sx = (s == 0) ? -1.0f : 1.0f;
+            const float px = ax + sx * GameplayState::PK_PLATFORM_OFFSET_X;
+            const float hx = GameplayState::PK_PLATFORM_HALF_X;
+            const float hz = GameplayState::PK_PLATFORM_HALF_Z;
+            // Concrete pier + deck slab with steel edge trim
+            box(StaticMatBucket::Concrete, px, (deckY - 0.35f) * 0.5f, az, hx * 1.55f, deckY - 0.35f, hz * 1.55f);
+            box(StaticMatBucket::Concrete, px, deckY - 0.18f, az, hx * 2.0f, 0.36f, hz * 2.0f);
+            box(StaticMatBucket::MetalWarehouse, px, deckY - 0.40f, az, hx * 2.04f, 0.12f, hz * 2.04f, &darkSteel);
+            // Painted trainer box on the deck (team colors: blue west, red east)
+            const XMFLOAT4 paint = (s == 0) ? XMFLOAT4{ 0.12f, 0.32f, 0.78f, 1.0f } : XMFLOAT4{ 0.78f, 0.16f, 0.12f, 1.0f };
+            box(StaticMatBucket::PaintWhite, px, deckY + 0.012f, az, hx * 1.25f, 0.02f, hz * 1.15f, &paint);
+            const XMFLOAT4 white = { 0.92f, 0.92f, 0.90f, 1.0f };
+            box(StaticMatBucket::PaintWhite, px - sx * hx * 0.62f, deckY + 0.02f, az, 0.18f, 0.02f, hz * 1.15f, &white);
+            // Railings on the arena-facing edge and both sides (posts + two rails)
+            const float innerX = px - sx * (hx - 0.15f);
+            for (int k = -4; k <= 4; ++k)
+            {
+                float pz = az + k * (hz / 4.0f);
+                box(StaticMatBucket::MetalWarehouse, innerX, deckY + 0.55f, pz, 0.10f, 1.10f, 0.10f, &steelTint);
+            }
+            box(StaticMatBucket::MetalWarehouse, innerX, deckY + 1.08f, az, 0.12f, 0.08f, hz * 2.0f, &steelTint);
+            box(StaticMatBucket::MetalWarehouse, innerX, deckY + 0.58f, az, 0.08f, 0.06f, hz * 2.0f, &steelTint);
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float pz = az + side * (hz - 0.15f);
+                for (int k = 0; k <= 4; ++k)
+                {
+                    float qx = px - sx * hx + sx * k * (hx * 2.0f / 4.0f);
+                    box(StaticMatBucket::MetalWarehouse, qx, deckY + 0.55f, pz, 0.10f, 1.10f, 0.10f, &steelTint);
+                }
+                box(StaticMatBucket::MetalWarehouse, px, deckY + 1.08f, pz, hx * 2.0f, 0.08f, 0.12f, &steelTint);
+                box(StaticMatBucket::MetalWarehouse, px, deckY + 0.58f, pz, hx * 2.0f, 0.06f, 0.08f, &steelTint);
+            }
+            // Stairway on the outer side (toward the stadium wall), 11 steps down to the floor
+            const float outerX = px + sx * hx;
+            const int steps = 11;
+            for (int k = 0; k < steps; ++k)
+            {
+                float h = deckY * (1.0f - static_cast<float>(k) / steps);
+                float qx = outerX + sx * (0.25f + k * 0.42f);
+                box(StaticMatBucket::Concrete, qx, h * 0.5f, az, 0.44f, h, 3.2f);
+            }
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float pz = az + side * 1.7f;
+                for (int k = 0; k < steps; k += 2)
+                {
+                    float h = deckY * (1.0f - static_cast<float>(k) / steps);
+                    float qx = outerX + sx * (0.25f + k * 0.42f);
+                    box(StaticMatBucket::MetalWarehouse, qx, h + 0.5f, pz, 0.08f, 1.0f, 0.08f, &steelTint);
+                }
+            }
+            // Stadium light poles flanking each platform, with glowing lamp heads aimed at the floor
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float lx = px + sx * (hx + 1.2f);
+                float lz = az + side * (hz + 2.2f);
+                box(StaticMatBucket::LampPole, lx, 9.0f, lz, 0.45f, 18.0f, 0.45f);
+                box(StaticMatBucket::MetalWarehouse, lx - sx * 0.6f, 18.0f, lz, 1.8f, 0.9f, 1.2f, &darkSteel);
+                PbrMaterial glow = m_materials[static_cast<int>(StaticMatBucket::LampGlow)];
+                glow.emissiveBoost = 3.0f;
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.5f, 0.7f, 1.0f) * XMMatrixTranslation(lx - sx * 0.9f, 17.8f, lz), glow, shadowPass);
+            }
+        }
+    }
+
+    // Trainers: AI rival trainer on its platform (human trainers are drawn as players).
+    for (int s = 0; s < 2; ++s)
+    {
+        const PkBattleSide& side = gp.pk.sides[s];
+        if (side.trainerPlayer < 0 && m_citizenModels[1].IsLoaded() && !transparentPass)
+        {
+            GltfModel& tm = m_citizenModels[1];
+            int idle = m_citizenIdle[1] >= 0 ? m_citizenIdle[1] : 0;
+            tm.UpdateAnimation(idle, side.trainerAnim);
+            XMMATRIX w = XMMatrixRotationY(side.trainerYaw) * XMMatrixTranslation(side.trainerPos.x, side.trainerPos.y, side.trainerPos.z);
+            tm.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, false, { 1.0f, 0.92f, 0.86f, 1.0f });
+        }
+    }
+
+    auto armorKey = [&](int speciesIdx, int tier) -> std::string {
+        if (tier <= 0 || gp.species.empty()) return "";
+        const std::string& path = gp.species[std::clamp(speciesIdx, 0, static_cast<int>(gp.species.size()) - 1)].modelRelPath;
+        size_t a = path.find_last_of('/');
+        std::string base = (a == std::string::npos) ? path : path.substr(a + 1);
+        size_t dot = base.find_last_of('.');
+        if (dot != std::string::npos) base = base.substr(0, dot);
+        return base + "_t" + std::to_string(std::clamp(tier, 1, 3));
+    };
+
+    auto drawBattleDino = [&](const PkBattleDino& b, int side, bool drawBody) {
+        GltfModel* mdl = GetSpeciesModel(gp, b.speciesIdx);
+        if (!mdl || !mdl->IsLoaded()) return;
+        const auto& sp = gp.species[std::clamp(b.speciesIdx, 0, static_cast<int>(gp.species.size()) - 1)];
+        int anim = mdl->FindAnimation(b.lunge > 0.05f ? "run" : (b.roarPose > 0.05f ? "roar" : "idle"));
+        if (anim < 0) anim = mdl->FindAnimation("idle");
+        mdl->UpdateAnimation(anim, b.animTime);
+        float stageScale = 1.0f;
+        if (!gp.stages.empty()) stageScale = gp.stages[std::clamp(b.stage, 0, static_cast<int>(gp.stages.size()) - 1)].scaleMul;
+        float nativeH = std::max(mdl->GetHeight(), 0.1f);
+        float sc = sp.targetHeight * stageScale / nativeH;
+        float dir = (side == 0) ? 1.0f : -1.0f;
+        float lx = b.pos.x + dir * b.lunge * 5.0f;
+        float lift = sp.canFly ? 0.42f : 0.0f;
+        float flinch = b.hitReact * 0.12f * std::sin(b.hitReact * 30.0f);
+        float summonScale = (b.summonFx > 0.0f) ? std::max(0.05f, 1.0f - b.summonFx) : 1.0f;
+        XMMATRIX w = XMMatrixScaling(sc * summonScale, sc * summonScale, sc * summonScale) * XMMatrixRotationZ(flinch) * XMMatrixRotationY(b.yaw)
+            * XMMatrixTranslation(lx, b.pos.y + lift, b.pos.z);
+        if (drawBody)
+            mdl->Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, transparentPass, { sp.tint.x, sp.tint.y, sp.tint.z, 1.0f }, nullptr, 3);
+        if (transparentPass) return;
+        // Fitted armor shell (same local space and transform as the dinosaur model)
+        if (b.armor > 0 && summonScale > 0.98f)
+        {
+            auto it = m_dinoArmorModels.find(armorKey(b.speciesIdx, b.armor));
+            if (it != m_dinoArmorModels.end() && it->second && it->second->IsLoaded())
+                it->second->Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, false, { 1, 1, 1, 1 });
+        }
+        // Dino-mounted weapon on the armored back, aligned to the saddle mount point
+        if (summonScale > 0.98f)
+        {
+            OwnedDino tmp;
+            tmp.speciesIdx = b.speciesIdx;
+            tmp.stage = b.stage;
+            tmp.pos = { lx, b.pos.y + lift, b.pos.z };
+            tmp.yaw = b.yaw;
+            XMFLOAT3 seat = gp.GetDinoSaddleWorldPos(tmp);
+            float dinoH = sp.targetHeight * stageScale;
+            float wScale = std::clamp(dinoH * 0.55f, 0.6f, 4.0f);
+            float recoil = b.recoilFx * 0.25f * wScale;
+            float fx = std::sin(b.yaw), fz = std::cos(b.yaw);
+            int wk = std::clamp(b.weapon, 0, 3);
+            auto place = [&](GltfModel& gun, float lateral, float up, float scaleMul, const XMFLOAT4& tint) {
+                if (!gun.IsLoaded()) return;
+                float rx = std::cos(b.yaw), rz = -std::sin(b.yaw);
+                XMMATRIX gw = XMMatrixScaling(wScale * scaleMul, wScale * scaleMul, wScale * scaleMul) * XMMatrixRotationY(b.yaw)
+                    * XMMatrixTranslation(seat.x + rx * lateral - fx * recoil, seat.y + up, seat.z + rz * lateral - fz * recoil);
+                gun.Draw(ctx, objectCB, boneCB, gw, fallbackWhite, shadowPass, false, tint);
+            };
+            // Seat the weapon's lowest point on the back armor. Offsets are metres from the
+            // rider saddle down to the armor surface (adult scale), indexed by species.
+            // T-rex and triceratops match the seated preview mounts.
+            static const float kMountUpFromSaddle[15] = {
+                -0.106f, // brachiosaurus
+                -0.862f, // trex (preview seated)
+                -0.590f, // triceratops (preview seated)
+                -0.561f, // velociraptor
+                -0.848f, // stegosaurus
+                 0.434f, // pteranodon
+                -1.022f, // spinosaurus (trex model, scaled)
+                -0.575f, // ankylosaurus
+                -0.671f, // parasaurolophus (triceratops model, scaled)
+                 0.179f, // dilophosaurus
+                -0.483f, // carnotaurus
+                 0.151f, // pachycephalosaurus
+                 0.247f, // allosaurus
+                 0.245f, // diplodocus
+                 0.668f  // quetzalcoatlus
+            };
+            int spMount = std::clamp(b.speciesIdx, 0, 14);
+            float seatUp = kMountUpFromSaddle[spMount] * stageScale;
+            if (wk == 0) place(const_cast<GltfModel&>(m_gunModels[3]), 0.0f, seatUp, 1.3f, { 0.9f, 0.92f, 0.95f, 1 });
+            else if (wk == 1)
+            {
+                // Dual rifles sit side by side on the armor spine, not out past the flanks.
+                place(const_cast<GltfModel&>(m_gunModels[2]), 0.13f * wScale, seatUp, 1.0f, { 0.85f, 0.88f, 0.92f, 1 });
+                place(const_cast<GltfModel&>(m_gunModels[2]), -0.13f * wScale, seatUp, 1.0f, { 0.85f, 0.88f, 0.92f, 1 });
+            }
+            else if (wk == 2) place(const_cast<GltfModel&>(m_gunModels[4]), 0.0f, seatUp, 1.1f, { 0.55f, 0.85f, 1.25f, 1 });
+            else place(const_cast<GltfModel&>(m_gunModels[4]), 0.0f, seatUp, 1.45f, { 1.15f, 0.65f, 1.25f, 1 });
+        }
+    };
+
+    for (int s = 0; s < 2; ++s)
+    {
+        const PkBattleSide& side = gp.pk.sides[s];
+        if (side.team.empty()) continue;
+        int ai = std::clamp(side.active, 0, static_cast<int>(side.team.size()) - 1);
+        const PkBattleDino& b = side.team[ai];
+        if (b.fainted) continue;
+        // Human-owned active dinos are drawn by the owned-dino loop; add armor/weapons only.
+        drawBattleDino(b, s, b.ownerPlayer < 0);
+    }
+
+    if (transparentPass || shadowPass) return;
+
+    // Mounted-weapon projectile (glowing bolt / shell)
+    if (gp.pk.proj.active)
+    {
+        PbrMaterial pm = m_materials[static_cast<int>(StaticMatBucket::LampGlow)];
+        pm.emissiveBoost = 4.0f;
+        pm.baseColorFactor = (gp.pk.proj.kind == 2) ? XMFLOAT4{ 0.45f, 0.75f, 1.0f, 1.0f } : (gp.pk.proj.kind == 3 ? XMFLOAT4{ 0.95f, 0.35f, 1.0f, 1.0f } : XMFLOAT4{ 1.0f, 0.85f, 0.35f, 1.0f });
+        float len = (gp.pk.proj.kind == 3) ? 0.9f : 1.6f;
+        float yaw = std::atan2(gp.pk.proj.vel.x, gp.pk.proj.vel.z);
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.22f, 0.22f, len) * XMMatrixRotationY(yaw) * XMMatrixTranslation(gp.pk.proj.pos.x, gp.pk.proj.pos.y, gp.pk.proj.pos.z), pm, false);
+    }
+    // Summon beams from the trainer platform down to the newly sent-out dinosaur
+    for (int s = 0; s < 2; ++s)
+    {
+        const PkBattleSide& side = gp.pk.sides[s];
+        if (side.team.empty()) continue;
+        const PkBattleDino& b = side.team[std::clamp(side.active, 0, static_cast<int>(side.team.size()) - 1)];
+        if (b.summonFx <= 0.0f) continue;
+        PbrMaterial beam = m_materials[static_cast<int>(StaticMatBucket::LampGlow)];
+        beam.emissiveBoost = 3.5f;
+        beam.baseColorFactor = (s == 0) ? XMFLOAT4{ 0.35f, 0.65f, 1.0f, 0.6f } : XMFLOAT4{ 1.0f, 0.40f, 0.35f, 0.6f };
+        float r = 0.35f + (1.0f - b.summonFx) * 0.6f;
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(r, 7.0f * b.summonFx, r) * XMMatrixTranslation(b.home.x, 3.5f * b.summonFx, b.home.z), beam, false);
     }
 }

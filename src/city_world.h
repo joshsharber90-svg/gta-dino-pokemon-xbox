@@ -207,8 +207,17 @@ private:
 
     // Models
     GltfModel m_playerModel;
+    // v4.2.0: Microsoft Rocketbox (MIT) rigged citizens. 0 male casual, 1 female casual,
+    // 2 female business, 3 construction, 4 delivery, 5 OKCPD officer.
+    GltfModel m_citizenModels[6];
+    int m_citizenIdle[6] = { -1, -1, -1, -1, -1, -1 };
+    int m_citizenWalk[6] = { -1, -1, -1, -1, -1, -1 };
+    int m_citizenRun[6]  = { -1, -1, -1, -1, -1, -1 };
     GltfModel m_eggModel;
     GltfModel m_saddleModel;
+    // v4.2.0 Pokemon-Style arena: fitted dino battle armor, keyed by model name + tier (e.g. "trex_t2")
+    std::unordered_map<std::string, std::unique_ptr<GltfModel>> m_dinoArmorModels;
+    void DrawPokemonArenaBattle(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11Buffer* boneCB, ID3D11ShaderResourceView* fallbackWhite, const GameplayState& gp, bool shadowPass, bool transparentPass);
     // v3.2.0: real artist-made CC BY 4.0 PBR firearm models (vinish.dev) — 0=Pistol, 1=Shotgun, 2=AssaultRifle, 3=SniperRifle, 4=RocketLauncher
     GltfModel m_gunModels[5];
     GltfModel m_carModels[12]; // 0=Sedan, 1=Pickup, 2=SUV, 3=SportsCoupe, 4=MuscleCar, 5=Police, 6=Hatchback, 7=Wagon, 8=Van, 9=Minivan, 10=StreetCoupe, 11=OffRoad4x4

@@ -780,6 +780,180 @@ void HudRenderer::DrawMenuOverlay(
         DrawText(px + 20, y, sc, (sel ? "> " : "  ") + label, sel ? XMFLOAT4{ 1, 0.95f, 0.65f, 1 } : XMFLOAT4{ 0.9f, 0.92f, 0.96f, 1 });
     };
 
+    // ---------------- v4.2.0 Pokemon-Style Dinosaur Arena menus ----------------
+    if (p.menu == MenuMode::ArenaModeSelect || p.menu == MenuMode::TrainerPrep || p.menu == MenuMode::PokemonBattle ||
+        p.menu == MenuMode::PokemonSwitch || p.menu == MenuMode::PokemonBetween)
+    {
+        const bool compact = vp.h < 600.0f;
+        auto row = [&](float x, float yy, float w, bool sel, const std::string& label, float tsc) {
+            if (sel) DrawRect(x, yy - 4, w, 12.0f * tsc + 6, { 0.22f, 0.44f, 0.72f, 0.88f });
+            DrawText(x + 8, yy, tsc, (sel ? "> " : "  ") + label, sel ? XMFLOAT4{ 1, 0.95f, 0.65f, 1 } : XMFLOAT4{ 0.92f, 0.94f, 0.98f, 1 });
+        };
+        if (p.menu == MenuMode::ArenaModeSelect)
+        {
+            float mw = std::min(vp.w * 0.80f, 760.0f);
+            float mh = std::min(vp.h * 0.78f, 470.0f);
+            float mx = vp.x + (vp.w - mw) * 0.5f, my = vp.y + (vp.h - mh) * 0.5f;
+            float tsc = compact ? 1.30f : 1.70f;
+            DrawRect(mx - 2, my - 2, mw + 4, mh + 4, { 1, 1, 1, 0.16f });
+            DrawRect(mx, my, mw, mh, { 0.04f, 0.055f, 0.09f, 0.84f });
+            DrawRect(mx, my, mw, 4, { 0.95f, 0.74f, 0.24f, 0.95f });
+            DrawText(mx + 22, my + 16, tsc * 1.15f, "PAYCOM CENTER BATTLE ARENA", { 1.0f, 0.40f, 0.70f, 1 });
+            DrawText(mx + 22, my + 58, tsc * 0.72f, "CHOOSE YOUR BATTLE MODE", { 0.85f, 0.90f, 1.0f, 1 });
+            float yy = my + mh * 0.27f;
+            float rh = (compact ? 44.0f : 62.0f);
+            const char* titles[4] = { "CLASSIC ARENA BATTLE", "POKEMON-STYLE DINO BATTLE", "DINO TRAINER PREP / LOADOUT", "CLOSE" };
+            const char* subs[4] = { "Ride your dino and fight NPC waves or local PVP (original mode)",
+                                    "Trainers command dinos from raised platforms - 1P vs Rival or 2-4P PVP",
+                                    "Raise, armor and equip your collected Oklahoma City dinosaurs", "" };
+            for (int i = 0; i < 4; ++i)
+            {
+                bool sel = (p.menuCursor == i);
+                DrawRect(mx + 18, yy, mw - 36, rh - 8, sel ? XMFLOAT4{ 0.20f, 0.42f, 0.70f, 0.90f } : XMFLOAT4{ 0.10f, 0.13f, 0.19f, 0.80f });
+                if (sel) DrawRect(mx + 18, yy, 6, rh - 8, { 1.0f, 0.82f, 0.28f, 1 });
+                DrawText(mx + 36, yy + 5, tsc, titles[i], sel ? XMFLOAT4{ 1, 0.95f, 0.65f, 1 } : XMFLOAT4{ 0.92f, 0.94f, 0.98f, 1 });
+                if (subs[i][0] && !compact) DrawText(mx + 38, yy + 30, tsc * 0.58f, subs[i], { 0.72f, 0.80f, 0.90f, 1 });
+                yy += rh;
+            }
+            DrawText(mx + 22, my + mh - 26, tsc * 0.62f, "UP/DOWN: CHOOSE    A: SELECT    B: CLOSE", { 0.95f, 0.92f, 0.65f, 1 });
+            return;
+        }
+        if (p.menu == MenuMode::TrainerPrep)
+        {
+            float mw = std::min(vp.w * 0.86f, 860.0f);
+            float mh = std::min(vp.h * 0.86f, 560.0f);
+            float mx = vp.x + (vp.w - mw) * 0.5f, my = vp.y + (vp.h - mh) * 0.5f;
+            float tsc = compact ? 1.25f : 1.55f;
+            DrawRect(mx - 2, my - 2, mw + 4, mh + 4, { 1, 1, 1, 0.16f });
+            DrawRect(mx, my, mw, mh, { 0.04f, 0.055f, 0.09f, 0.86f });
+            DrawRect(mx, my, mw, 4, { 0.35f, 0.85f, 0.55f, 0.95f });
+            DrawText(mx + 20, my + 14, tsc * 1.1f, "DINO TRAINER PREP / LOADOUT    [$" + std::to_string(p.coins) + "]", { 0.55f, 1.0f, 0.70f, 1 });
+            if (p.dinos.empty()) { DrawText(mx + 20, my + 70, tsc, "NO DINOS YET - TAME WILD DINOS AROUND OKC", { 1, 1, 1, 1 }); return; }
+            int di = std::clamp(p.pkPrepDino, 0, static_cast<int>(p.dinos.size()) - 1);
+            const OwnedDino& d = p.dinos[di];
+            const auto& sp = SafeSpecies(gp, d.speciesIdx);
+            float yy = my + 58;
+            float st = 15.0f * tsc;
+            // v4.2.0 polish: every Trainer Prep row is fitted so its text stays inside the highlight bar
+            // (text starts 24px in from the panel edge; keep it within mw - 48px, clear of the bar's right edge).
+            auto prepRow = [&](float x, float yy, float w, bool sel, const std::string& label, float tsc2) {
+                if (sel) DrawRect(x, yy - 4, w, 12.0f * tsc2 + 6, { 0.22f, 0.44f, 0.72f, 0.88f });
+                DrawTextFitted(x + 8, yy, mw - 48.0f, tsc2, (sel ? "> " : "  ") + label, sel ? XMFLOAT4{ 1, 0.95f, 0.65f, 1 } : XMFLOAT4{ 0.92f, 0.94f, 0.98f, 1 });
+            };
+            prepRow(mx + 16, yy, mw - 32, p.menuCursor == 0, "DINO < " + sp.name + (d.isRental ? " (STARTER RENTAL)" : "") + " >   " + std::to_string(di + 1) + "/" + std::to_string(p.dinos.size()), tsc); yy += st;
+            DrawText(mx + 30, yy, tsc * 0.72f, "BATTLE LV " + std::to_string(d.trainerLevel) + "/50   XP " + std::to_string(d.trainerXp) + "/" + std::to_string(gp.PkXpForNextLevel(d.trainerLevel)) + "   BOND " + std::to_string(d.bond) + "/100   TYPE " + GameplayState::PkTypeName(GameplayState::PkTypeOf(d.speciesIdx)), { 0.95f, 0.88f, 0.55f, 1 }); yy += st * 0.85f;
+            DrawText(mx + 30, yy, tsc * 0.72f, "TRAINING  HP+" + std::to_string(d.trainHp) + "  ATK+" + std::to_string(d.trainAtk) + "  DEF+" + std::to_string(d.trainDef) + "  SPD+" + std::to_string(d.trainSpd), { 0.75f, 0.90f, 1.0f, 1 }); yy += st;
+            prepRow(mx + 16, yy, mw - 32, p.menuCursor == 1, "TRAINING DRILL ($60)  - RAISES A STAT + BOND", tsc); yy += st;
+            prepRow(mx + 16, yy, mw - 32, p.menuCursor == 2, "FEED TREAT  - BOND UP   (TREATS: " + std::to_string(p.treats) + ")", tsc); yy += st;
+            prepRow(mx + 16, yy, mw - 32, p.menuCursor == 3, std::string("ARMOR < ") + GameplayState::PkArmorName(d.battleArmor) + " >   UNLOCKED T" + std::to_string(d.armorUnlocked) + (d.armorUnlocked < 3 ? "   A: BUY NEXT ($" + std::to_string(GameplayState::PkArmorCost(d.armorUnlocked + 1)) + ")" : ""), tsc); yy += st;
+            prepRow(mx + 16, yy, mw - 32, p.menuCursor == 4, std::string("SPECIAL ABILITY < ") + gp.PkAbilityName(d.speciesIdx, d.abilitySlot) + " >   A: UNLOCK NEXT", tsc); yy += st;
+            prepRow(mx + 16, yy, mw - 32, p.menuCursor == 5, std::string("MOUNTED WEAPON < ") + GameplayState::PkWeaponName(d.weaponSlot) + " >   A: UNLOCK NEXT", tsc); yy += st;
+            prepRow(mx + 16, yy, mw - 32, p.menuCursor == 6, (gp.pk.active && p.pkInBattle) ? "BACK TO BATTLE" : "START POKEMON-STYLE DINO BATTLE", tsc); yy += st;
+            prepRow(mx + 16, yy, mw - 32, p.menuCursor == 7, "BACK", tsc);
+            DrawText(mx + 22, my + mh - 26, tsc * 0.60f, "UP/DN: PICK   LT/RT: CHANGE DINO / EQUIP   A: TRAIN / BUY   B: BACK", { 0.95f, 0.92f, 0.65f, 1 });
+            return;
+        }
+        if (gp.pk.active)
+        {
+            float tsc = compact ? 1.25f : 1.60f;
+            for (int s = 0; s < 2; ++s)
+            {
+                const PkBattleSide& side = gp.pk.sides[s];
+                if (side.team.empty()) continue;
+                const PkBattleDino& b = side.team[std::clamp(side.active, 0, static_cast<int>(side.team.size()) - 1)];
+                float bw = std::min(vp.w * 0.36f, 380.0f);
+                float bx = (s == 0) ? vp.x + 22.0f : vp.x + vp.w - bw - 22.0f;
+                float by = vp.y + 20.0f;
+                DrawText(bx, by, tsc * 0.80f, side.trainerName, { 0.85f, 0.92f, 1.0f, 1 });
+                DrawText(bx, by + 28, tsc, b.name + "  LV " + std::to_string(b.level), { 1.0f, 0.96f, 0.80f, 1 });
+                float frac = std::clamp(b.hp / std::max(1.0f, b.maxHp), 0.0f, 1.0f);
+                float barY = by + 58;
+                DrawRect(bx, barY, bw, 12, { 0.10f, 0.10f, 0.12f, 0.75f });
+                DrawRect(bx, barY, bw * frac, 12, frac > 0.5f ? XMFLOAT4{ 0.25f, 0.90f, 0.35f, 1 } : (frac > 0.2f ? XMFLOAT4{ 0.95f, 0.80f, 0.20f, 1 } : XMFLOAT4{ 0.95f, 0.25f, 0.20f, 1 }));
+                DrawText(bx, barY + 16, tsc * 0.70f, "HP " + std::to_string(static_cast<int>(b.hp)) + "/" + std::to_string(static_cast<int>(b.maxHp)) + "   " + GameplayState::PkArmorName(b.armor), { 0.92f, 0.95f, 1.0f, 1 });
+                int alive = 0; for (const auto& t : side.team) if (!t.fainted) ++alive;
+                DrawText(bx, barY + 38, tsc * 0.66f, "PARTY " + std::to_string(alive) + "/" + std::to_string(side.team.size()), { 0.80f, 0.88f, 1.0f, 1 });
+            }
+            if (gp.pk.bannerTimer > 0.0f && !gp.pk.banner.empty())
+            {
+                float bsc = tsc * 1.25f;
+                float tw = MeasureTextWidth(gp.pk.banner, bsc);
+                DrawText(vp.x + (vp.w - tw) * 0.5f, vp.y + vp.h * 0.22f, bsc, gp.pk.banner, { 1.0f, 0.86f, 0.30f, 1 });
+            }
+            if (gp.pk.logTimer > 0.0f && !gp.pk.logLine.empty())
+            {
+                float tw = MeasureTextWidth(gp.pk.logLine, tsc);
+                DrawText(vp.x + (vp.w - tw) * 0.5f, vp.y + vp.h * 0.30f, tsc, gp.pk.logLine, { 1.0f, 1.0f, 1.0f, 1 });
+            }
+            for (const auto& dn : gp.pk.dmgNumbers)
+            {
+                bool west = dn.pos.x < GameplayState::ARENA_INST_X;
+                float dx = vp.x + vp.w * (west ? 0.36f : 0.62f);
+                float dy = vp.y + vp.h * 0.40f - (1.6f - dn.life) * 30.0f;
+                DrawText(dx, dy, tsc * (dn.crit ? 1.6f : 1.35f), "-" + std::to_string(dn.amount), dn.crit ? XMFLOAT4{ 1.0f, 0.45f, 0.20f, 1 } : XMFLOAT4{ 1.0f, 0.95f, 0.55f, 1 });
+                if (!dn.label.empty()) DrawText(dx - 20, dy + 34, tsc * 0.75f, dn.label, { 1.0f, 0.70f, 0.35f, 1 });
+            }
+        }
+        if (p.menu == MenuMode::PokemonBattle && gp.pk.active && p.pkSide >= 0 && gp.pk.phase == 1)
+        {
+            const PkBattleSide& side = gp.pk.sides[p.pkSide];
+            const PkBattleDino* a = side.team.empty() ? nullptr : &side.team[std::clamp(side.active, 0, static_cast<int>(side.team.size()) - 1)];
+            float mw = std::min(vp.w * 0.62f, 720.0f);
+            float mh = compact ? 120.0f : 170.0f;
+            float mx = vp.x + vp.w - mw - 18.0f;
+            float my = vp.y + vp.h - mh - 16.0f;
+            DrawRect(mx, my, mw, mh, { 0.04f, 0.055f, 0.09f, 0.78f });
+            DrawRect(mx, my, mw, 3, { 0.95f, 0.74f, 0.24f, 0.95f });
+            float tsc = compact ? 1.25f : 1.55f;
+            std::string labels[4] = { "PHYSICAL ATTACK", a ? std::string(gp.PkAbilityName(a->speciesIdx, a->ability)) : "SPECIAL", a ? std::string(GameplayState::PkWeaponName(a->weapon)) : "WEAPON", "GUARD / POWER UP" };
+            std::string subs[4] = { "BITE / CHARGE / TAIL", a ? ("PP " + std::to_string(a->ppAbility) + "/5") : "", a ? ("ENERGY " + std::to_string(a->ppWeapon)) : "", "HALVES NEXT HIT, +ATK" };
+            float cw = (mw - 30) * 0.5f, ch = (mh - 44) * 0.5f;
+            for (int i = 0; i < 4; ++i)
+            {
+                float cx = mx + 10 + (i % 2) * (cw + 10);
+                float cy = my + 10 + (i / 2) * (ch + 6);
+                bool sel = (side.cursor == i) && side.pendingCmd < 0;
+                DrawRect(cx, cy, cw, ch, sel ? XMFLOAT4{ 0.22f, 0.44f, 0.72f, 0.92f } : XMFLOAT4{ 0.10f, 0.13f, 0.19f, 0.82f });
+                DrawText(cx + 10, cy + 4, tsc * 0.85f, labels[i], sel ? XMFLOAT4{ 1, 0.95f, 0.65f, 1 } : XMFLOAT4{ 0.92f, 0.94f, 0.98f, 1 });
+                if (!compact) DrawText(cx + 10, cy + ch * 0.55f, tsc * 0.55f, subs[i], { 0.72f, 0.82f, 0.92f, 1 });
+            }
+            std::string hint = side.pendingCmd >= 0 ? "WAITING FOR OPPONENT..." : (p.playerIndex != side.trainerPlayer ? "TEAMMATE IS COMMANDING" : "D-PAD: PICK   A: USE   X: SWITCH DINO   Y: GUARD");
+            DrawText(mx + 12, my + mh - 24, tsc * 0.58f, hint, { 0.95f, 0.92f, 0.65f, 1 });
+        }
+        if (p.menu == MenuMode::PokemonSwitch && gp.pk.active && p.pkSide >= 0)
+        {
+            const PkBattleSide& side = gp.pk.sides[p.pkSide];
+            float mw = std::min(vp.w * 0.50f, 560.0f);
+            float mh = std::min(vp.h * 0.60f, 380.0f);
+            float mx = vp.x + (vp.w - mw) * 0.5f, my = vp.y + (vp.h - mh) * 0.5f;
+            DrawRect(mx, my, mw, mh, { 0.04f, 0.055f, 0.09f, 0.84f });
+            float tsc = compact ? 1.25f : 1.55f;
+            DrawText(mx + 18, my + 12, tsc, side.forcedSwitch ? "YOUR DINO FAINTED - SEND OUT THE NEXT!" : "SWITCH DINO", { 1.0f, 0.86f, 0.30f, 1 });
+            float yy = my + 52;
+            for (size_t i = 0; i < side.team.size(); ++i)
+            {
+                const PkBattleDino& b = side.team[i];
+                std::string lbl = b.name + "  LV " + std::to_string(b.level) + "  HP " + std::to_string(static_cast<int>(b.hp)) + "/" + std::to_string(static_cast<int>(b.maxHp)) + (b.fainted ? "  (FAINTED)" : (static_cast<int>(i) == side.active ? "  (ACTIVE)" : ""));
+                row(mx + 12, yy, mw - 24, side.switchCursor == static_cast<int>(i), lbl, tsc * 0.85f);
+                yy += 15.0f * tsc;
+            }
+        }
+        if (p.menu == MenuMode::PokemonBetween)
+        {
+            float mw = std::min(vp.w * 0.60f, 640.0f);
+            float mh = std::min(vp.h * 0.50f, 300.0f);
+            float mx = vp.x + (vp.w - mw) * 0.5f, my = vp.y + (vp.h - mh) * 0.5f;
+            DrawRect(mx, my, mw, mh, { 0.04f, 0.055f, 0.09f, 0.84f });
+            float tsc = compact ? 1.25f : 1.60f;
+            DrawText(mx + 18, my + 14, tsc * 1.05f, "BETWEEN BATTLES", { 1.0f, 0.86f, 0.30f, 1 });
+            float yy = my + 64;
+            row(mx + 12, yy, mw - 24, p.menuCursor == 0, "DINO TRAINER PREP / LOADOUT", tsc); yy += 17 * tsc;
+            row(mx + 12, yy, mw - 24, p.menuCursor == 1, gp.pk.pvp ? "REMATCH" : "NEXT RIVAL BATTLE", tsc); yy += 17 * tsc;
+            row(mx + 12, yy, mw - 24, p.menuCursor == 2, "LEAVE ARENA", tsc);
+        }
+        return;
+    }
+
     float y = py + 18.0f;
     float step = 14.0f * sc;
 
@@ -1145,9 +1319,15 @@ void HudRenderer::DrawPlayerViewportHud(
     {
         const auto& d = p.dinos[std::clamp(p.activeDinoIdx, 0, (int)p.dinos.size() - 1)];
         static const char* kCmdShort[4] = { "PROT", "STAY", "FLEE", "ATK" };
-        std::string compTxt = "COMPANION: " + SafeSpecies(gp, d.speciesIdx).name + " [" + kCmdShort[std::clamp(d.command, 0, 3)] + "]";
+        // v4.2.0 polish: stance tag is right-aligned so long species names (PACHYCEPHALOSAURUS) never ellipsize it.
+        std::string compName = "COMPANION: " + SafeSpecies(gp, d.speciesIdx).name;
+        std::string compTag = std::string("[") + kCmdShort[std::clamp(d.command, 0, 3)] + "]";
         float cSc = EffectiveTextScale(sc * 0.58f);
-        DrawTextFitted(vp.x + pad + 10, nextY + 16, panelW - 18.0f, cSc, compTxt, { 0.60f, 0.96f, 0.68f, 0.95f });
+        float compAvail = panelW - 18.0f;
+        float tagW = MeasureTextWidth(compTag, cSc);
+        // (legacy form kept for reference: DrawTextFitted(vp.x + pad + 10, nextY + 16, panelW - 18.0f, cSc, compTxt, col) - name now yields room for the right-aligned tag)
+        DrawTextFitted(vp.x + pad + 10, nextY + 16, std::max(24.0f, panelW - 18.0f - tagW - 6.0f), cSc, compName, { 0.60f, 0.96f, 0.68f, 0.95f });
+        DrawText(vp.x + pad + 10 + compAvail - tagW, nextY + 16, cSc, compTag, { 0.60f, 0.96f, 0.68f, 0.95f });
     }
 
     // v2.4: Bareback Bucking / Rodeo Taming Balance Bar & Progress HUD!

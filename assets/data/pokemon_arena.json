@@ -1,0 +1,380 @@
+{
+  "version": "4.2.0",
+  "mode": "pokemon_style_dino_battle",
+  "platforms": {
+    "arenaInstanceCenter": [
+      2400.0,
+      0.0,
+      0.0
+    ],
+    "arenaRadius": 76.0,
+    "west": {
+      "side": 0,
+      "center": [
+        2344.0,
+        0.0,
+        0.0
+      ],
+      "deckY": 4.4,
+      "halfX": 4.6,
+      "halfZ": 6.2,
+      "stairs": "outer west side"
+    },
+    "east": {
+      "side": 1,
+      "center": [
+        2456.0,
+        0.0,
+        0.0
+      ],
+      "deckY": 4.4,
+      "halfX": 4.6,
+      "halfZ": 6.2,
+      "stairs": "outer east side"
+    },
+    "dinoFloorWest": [
+      2389.5,
+      0.0,
+      -1.5
+    ],
+    "dinoFloorEast": [
+      2410.5,
+      0.0,
+      1.5
+    ],
+    "exitGate": [
+      2400.0,
+      0.0,
+      72.5
+    ],
+    "visibleOnlyDuringPokemonBattle": true
+  },
+  "armorTiers": [
+    {
+      "tier": 0,
+      "name": "None",
+      "cost": 0,
+      "defBonus": 0.0,
+      "hpBonus": 0.0
+    },
+    {
+      "tier": 1,
+      "name": "Kevlar Saddle Harness",
+      "cost": 250,
+      "defBonus": 0.12,
+      "hpBonus": 0.08
+    },
+    {
+      "tier": 2,
+      "name": "Tactical Steel Plating",
+      "cost": 700,
+      "defBonus": 0.26,
+      "hpBonus": 0.16
+    },
+    {
+      "tier": 3,
+      "name": "Heavy Carbon-Titanium Exo-Armor",
+      "cost": 1500,
+      "defBonus": 0.42,
+      "hpBonus": 0.26
+    }
+  ],
+  "mountedWeapons": [
+    {
+      "slot": 0,
+      "name": "Saddle Rail-Cannon",
+      "cost": 0,
+      "power": 46,
+      "pp": 6,
+      "model": "models/gun_sniper_rifle.glb"
+    },
+    {
+      "slot": 1,
+      "name": "Dual Turret Blasters",
+      "cost": 450,
+      "power": 40,
+      "pp": 8,
+      "model": "models/gun_assault_rifle.glb"
+    },
+    {
+      "slot": 2,
+      "name": "Shock Lance",
+      "cost": 800,
+      "power": 58,
+      "pp": 5,
+      "model": "models/gun_rocket_launcher.glb"
+    },
+    {
+      "slot": 3,
+      "name": "Plasma Mortar",
+      "cost": 1300,
+      "power": 74,
+      "pp": 3,
+      "model": "models/gun_rocket_launcher.glb"
+    }
+  ],
+  "abilityUnlockCost": [
+    0,
+    300,
+    650,
+    1100
+  ],
+  "levelRange": [
+    1,
+    50
+  ],
+  "rivals": [
+    {
+      "name": "Bricktown Rookie Dre",
+      "level": 4,
+      "armor": 0,
+      "team": [
+        3,
+        9
+      ]
+    },
+    {
+      "name": "Stockyards Handler Mae",
+      "level": 10,
+      "armor": 1,
+      "team": [
+        2,
+        11
+      ]
+    },
+    {
+      "name": "Devon Tower Tactician Cole",
+      "level": 18,
+      "armor": 2,
+      "team": [
+        10,
+        12,
+        4
+      ]
+    },
+    {
+      "name": "OKC Apex Champion Ruth",
+      "level": 28,
+      "armor": 3,
+      "team": [
+        1,
+        6,
+        7
+      ]
+    }
+  ],
+  "species": [
+    {
+      "index": 0,
+      "id": "brachiosaurus",
+      "name": "Brachiosaurus",
+      "type": "GIANT",
+      "model": "models/brachiosaurus.glb",
+      "armorModels": {
+        "1": "models/dino_armor_brachiosaurus_t1.glb",
+        "2": "models/dino_armor_brachiosaurus_t2.glb",
+        "3": "models/dino_armor_brachiosaurus_t3.glb"
+      },
+      "abilities": null
+    },
+    {
+      "index": 1,
+      "id": "trex",
+      "name": "Tyrannosaurus Rex",
+      "type": "PREDATOR",
+      "model": "models/trex.glb",
+      "armorModels": {
+        "1": "models/dino_armor_trex_t1.glb",
+        "2": "models/dino_armor_trex_t2.glb",
+        "3": "models/dino_armor_trex_t3.glb"
+      },
+      "abilities": null
+    },
+    {
+      "index": 2,
+      "id": "triceratops",
+      "name": "Triceratops",
+      "type": "ARMORED",
+      "model": "models/triceratops.glb",
+      "armorModels": {
+        "1": "models/dino_armor_triceratops_t1.glb",
+        "2": "models/dino_armor_triceratops_t2.glb",
+        "3": "models/dino_armor_triceratops_t3.glb"
+      },
+      "abilities": null
+    },
+    {
+      "index": 3,
+      "id": "velociraptor",
+      "name": "Velociraptor",
+      "type": "PREDATOR",
+      "model": "models/velociraptor.glb",
+      "armorModels": {
+        "1": "models/dino_armor_velociraptor_t1.glb",
+        "2": "models/dino_armor_velociraptor_t2.glb",
+        "3": "models/dino_armor_velociraptor_t3.glb"
+      },
+      "abilities": null
+    },
+    {
+      "index": 4,
+      "id": "stegosaurus",
+      "name": "Stegosaurus",
+      "type": "ARMORED",
+      "model": "models/stegosaurus.glb",
+      "armorModels": {
+        "1": "models/dino_armor_stegosaurus_t1.glb",
+        "2": "models/dino_armor_stegosaurus_t2.glb",
+        "3": "models/dino_armor_stegosaurus_t3.glb"
+      },
+      "abilities": null
+    },
+    {
+      "index": 5,
+      "id": "pteranodon",
+      "name": "Pteranodon",
+      "type": "FLYER",
+      "model": "models/pteranodon.glb",
+      "armorModels": {
+        "1": "models/dino_armor_pteranodon_t1.glb",
+        "2": "models/dino_armor_pteranodon_t2.glb",
+        "3": "models/dino_armor_pteranodon_t3.glb"
+      },
+      "abilities": null
+    },
+    {
+      "index": 6,
+      "id": "spinosaurus",
+      "name": "Spinosaurus",
+      "type": "PREDATOR",
+      "model": "models/trex.glb",
+      "armorModels": {
+        "1": "models/dino_armor_trex_t1.glb",
+        "2": "models/dino_armor_trex_t2.glb",
+        "3": "models/dino_armor_trex_t3.glb"
+      },
+      "abilities": null
+    },
+    {
+      "index": 7,
+      "id": "ankylosaurus",
+      "name": "Ankylosaurus",
+      "type": "ARMORED",
+      "model": "models/stegosaurus.glb",
+      "armorModels": {
+        "1": "models/dino_armor_stegosaurus_t1.glb",
+        "2": "models/dino_armor_stegosaurus_t2.glb",
+        "3": "models/dino_armor_stegosaurus_t3.glb"
+      },
+      "abilities": null
+    },
+    {
+      "index": 8,
+      "id": "parasaurolophus",
+      "name": "Parasaurolophus",
+      "type": "HERD",
+      "model": "models/triceratops.glb",
+      "armorModels": {
+        "1": "models/dino_armor_triceratops_t1.glb",
+        "2": "models/dino_armor_triceratops_t2.glb",
+        "3": "models/dino_armor_triceratops_t3.glb"
+      },
+      "abilities": null
+    },
+    {
+      "index": 9,
+      "id": "dilophosaurus",
+      "name": "Dilophosaurus",
+      "type": "PREDATOR",
+      "model": "models/dilophosaurus.glb",
+      "armorModels": {
+        "1": "models/dino_armor_dilophosaurus_t1.glb",
+        "2": "models/dino_armor_dilophosaurus_t2.glb",
+        "3": "models/dino_armor_dilophosaurus_t3.glb"
+      },
+      "abilities": null
+    },
+    {
+      "index": 10,
+      "id": "carnotaurus",
+      "name": "Carnotaurus",
+      "type": "PREDATOR",
+      "model": "models/carnotaurus.glb",
+      "armorModels": {
+        "1": "models/dino_armor_carnotaurus_t1.glb",
+        "2": "models/dino_armor_carnotaurus_t2.glb",
+        "3": "models/dino_armor_carnotaurus_t3.glb"
+      },
+      "abilities": null
+    },
+    {
+      "index": 11,
+      "id": "pachycephalosaurus",
+      "name": "Pachycephalosaurus",
+      "type": "ARMORED",
+      "model": "models/pachycephalosaurus.glb",
+      "armorModels": {
+        "1": "models/dino_armor_pachycephalosaurus_t1.glb",
+        "2": "models/dino_armor_pachycephalosaurus_t2.glb",
+        "3": "models/dino_armor_pachycephalosaurus_t3.glb"
+      },
+      "abilities": null
+    },
+    {
+      "index": 12,
+      "id": "allosaurus",
+      "name": "Allosaurus",
+      "type": "PREDATOR",
+      "model": "models/allosaurus.glb",
+      "armorModels": {
+        "1": "models/dino_armor_allosaurus_t1.glb",
+        "2": "models/dino_armor_allosaurus_t2.glb",
+        "3": "models/dino_armor_allosaurus_t3.glb"
+      },
+      "abilities": null
+    },
+    {
+      "index": 13,
+      "id": "diplodocus",
+      "name": "Diplodocus",
+      "type": "GIANT",
+      "model": "models/diplodocus.glb",
+      "armorModels": {
+        "1": "models/dino_armor_diplodocus_t1.glb",
+        "2": "models/dino_armor_diplodocus_t2.glb",
+        "3": "models/dino_armor_diplodocus_t3.glb"
+      },
+      "abilities": null
+    },
+    {
+      "index": 14,
+      "id": "quetzalcoatlus",
+      "name": "Quetzalcoatlus",
+      "type": "FLYER",
+      "model": "models/quetzalcoatlus.glb",
+      "armorModels": {
+        "1": "models/dino_armor_quetzalcoatlus_t1.glb",
+        "2": "models/dino_armor_quetzalcoatlus_t2.glb",
+        "3": "models/dino_armor_quetzalcoatlus_t3.glb"
+      },
+      "abilities": null
+    }
+  ],
+  "saveFields": [
+    "trainerLevel",
+    "trainerXp",
+    "bond",
+    "battleArmor",
+    "armorUnlocked",
+    "abilitySlot",
+    "abilityMask",
+    "weaponSlot",
+    "weaponMask",
+    "trainHp",
+    "trainAtk",
+    "trainDef",
+    "trainSpd",
+    "pkRivalWins",
+    "pkBattleWins"
+  ]
+}

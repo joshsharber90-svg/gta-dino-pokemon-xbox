@@ -56,10 +56,13 @@ bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, floa
         po["jacketIdx"] = mjson::Value::Num(p.jacketIdx);
         po["pantsIdx"]  = mjson::Value::Num(p.pantsIdx);
         po["hatStyle"]  = mjson::Value::Num(p.hatStyle);
+        po["pkRivalWins"] = mjson::Value::Num(p.pkRivalWins);
+        po["pkBattleWins"] = mjson::Value::Num(p.pkBattleWins);
 
         mjson::Value dinosArr = mjson::Value::Arr();
         for (const auto& d : p.dinos)
         {
+            if (d.isRental) continue; // v4.2.0 starter rental dinos are never persisted
             mjson::Value dd = mjson::Value::Obj();
             dd["speciesIdx"] = mjson::Value::Num(d.speciesIdx);
             dd["stage"] = mjson::Value::Num(d.stage);
@@ -76,6 +79,22 @@ bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, floa
             dd["maxStamina"] = mjson::Value::Num(d.maxStamina);
             dd["isEgg"] = mjson::Value::Bool(d.isEgg);
             dd["following"] = mjson::Value::Bool(d.following);
+            if (!d.isRental)
+            {
+                dd["trainerLevel"] = mjson::Value::Num(d.trainerLevel);
+                dd["trainerXp"] = mjson::Value::Num(d.trainerXp);
+                dd["bond"] = mjson::Value::Num(d.bond);
+                dd["battleArmor"] = mjson::Value::Num(d.battleArmor);
+                dd["armorUnlocked"] = mjson::Value::Num(d.armorUnlocked);
+                dd["abilitySlot"] = mjson::Value::Num(d.abilitySlot);
+                dd["abilityMask"] = mjson::Value::Num(d.abilityMask);
+                dd["weaponSlot"] = mjson::Value::Num(d.weaponSlot);
+                dd["weaponMask"] = mjson::Value::Num(d.weaponMask);
+                dd["trainHp"] = mjson::Value::Num(d.trainHp);
+                dd["trainAtk"] = mjson::Value::Num(d.trainAtk);
+                dd["trainDef"] = mjson::Value::Num(d.trainDef);
+                dd["trainSpd"] = mjson::Value::Num(d.trainSpd);
+            }
             dd["x"] = mjson::Value::Num(d.pos.x);
             dd["z"] = mjson::Value::Num(d.pos.z);
             dinosArr.Push(std::move(dd));
@@ -217,6 +236,8 @@ bool SaveSystem::Load(const std::string& savePath, GameplayState& gp, float& out
             p.jacketIdx = std::clamp(po.Get("jacketIdx").AsInt(p.jacketIdx), 0, 9);
             p.pantsIdx  = std::clamp(po.Get("pantsIdx").AsInt(p.pantsIdx), 0, 7);
             p.hatStyle  = std::clamp(po.Get("hatStyle").AsInt(p.hatStyle), 0, 3);
+            p.pkRivalWins = std::clamp(po.Get("pkRivalWins").AsInt(0), 0, 3);
+            p.pkBattleWins = std::max(0, po.Get("pkBattleWins").AsInt(0));
 
             const auto& dArr = po.Get("dinos");
             if (dArr.IsArray() && !dArr.aVal.empty())
@@ -241,6 +262,20 @@ bool SaveSystem::Load(const std::string& savePath, GameplayState& gp, float& out
                     d.stamina    = d.maxStamina;
                     d.isEgg = dd.Get("isEgg").AsBool(false);
                     d.following = dd.Get("following").AsBool(true);
+                    d.trainerLevel = std::clamp(dd.Get("trainerLevel").AsInt(1), 1, 50);
+                    d.trainerXp = std::max(0, dd.Get("trainerXp").AsInt(0));
+                    d.bond = std::clamp(dd.Get("bond").AsInt(0), 0, 100);
+                    d.battleArmor = std::clamp(dd.Get("battleArmor").AsInt(0), 0, 3);
+                    d.armorUnlocked = std::clamp(dd.Get("armorUnlocked").AsInt(0), 0, 3);
+                    d.battleArmor = std::min(d.battleArmor, d.armorUnlocked);
+                    d.abilitySlot = std::clamp(dd.Get("abilitySlot").AsInt(0), 0, 3);
+                    d.abilityMask = dd.Get("abilityMask").AsInt(1) | 0x1;
+                    d.weaponSlot = std::clamp(dd.Get("weaponSlot").AsInt(0), 0, 3);
+                    d.weaponMask = dd.Get("weaponMask").AsInt(1) | 0x1;
+                    d.trainHp = std::clamp(dd.Get("trainHp").AsInt(0), 0, 10);
+                    d.trainAtk = std::clamp(dd.Get("trainAtk").AsInt(0), 0, 10);
+                    d.trainDef = std::clamp(dd.Get("trainDef").AsInt(0), 0, 10);
+                    d.trainSpd = std::clamp(dd.Get("trainSpd").AsInt(0), 0, 10);
                     d.pos = { dd.Get("x").AsFloat(p.pos.x + 3.0f), 0.0f, dd.Get("z").AsFloat(p.pos.z) };
                     p.dinos.push_back(d);
                 }

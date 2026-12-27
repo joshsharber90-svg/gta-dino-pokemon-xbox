@@ -654,6 +654,17 @@ void GameplayState::ExitInterior(PlayerState& p, AudioEngine& audio)
 
 void GameplayState::ExitInstancedArena(PlayerState& p)
 {
+    if (p.pkInBattle)
+    {
+        p.pkInBattle = false;
+        p.pkSide = -1;
+        RemoveRentalDinos(p);
+        for (auto& d : p.dinos)
+            if (d.pos.y < -20.0f) { d.pos = { p.preArenaPos.x + 3.0f, 0.0f, p.preArenaPos.z + 2.0f }; d.moveSpeed = 0.0f; }
+        bool anyPk = false;
+        for (const auto& o : players) if (&o != &p && o.pkInBattle) anyPk = true;
+        if (!anyPk) pk.active = false;
+    }
     if (!p.inInstancedArena && !p.arenaActive) return;
     p.inInstancedArena = false;
     p.inArenaZone = false;
@@ -4772,6 +4783,7 @@ void GameplayState::UpdateWorldGameplay(
     UpdateOklahomaWeather(dt, totalTime, audio);
     UpdateWildDinoEcosystem(dt, totalTime, activePlayers, colliders, audio);
     UpdateDinoRace(dt, activePlayers, colliders, audio);
+    UpdatePokemonBattle(dt, activePlayers, audio); // v4.2.0 Pokemon-Style Dino Battle (runs while command menus are open)
 }
 
 void GameplayState::HandleMenuInput(
@@ -5770,8 +5782,7 @@ void GameplayState::HandleContextAction(PlayerState& p, AudioEngine& audio)
         }
         break;
     case PromptKind::EnterArena:
-        p.menu = MenuMode::ArenaSetup;
-        p.menuCursor = 3; // Pre-select START FIGHT so 1 tap of A starts immediately!
+        OpenArenaModeSelect(p, audio);
         for (int oi = 0; oi < MAX_LOCAL_PLAYERS; ++oi)
         {
             if (&players[oi] != &p && players[oi].arenaActive && players[oi].inArenaZone)
@@ -7012,6 +7023,12 @@ void GameplayState::UpdatePlayer(
     }
     else
     {
+        if (p.menu == MenuMode::ArenaModeSelect || p.menu == MenuMode::TrainerPrep || p.menu == MenuMode::PokemonBattle ||
+            p.menu == MenuMode::PokemonSwitch || p.menu == MenuMode::PokemonBetween)
+        {
+            HandlePokemonMenuInput(p, in, audio);
+            return;
+        }
         HandleMenuInput(p, in, audio, outRequestSave, outRequestUpdateCheck, outRequestExit, outRequestNewGame, inOutDaySpeed);
         return;
     }
@@ -8334,7 +8351,7 @@ void GameplayState::UpdatePlayer(
             for (int oi = 0; oi < MAX_LOCAL_PLAYERS; ++oi)
                 if (oi != p.playerIndex && players[oi].arenaActive && players[oi].inInstancedArena) anyLive = true;
             if (anyLive) StartOrJoinInstancedArena(p, MAX_LOCAL_PLAYERS, audio);
-            else { p.menu = MenuMode::ArenaSetup; p.menuCursor = 4; audio.Play(SfxId::UiClick, 0.65f, 1.1f); }
+            else { OpenArenaModeSelect(p, audio); }
         }
     }
 
@@ -8533,8 +8550,7 @@ void GameplayState::UpdatePlayer(
         if (nowInArena && !p.inArenaZone)
         {
             p.inArenaZone = true;
-            p.menu = MenuMode::ArenaSetup;
-            p.menuCursor = 4; // Pre-select START FIGHT!
+            OpenArenaModeSelect(p, audio); // v4.2.0 either/or: Classic vs Pokemon-Style (+ Trainer Prep)
             for (int oi = 0; oi < MAX_LOCAL_PLAYERS; ++oi)
             {
                 if (&players[oi] != &p && players[oi].arenaActive && players[oi].inArenaZone)
@@ -9647,5 +9663,1002 @@ void GameplayState::UpdateDestructibleHydrants(float dt, int activePlayers, Audi
         wp.pos.z += wp.vel.z * dt;
         wp.size += 0.45f * dt;
         ++i;
+    }
+}
+
+// ===========================================================================
+// v4.2.0 Pokemon-Style Dinosaur Arena Battle
+// Separate mode alongside the existing Classic Arena Battle. Entered through the
+// either/or Arena Mode Select shown when walking into the Paycom Center arena.
+// ===========================================================================
+
+static const char* kPkArmorNames[4] = { "NONE", "KEVLAR SADDLE HARNESS", "TACTICAL STEEL PLATING", "HEAVY CARBON-TITANIUM EXO-ARMOR" };
+static const int   kPkArmorCost[4] = { 0, 250, 700, 1500 };
+static const float kPkArmorDef[4]  = { 0.00f, 0.12f, 0.26f, 0.42f };
+static const float kPkArmorHp[4]   = { 0.00f, 0.08f, 0.16f, 0.26f };
+static const char* kPkWeaponNames[4] = { "SADDLE RAIL-CANNON", "DUAL TURRET BLASTERS", "SHOCK LANCE", "PLASMA MORTAR" };
+static const int   kPkWeaponCost[4] = { 0, 450, 800, 1300 };
+static const float kPkWeaponPow[4]  = { 46.0f, 40.0f, 58.0f, 74.0f };
+static const int   kPkWeaponPp[4]   = { 6, 8, 5, 3 };
+static const int   kPkAbilityCost[4] = { 0, 300, 650, 1100 };
+static const char* kPkRivalNames[4] = { "BRICKTOWN ROOKIE DRE", "STOCKYARDS HANDLER MAE", "DEVON TOWER TACTICIAN COLE", "OKC APEX CHAMPION RUTH" };
+static const int   kPkRivalLevel[4] = { 4, 10, 18, 28 };
+static const int   kPkRivalArmor[4] = { 0, 1, 2, 3 };
+static const int   kPkRivalTeamSize[4] = { 2, 2, 3, 3 };
+static const int   kPkRivalTeams[4][3] = { { 3, 9, 0 }, { 2, 11, 8 }, { 10, 12, 4 }, { 1, 6, 7 } };
+
+const char* GameplayState::PkArmorName(int tier) { return kPkArmorNames[std::clamp(tier, 0, 3)]; }
+int GameplayState::PkArmorCost(int tier) { return kPkArmorCost[std::clamp(tier, 0, 3)]; }
+const char* GameplayState::PkWeaponName(int slot) { return kPkWeaponNames[std::clamp(slot, 0, 3)]; }
+int GameplayState::PkWeaponCost(int slot) { return kPkWeaponCost[std::clamp(slot, 0, 3)]; }
+int GameplayState::PkAbilityCost(int slot) { return kPkAbilityCost[std::clamp(slot, 0, 3)]; }
+const char* GameplayState::PkRivalName(int idx) { return kPkRivalNames[std::clamp(idx, 0, 3)]; }
+
+// Species index order follows assets/data/dinosaurs.json.
+int GameplayState::PkTypeOf(int speciesIdx)
+{
+    switch (speciesIdx)
+    {
+    case 1: case 3: case 6: case 9: case 10: case 12: return 0; // PREDATOR
+    case 2: case 4: case 7: case 11: return 1;                 // ARMORED
+    case 5: case 14: return 2;                                 // FLYER
+    case 0: case 13: return 3;                                 // GIANT
+    default: return 4;                                         // HERD
+    }
+}
+
+const char* GameplayState::PkTypeName(int type)
+{
+    static const char* kT[5] = { "PREDATOR", "ARMORED", "FLYER", "GIANT", "HERD" };
+    return kT[std::clamp(type, 0, 4)];
+}
+
+float GameplayState::PkTypeEffectiveness(int a, int d)
+{
+    // PREDATOR > HERD > GIANT > FLYER > ARMORED > PREDATOR
+    static const int kBeats[5] = { 4, 0, 1, 2, 3 };
+    a = std::clamp(a, 0, 4); d = std::clamp(d, 0, 4);
+    if (kBeats[a] == d) return 1.5f;
+    if (kBeats[d] == a) return 0.67f;
+    return 1.0f;
+}
+
+const char* GameplayState::PkAbilityName(int speciesIdx, int slot) const
+{
+    slot = std::clamp(slot, 0, 3);
+    static const char* kPred[4]  = { "PRIMAL CHARGE", "THUNDER ROAR", "TAIL WHIP SHOCKWAVE", "VENOM SPIT" };
+    static const char* kArm[4]   = { "SEISMIC STOMP", "PRIMAL CHARGE", "TAIL WHIP SHOCKWAVE", "THUNDER ROAR" };
+    static const char* kFlyer[4] = { "AERIAL DIVE", "THUNDER ROAR", "TAIL WHIP SHOCKWAVE", "PRIMAL CHARGE" };
+    static const char* kGiant[4] = { "SEISMIC STOMP", "TAIL WHIP SHOCKWAVE", "THUNDER ROAR", "PRIMAL CHARGE" };
+    static const char* kHerd[4]  = { "TAIL WHIP SHOCKWAVE", "SEISMIC STOMP", "THUNDER ROAR", "PRIMAL CHARGE" };
+    if (speciesIdx == 1 || speciesIdx == 6 || speciesIdx == 10) { static const char* kFire[4] = { "FIRE BREATH", "PRIMAL CHARGE", "THUNDER ROAR", "TAIL WHIP SHOCKWAVE" }; return kFire[slot]; }
+    if (speciesIdx == 9) { static const char* kVen[4] = { "VENOM SPIT", "THUNDER ROAR", "PRIMAL CHARGE", "TAIL WHIP SHOCKWAVE" }; return kVen[slot]; }
+    switch (PkTypeOf(speciesIdx))
+    {
+    case 0: return kPred[slot];
+    case 1: return kArm[slot];
+    case 2: return kFlyer[slot];
+    case 3: return kGiant[slot];
+    default: return kHerd[slot];
+    }
+}
+
+void GameplayState::PkComputeStats(const OwnedDino& d, PkBattleDino& out) const
+{
+    int sp = std::clamp(d.speciesIdx, 0, std::max(0, static_cast<int>(species.size()) - 1));
+    float baseHp  = species.empty() ? 180.0f : species[sp].baseHp;
+    float baseDmg = species.empty() ? 30.0f : species[sp].baseDamage;
+    float baseSpd = species.empty() ? 8.5f : species[sp].baseSpeed;
+    int st = std::clamp(d.stage, 0, std::max(0, static_cast<int>(stages.size()) - 1));
+    float hpMul  = stages.empty() ? 1.0f : stages[st].hpMul;
+    float dmgMul = stages.empty() ? 1.0f : stages[st].dmgMul;
+    float lv = static_cast<float>(std::clamp(d.trainerLevel, 1, 50));
+    float bond = static_cast<float>(std::clamp(d.bond, 0, 100)) / 100.0f;
+    int armor = std::clamp(d.battleArmor, 0, 3);
+    out.speciesIdx = sp;
+    out.stage = d.stage;
+    out.level = static_cast<int>(lv);
+    out.bond = d.bond;
+    out.armor = armor;
+    out.ability = std::clamp(d.abilitySlot, 0, 3);
+    out.weapon = std::clamp(d.weaponSlot, 0, 3);
+    out.maxHp = (baseHp * hpMul * 0.55f + lv * 7.5f) * (1.0f + kPkArmorHp[armor]) * (1.0f + 0.03f * d.trainHp) * (1.0f + 0.10f * bond) * GetDinoHpMult(d);
+    out.hp = out.maxHp;
+    out.atk = (baseDmg * dmgMul * 0.60f + lv * 1.9f) * (1.0f + 0.035f * d.trainAtk) * (1.0f + 0.12f * bond) * GetDinoAttackMult(d);
+    out.def = (baseHp * 0.10f + lv * 1.5f) * (1.0f + kPkArmorDef[armor]) * (1.0f + 0.035f * d.trainDef);
+    out.spd = (baseSpd * 4.0f + lv * 1.2f) * (1.0f + 0.03f * d.trainSpd) * (1.0f + 0.08f * static_cast<float>(std::clamp(d.speedLv, 0, 5)));
+    out.ppAbility = 5;
+    out.ppWeapon = kPkWeaponPp[out.weapon];
+    out.fainted = false;
+    out.guardBuff = 0.0f;
+    out.atkBuff = 1.0f;
+    out.name = species.empty() ? "DINOSAUR" : species[sp].name;
+}
+
+XMFLOAT3 GameplayState::PkPlatformStandPos(int side) const
+{
+    float sx = (side == 0) ? -1.0f : 1.0f;
+    return { ARENA_INST_X + sx * PK_PLATFORM_OFFSET_X, PK_PLATFORM_DECK_Y, ARENA_INST_Z };
+}
+
+int GameplayState::PkSideOfPlayer(const PlayerState& p) const
+{
+    if (!pk.active || !p.pkInBattle) return -1;
+    return p.pkSide;
+}
+
+void GameplayState::PkEnsureStarterRental(PlayerState& p)
+{
+    for (const auto& d : p.dinos) if (!d.isEgg) return;
+    OwnedDino r;
+    r.speciesIdx = 3; // Velociraptor starter rental
+    for (size_t i = 0; i < species.size(); ++i) if (species[i].id == "velociraptor") r.speciesIdx = static_cast<int>(i);
+    r.stage = 2;
+    r.trainerLevel = 5;
+    r.isRental = true;
+    r.following = false;
+    r.pos = p.pos;
+    PkBattleDino tmp;
+    PkComputeStats(r, tmp);
+    r.maxHp = tmp.maxHp; r.hp = r.maxHp;
+    p.dinos.push_back(r);
+    p.toastText = "STARTER RENTAL VELOCIRAPTOR ADDED! Tame wild dinos around OKC to build your own team.";
+    p.toastTimer = 5.0f;
+}
+
+void GameplayState::RemoveRentalDinos(PlayerState& p)
+{
+    p.dinos.erase(std::remove_if(p.dinos.begin(), p.dinos.end(), [](const OwnedDino& d) { return d.isRental; }), p.dinos.end());
+    if (p.activeDinoIdx >= static_cast<int>(p.dinos.size())) p.activeDinoIdx = 0;
+    if (p.ridingDinoIdx >= static_cast<int>(p.dinos.size())) p.ridingDinoIdx = -1;
+    if (p.pkPrepDino >= static_cast<int>(p.dinos.size())) p.pkPrepDino = 0;
+}
+
+void GameplayState::OpenArenaModeSelect(PlayerState& p, AudioEngine& audio)
+{
+    p.menu = MenuMode::ArenaModeSelect;
+    p.menuCursor = 0;
+    audio.Play(SfxId::UiClick, 0.65f, 1.0f);
+}
+
+void GameplayState::OpenTrainerPrep(PlayerState& p, int returnTo, AudioEngine& audio)
+{
+    PkEnsureStarterRental(p);
+    p.menu = MenuMode::TrainerPrep;
+    p.menuCursor = 0;
+    p.pkPrepReturn = returnTo;
+    if (p.pkPrepDino < 0 || p.pkPrepDino >= static_cast<int>(p.dinos.size()) || p.dinos[p.pkPrepDino].isEgg)
+    {
+        p.pkPrepDino = 0;
+        for (size_t i = 0; i < p.dinos.size(); ++i) if (!p.dinos[i].isEgg) { p.pkPrepDino = static_cast<int>(i); break; }
+    }
+    audio.Play(SfxId::UiClick, 0.6f, 1.05f);
+}
+
+static void PkPlaceDinoOnFloor(PkBattleDino& b, int side)
+{
+    float sx = (side == 0) ? -1.0f : 1.0f;
+    b.home = { GameplayState::ARENA_INST_X + sx * GameplayState::PK_DINO_OFFSET_X, 0.0f, GameplayState::ARENA_INST_Z + (side == 0 ? -1.5f : 1.5f) };
+    b.pos = b.home;
+    b.yaw = (side == 0) ? 1.5707963f : -1.5707963f; // face each other along X
+    b.summonFx = 1.0f;
+    b.lunge = 0.0f;
+}
+
+static void PkPlaceTrainer(PlayerState& p, int side)
+{
+    XMFLOAT3 stand = { GameplayState::ARENA_INST_X + ((side == 0) ? -GameplayState::PK_PLATFORM_OFFSET_X : GameplayState::PK_PLATFORM_OFFSET_X),
+                       GameplayState::PK_PLATFORM_DECK_Y, GameplayState::ARENA_INST_Z };
+    p.pos = stand;
+    p.yaw = (side == 0) ? 1.5707963f : -1.5707963f;
+    p.camYaw = p.yaw;
+    p.velX = p.velY = p.velZ = 0.0f;
+    p.grounded = true;
+    p.isFlying = false;
+    p.ridingDinoIdx = -1;
+    p.drivingVehicleIdx = -1;
+    p.inInstancedArena = true;
+    p.inArenaZone = true;
+    p.arenaActive = false;
+    p.pkInBattle = true;
+    p.pkSide = side;
+}
+
+void GameplayState::StartPokemonBattle(PlayerState& p, int activePlayers, AudioEngine& audio)
+{
+    if (pk.active)
+    {
+        // Battle already running: join as spectator (or take over an AI side between battles).
+        if (!p.inInstancedArena) p.preArenaPos = { arenaCenter.x + arenaRadius + 10.0f, 0.0f, arenaCenter.z };
+        p.inInstancedArena = true; p.inArenaZone = true; p.pkInBattle = true; p.pkSide = -1;
+        p.ridingDinoIdx = -1; p.menu = MenuMode::PokemonBattle; p.menuCursor = 0;
+        p.pos = { ARENA_INST_X, 0.0f, ARENA_INST_Z + ARENA_INST_RADIUS - 8.0f };
+        p.yaw = 3.14159f; p.camYaw = p.yaw;
+        p.toastText = "SPECTATING POKEMON-STYLE DINO BATTLE";
+        p.toastTimer = 3.5f;
+        return;
+    }
+    pk = PokemonBattleState{};
+    pk.active = true;
+    pk.phase = 0;
+    pk.timer = 2.6f;
+
+    // Gather local trainers: the starter plus any other local player standing in the arena zone / mode select.
+    std::vector<int> trainers;
+    trainers.push_back(p.playerIndex);
+    for (int oi = 0; oi < std::clamp(activePlayers, 1, MAX_LOCAL_PLAYERS); ++oi)
+    {
+        if (oi == p.playerIndex) continue;
+        PlayerState& o = players[oi];
+        if (o.inInstancedArena && o.menu != MenuMode::PokemonBetween && o.menu != MenuMode::TrainerPrep) continue;
+        if (o.inArenaZone || o.inInstancedArena || o.menu == MenuMode::ArenaModeSelect || o.menu == MenuMode::ArenaSetup || o.menu == MenuMode::TrainerPrep)
+            trainers.push_back(oi);
+    }
+    pk.pvp = trainers.size() >= 2;
+
+    for (int s = 0; s < 2; ++s)
+    {
+        pk.sides[s] = PkBattleSide{};
+        pk.sides[s].trainerPos = PkPlatformStandPos(s);
+        pk.sides[s].trainerYaw = (s == 0) ? 1.5707963f : -1.5707963f;
+    }
+
+    for (size_t t = 0; t < trainers.size(); ++t)
+    {
+        PlayerState& tp = players[trainers[t]];
+        if (!tp.inInstancedArena) tp.preArenaPos = { arenaCenter.x + arenaRadius + 10.0f, 0.0f, arenaCenter.z };
+        int side = pk.pvp ? static_cast<int>(t % 2) : 0;
+        PkEnsureStarterRental(tp);
+        PkPlaceTrainer(tp, side);
+        tp.menu = MenuMode::PokemonBattle;
+        tp.menuCursor = 0;
+        if (pk.sides[side].trainerPlayer < 0) pk.sides[side].trainerPlayer = tp.playerIndex;
+        pk.sides[side].members.push_back(tp.playerIndex);
+        if (pk.sides[side].team.empty())
+        {
+            for (size_t di = 0; di < tp.dinos.size() && pk.sides[side].team.size() < 6; ++di)
+            {
+                const OwnedDino& d = tp.dinos[di];
+                if (d.isEgg) continue;
+                PkBattleDino b;
+                PkComputeStats(d, b);
+                b.ownerPlayer = tp.playerIndex;
+                b.ownedIdx = static_cast<int>(di);
+                pk.sides[side].team.push_back(b);
+            }
+        }
+        pk.sides[side].trainerName = "PLAYER " + std::to_string(pk.sides[side].trainerPlayer + 1);
+    }
+
+    if (!pk.pvp)
+    {
+        int rival = std::clamp(p.pkRivalWins, 0, 3);
+        pk.rivalIdx = rival;
+        PkBattleSide& ai = pk.sides[1];
+        ai.trainerPlayer = -1;
+        ai.rivalIdx = rival;
+        ai.trainerName = PkRivalName(rival);
+        int n = kPkRivalTeamSize[rival];
+        for (int i = 0; i < n; ++i)
+        {
+            OwnedDino d;
+            d.speciesIdx = std::clamp(kPkRivalTeams[rival][i], 0, std::max(0, static_cast<int>(species.size()) - 1));
+            d.stage = 2;
+            d.trainerLevel = std::clamp(kPkRivalLevel[rival] + i, 1, 50);
+            d.battleArmor = kPkRivalArmor[rival];
+            d.abilitySlot = (rival + i) % 4;
+            d.weaponSlot = std::clamp(rival, 0, 3);
+            d.bond = rival * 12;
+            PkBattleDino b;
+            PkComputeStats(d, b);
+            b.ownerPlayer = -1;
+            ai.team.push_back(b);
+        }
+    }
+    for (int s = 0; s < 2; ++s)
+    {
+        pk.sides[s].active = 0;
+        if (!pk.sides[s].team.empty()) PkPlaceDinoOnFloor(pk.sides[s].team[0], s);
+    }
+    pk.banner = pk.pvp ? "POKEMON-STYLE DINO BATTLE: TRAINER VS TRAINER!" : (std::string("RIVAL ") + PkRivalName(pk.rivalIdx) + " WANTS TO BATTLE!");
+    pk.bannerTimer = 2.6f;
+    audio.Play(SfxId::DinoRoar, 0.9f, 1.0f);
+}
+
+void GameplayState::LeavePokemonBattle(PlayerState& p, AudioEngine& audio)
+{
+    bool wasIn = p.pkInBattle;
+    p.pkInBattle = false;
+    p.pkSide = -1;
+    RemoveRentalDinos(p);
+    if (wasIn || p.inInstancedArena) ExitInstancedArena(p);
+    bool anyLeft = false;
+    for (auto& o : players) if (o.pkInBattle) anyLeft = true;
+    if (!anyLeft) pk.active = false;
+    p.toastText = "LEFT POKEMON-STYLE DINO BATTLE - back at Paycom Center!";
+    p.toastTimer = 3.0f;
+    audio.Play(SfxId::UiClick, 0.6f, 0.9f);
+}
+
+static PkBattleDino* PkActive(PkBattleSide& s)
+{
+    if (s.team.empty()) return nullptr;
+    s.active = std::clamp(s.active, 0, static_cast<int>(s.team.size()) - 1);
+    return &s.team[s.active];
+}
+
+static bool PkSideHasHealthy(const PkBattleSide& s)
+{
+    for (const auto& b : s.team) if (!b.fainted && b.hp > 0.0f) return true;
+    return false;
+}
+
+static void PkSyncOwned(GameplayState& gp)
+{
+    for (int s = 0; s < 2; ++s)
+    {
+        PkBattleSide& side = gp.pk.sides[s];
+        for (size_t i = 0; i < side.team.size(); ++i)
+        {
+            PkBattleDino& b = side.team[i];
+            if (b.ownerPlayer < 0 || b.ownerPlayer >= MAX_LOCAL_PLAYERS) continue;
+            PlayerState& o = gp.players[b.ownerPlayer];
+            if (b.ownedIdx < 0 || b.ownedIdx >= static_cast<int>(o.dinos.size())) continue;
+            OwnedDino& d = o.dinos[b.ownedIdx];
+            bool isActive = (static_cast<int>(i) == side.active) && !b.fainted;
+            if (isActive)
+            {
+                float dir = (s == 0) ? 1.0f : -1.0f;
+                d.pos = { b.pos.x + dir * b.lunge * 5.0f, b.pos.y, b.pos.z };
+                d.yaw = b.yaw + ((s == 0) ? 1.0f : -1.0f) * b.hitReact * 0.25f;
+                d.animTime = b.animTime;
+                d.moveSpeed = (b.lunge > 0.05f) ? 4.0f : 0.0f;
+                d.hitFlashTimer = std::max(d.hitFlashTimer, b.hitReact * 0.35f);
+            }
+            else
+            {
+                // Benched party members wait out of sight beneath the trainer platform.
+                d.pos = { side.trainerPos.x, -60.0f, side.trainerPos.z };
+                d.moveSpeed = 0.0f;
+            }
+        }
+    }
+}
+
+static void PkAwardWin(GameplayState& gp, int winSide, AudioEngine& audio)
+{
+    PkBattleSide& w = gp.pk.sides[winSide];
+    int rival = gp.pk.rivalIdx;
+    int coins = gp.pk.pvp ? 300 : (180 + rival * 220);
+    int xp = gp.pk.pvp ? 90 : (60 + rival * 55);
+    for (int pi : w.members)
+    {
+        if (pi < 0 || pi >= MAX_LOCAL_PLAYERS) continue;
+        PlayerState& p = gp.players[pi];
+        p.coins += coins;
+        p.pkBattleWins += 1;
+        if (!gp.pk.pvp && pi == w.trainerPlayer) p.pkRivalWins = std::min(p.pkRivalWins + 1, 3);
+        for (auto& b : w.team)
+        {
+            if (b.ownerPlayer != pi || b.ownedIdx < 0 || b.ownedIdx >= static_cast<int>(p.dinos.size())) continue;
+            OwnedDino& d = p.dinos[b.ownedIdx];
+            if (d.isRental) continue;
+            d.trainerXp += xp;
+            while (d.trainerLevel < 50 && d.trainerXp >= gp.PkXpForNextLevel(d.trainerLevel)) { d.trainerXp -= gp.PkXpForNextLevel(d.trainerLevel); d.trainerLevel++; }
+            d.bond = std::min(100, d.bond + 4);
+            // Progressive unlocks by battle level
+            if (d.trainerLevel >= 6)  d.armorUnlocked = std::max(d.armorUnlocked, 1);
+            if (d.trainerLevel >= 14) d.armorUnlocked = std::max(d.armorUnlocked, 2);
+            if (d.trainerLevel >= 24) d.armorUnlocked = std::max(d.armorUnlocked, 3);
+            if (d.trainerLevel >= 5)  d.abilityMask |= 0x2;
+            if (d.trainerLevel >= 12) d.abilityMask |= 0x4;
+            if (d.trainerLevel >= 20) d.abilityMask |= 0x8;
+            if (d.trainerLevel >= 8)  d.weaponMask |= 0x2;
+            if (d.trainerLevel >= 16) d.weaponMask |= 0x4;
+            if (d.trainerLevel >= 26) d.weaponMask |= 0x8;
+        }
+        p.toastText = "VICTORY! +$" + std::to_string(coins) + "  +" + std::to_string(xp) + " DINO XP  BOND UP";
+        p.toastTimer = 4.5f;
+    }
+    audio.Play(SfxId::CoinReward, 0.9f, 1.0f);
+}
+
+static float PkMovePower(const GameplayState& gp, const PkBattleDino& b, int cmd)
+{
+    (void)gp;
+    if (cmd == 0) return 34.0f;
+    if (cmd == 1) return 52.0f;
+    if (cmd == 2) return kPkWeaponPow[std::clamp(b.weapon, 0, 3)];
+    return 0.0f;
+}
+
+static void PkApplyDamage(GameplayState& gp, int atkSide, int cmd, AudioEngine& audio)
+{
+    PkBattleDino* a = PkActive(gp.pk.sides[atkSide]);
+    PkBattleDino* d = PkActive(gp.pk.sides[1 - atkSide]);
+    if (!a || !d) return;
+    if (cmd == 3)
+    {
+        a->guardBuff = 1.0f;
+        a->atkBuff = std::min(1.6f, a->atkBuff + 0.25f);
+        gp.pk.logLine = a->name + " GUARDS AND POWERS UP!";
+        gp.pk.logTimer = 2.2f;
+        audio.Play(SfxId::DinoStomp, 0.7f, 0.8f);
+        return;
+    }
+    float eff = GameplayState::PkTypeEffectiveness(GameplayState::PkTypeOf(a->speciesIdx), GameplayState::PkTypeOf(d->speciesIdx));
+    float power = PkMovePower(gp, *a, cmd);
+    float dmg = (power * (a->atk * a->atkBuff) / std::max(10.0f, d->def)) * eff * (1.0f + 0.02f * a->level);
+    bool crit = ((gp.pk.turnCount * 7 + atkSide * 3 + cmd) % 8) == 0;
+    if (crit) dmg *= 1.5f;
+    if (d->guardBuff > 0.0f) { dmg *= 0.5f; d->guardBuff = 0.0f; }
+    int idmg = std::max(1, static_cast<int>(std::lround(dmg)));
+    d->hp = std::max(0.0f, d->hp - static_cast<float>(idmg));
+    d->hitReact = 1.0f;
+    PkDamageNumber dn;
+    dn.pos = { d->pos.x, d->pos.y + 4.0f, d->pos.z };
+    dn.amount = idmg;
+    dn.life = 1.6f;
+    dn.crit = crit;
+    dn.label = (eff > 1.1f) ? "SUPER EFFECTIVE!" : ((eff < 0.9f) ? "NOT VERY EFFECTIVE" : (crit ? "CRITICAL HIT!" : ""));
+    gp.pk.dmgNumbers.push_back(dn);
+    gp.pk.fxFlash = 1.0f;
+    gp.pk.fxPos = d->pos;
+    gp.pk.fxKind = cmd;
+    gp.pk.camShake = (cmd == 1) ? 0.55f : 0.35f;
+    gp.SpawnImpactSparks({ d->pos.x, 2.0f, d->pos.z }, { (atkSide == 0) ? 1.0f : -1.0f, 0.4f, 0.0f }, 14,
+        cmd == 2 ? XMFLOAT4{ 0.45f, 0.85f, 1.0f, 1.0f } : (cmd == 1 ? XMFLOAT4{ 1.0f, 0.55f, 0.15f, 1.0f } : XMFLOAT4{ 1.0f, 0.85f, 0.45f, 1.0f }));
+    audio.Play(cmd == 2 ? SfxId::GunRifle : SfxId::BattleHit, 0.9f, crit ? 0.85f : 1.0f);
+    if (cmd == 1) audio.Play(SfxId::DinoRoar, 0.8f, 0.9f);
+    if (d->hp <= 0.0f)
+    {
+        d->fainted = true;
+        gp.pk.logLine = d->name + " FAINTED!";
+        gp.pk.logTimer = 2.4f;
+    }
+}
+
+static void PkDoSwitch(GameplayState& gp, int side, int to, AudioEngine& audio)
+{
+    PkBattleSide& s = gp.pk.sides[side];
+    if (to < 0 || to >= static_cast<int>(s.team.size())) return;
+    if (s.team[to].fainted || to == s.active) return;
+    s.team[s.active].recallFx = 1.0f;
+    s.active = to;
+    PkPlaceDinoOnFloor(s.team[to], side);
+    gp.pk.logLine = s.trainerName + " SENT OUT " + s.team[to].name + "!";
+    gp.pk.logTimer = 2.2f;
+    audio.Play(SfxId::DinoRoar, 0.85f, 1.05f);
+}
+
+static int PkAiChoose(GameplayState& gp, int side)
+{
+    PkBattleSide& s = gp.pk.sides[side];
+    PkBattleDino* a = PkActive(s);
+    PkBattleDino* d = PkActive(gp.pk.sides[1 - side]);
+    if (!a || !d) return 0;
+    int rival = s.rivalIdx;
+    if (a->hp < a->maxHp * 0.25f && rival >= 1)
+    {
+        for (size_t i = 0; i < s.team.size(); ++i)
+            if (static_cast<int>(i) != s.active && !s.team[i].fainted && s.team[i].hp > s.team[i].maxHp * 0.5f) { s.pendingSwitch = static_cast<int>(i); return 4; }
+    }
+    float eff = GameplayState::PkTypeEffectiveness(GameplayState::PkTypeOf(a->speciesIdx), GameplayState::PkTypeOf(d->speciesIdx));
+    if (a->ppWeapon > 0 && (rival >= 2 || eff < 1.0f)) return 2;
+    if (a->ppAbility > 0 && (gp.pk.turnCount % 2 == 1 || rival >= 1)) return 1;
+    if (a->hp < a->maxHp * 0.35f && a->guardBuff <= 0.0f && rival >= 2) return 3;
+    return 0;
+}
+
+static void PkBeginExecution(GameplayState& gp)
+{
+    PokemonBattleState& b = gp.pk;
+    // Order by speed (switch goes first)
+    int s0 = 0, s1 = 1;
+    PkBattleDino* a0 = PkActive(b.sides[0]);
+    PkBattleDino* a1 = PkActive(b.sides[1]);
+    float sp0 = a0 ? a0->spd : 0.0f, sp1 = a1 ? a1->spd : 0.0f;
+    bool sw0 = b.sides[0].pendingCmd == 4, sw1 = b.sides[1].pendingCmd == 4;
+    if (sw1 && !sw0) { s0 = 1; s1 = 0; }
+    else if (sw0 && !sw1) { s0 = 0; s1 = 1; }
+    else if (sp1 > sp0) { s0 = 1; s1 = 0; }
+    b.order[0] = s0; b.order[1] = s1;
+    b.execIdx = 0;
+    b.execStep = 0;
+    b.execTimer = 0.0f;
+    b.phase = 2;
+    b.turnCount++;
+}
+
+static void PkCheckFaints(GameplayState& gp, AudioEngine& audio)
+{
+    PokemonBattleState& b = gp.pk;
+    for (int s = 0; s < 2; ++s)
+    {
+        PkBattleDino* a = PkActive(b.sides[s]);
+        if (a && a->fainted)
+        {
+            if (!PkSideHasHealthy(b.sides[s]))
+            {
+                b.phase = 4;
+                b.timer = 4.0f;
+                b.winnerSide = 1 - s;
+                b.banner = b.sides[1 - s].trainerName + " WINS THE DINO BATTLE!";
+                b.bannerTimer = 4.0f;
+                PkAwardWin(gp, 1 - s, audio);
+                return;
+            }
+        }
+    }
+    for (int s = 0; s < 2; ++s)
+    {
+        PkBattleDino* a = PkActive(b.sides[s]);
+        if (a && a->fainted)
+        {
+            b.sides[s].forcedSwitch = true;
+            if (b.sides[s].trainerPlayer < 0)
+            {
+                for (size_t i = 0; i < b.sides[s].team.size(); ++i)
+                    if (!b.sides[s].team[i].fainted) { PkDoSwitch(gp, s, static_cast<int>(i), audio); break; }
+                b.sides[s].forcedSwitch = false;
+            }
+            else
+            {
+                for (int pi : b.sides[s].members) { if (pi >= 0 && pi < MAX_LOCAL_PLAYERS) { gp.players[pi].menu = MenuMode::PokemonSwitch; gp.players[pi].menuCursor = 0; } }
+            }
+        }
+    }
+}
+
+void GameplayState::UpdatePokemonBattle(float dt, int activePlayers, AudioEngine& audio)
+{
+    (void)activePlayers;
+    if (!pk.active) return;
+    if (pk.bannerTimer > 0.0f) pk.bannerTimer -= dt;
+    if (pk.logTimer > 0.0f) pk.logTimer -= dt;
+    if (pk.camShake > 0.0f) pk.camShake = std::max(0.0f, pk.camShake - dt * 1.6f);
+    if (pk.fxFlash > 0.0f) pk.fxFlash = std::max(0.0f, pk.fxFlash - dt * 2.2f);
+    for (auto& dn : pk.dmgNumbers) dn.life -= dt;
+    pk.dmgNumbers.erase(std::remove_if(pk.dmgNumbers.begin(), pk.dmgNumbers.end(), [](const PkDamageNumber& d) { return d.life <= 0.0f; }), pk.dmgNumbers.end());
+
+    for (int s = 0; s < 2; ++s)
+    {
+        PkBattleSide& side = pk.sides[s];
+        side.trainerAnim += dt;
+        if (side.trainerGesture > 0.0f) side.trainerGesture = std::max(0.0f, side.trainerGesture - dt);
+        for (auto& b : side.team)
+        {
+            b.animTime += dt * (b.lunge > 0.05f ? 1.6f : 0.9f);
+            if (b.hitReact > 0.0f) b.hitReact = std::max(0.0f, b.hitReact - dt * 2.5f);
+            if (b.roarPose > 0.0f) b.roarPose = std::max(0.0f, b.roarPose - dt * 1.2f);
+            if (b.summonFx > 0.0f) b.summonFx = std::max(0.0f, b.summonFx - dt * 1.1f);
+            if (b.recallFx > 0.0f) b.recallFx = std::max(0.0f, b.recallFx - dt * 1.5f);
+            if (b.recoilFx > 0.0f) b.recoilFx = std::max(0.0f, b.recoilFx - dt * 3.0f);
+        }
+        // Keep trainers planted on their raised platforms.
+        for (int pi : side.members)
+        {
+            if (pi < 0 || pi >= MAX_LOCAL_PLAYERS) continue;
+            PlayerState& p = players[pi];
+            if (!p.pkInBattle) continue;
+            float zOff = (pi == side.trainerPlayer) ? 0.0f : 2.4f * static_cast<float>(pi % 2 == 0 ? 1 : -1);
+            p.pos = side.trainerPos;
+            p.pos.z += zOff;
+            p.yaw = side.trainerYaw;
+            p.ridingDinoIdx = -1;
+        }
+    }
+
+    if (pk.proj.active)
+    {
+        pk.proj.life -= dt;
+        pk.proj.pos.x += pk.proj.vel.x * dt;
+        pk.proj.pos.y += pk.proj.vel.y * dt;
+        pk.proj.pos.z += pk.proj.vel.z * dt;
+        if (pk.proj.life <= 0.0f) pk.proj.active = false;
+    }
+
+    if (pk.phase == 0)
+    {
+        pk.timer -= dt;
+        pk.camFocus = 0.0f;
+        if (pk.timer <= 0.0f) { pk.phase = 1; pk.logLine = "CHOOSE YOUR MOVE!"; pk.logTimer = 2.0f; }
+    }
+    else if (pk.phase == 1)
+    {
+        pk.camFocus += (0.0f - pk.camFocus) * std::min(1.0f, dt * 3.0f);
+        for (int s = 0; s < 2; ++s)
+        {
+            PkBattleSide& side = pk.sides[s];
+            if (side.pendingCmd >= 0) continue;
+            if (side.trainerPlayer < 0) side.pendingCmd = PkAiChoose(*this, s);
+        }
+        if (pk.sides[0].pendingCmd >= 0 && pk.sides[1].pendingCmd >= 0) PkBeginExecution(*this);
+    }
+    else if (pk.phase == 2)
+    {
+        int s = pk.order[std::clamp(pk.execIdx, 0, 1)];
+        PkBattleSide& side = pk.sides[s];
+        PkBattleDino* a = PkActive(side);
+        int cmd = side.pendingCmd;
+        pk.execTimer += dt;
+        float focusTarget = (s == 0) ? -0.6f : 0.6f;
+        pk.camFocus += (focusTarget - pk.camFocus) * std::min(1.0f, dt * 4.0f);
+        bool skip = (!a || a->fainted);
+        if (skip)
+        {
+            pk.execTimer = 99.0f;
+        }
+        else if (pk.execStep == 0)
+        {
+            if (pk.execTimer < 0.05f)
+            {
+                side.trainerGesture = 1.0f;
+                if (cmd == 4) PkDoSwitch(*this, s, side.pendingSwitch, audio);
+                else if (cmd == 1) { a->roarPose = 1.0f; pk.logLine = a->name + " USED " + PkAbilityName(a->speciesIdx, a->ability) + "!"; pk.logTimer = 2.0f; if (a->ppAbility > 0) a->ppAbility--; }
+                else if (cmd == 2) { pk.logLine = a->name + " FIRED " + std::string(PkWeaponName(a->weapon)) + "!"; pk.logTimer = 2.0f; if (a->ppWeapon > 0) a->ppWeapon--; }
+                else if (cmd == 0) { pk.logLine = a->name + " USED PHYSICAL ATTACK!"; pk.logTimer = 2.0f; }
+            }
+            if (cmd == 0 || cmd == 1) a->lunge = std::min(1.0f, pk.execTimer / 0.45f) * (cmd == 0 ? 1.0f : 0.55f);
+            if (pk.execTimer >= 0.55f)
+            {
+                pk.execStep = 1;
+                pk.execTimer = 0.0f;
+                if (cmd == 2)
+                {
+                    PkBattleDino* d = PkActive(pk.sides[1 - s]);
+                    pk.proj.active = true;
+                    pk.proj.kind = a->weapon;
+                    pk.proj.targetSide = 1 - s;
+                    pk.proj.pos = { a->pos.x, 2.6f, a->pos.z };
+                    pk.proj.life = 0.42f;
+                    a->recoilFx = 1.0f;
+                    if (d)
+                    {
+                        pk.proj.vel = { (d->pos.x - a->pos.x) / 0.42f, (2.2f - 2.6f) / 0.42f, (d->pos.z - a->pos.z) / 0.42f };
+                    }
+                    audio.Play(SfxId::RocketLaunch, 0.7f, 1.2f);
+                }
+                else if (cmd != 4)
+                {
+                    PkApplyDamage(*this, s, cmd, audio);
+                }
+            }
+        }
+        else if (pk.execStep == 1)
+        {
+            if (cmd == 2 && pk.execTimer >= 0.42f && pk.proj.active == false && pk.execTimer < 0.45f) {}
+            if (cmd == 2 && pk.execTimer >= 0.42f)
+            {
+                // projectile arrived
+                static thread_local int lastTurn = -1; (void)lastTurn;
+                PkApplyDamage(*this, s, cmd, audio);
+                pk.proj.active = false;
+                pk.execStep = 2;
+                pk.execTimer = 0.0f;
+            }
+            else if (cmd != 2)
+            {
+                pk.execStep = 2;
+                pk.execTimer = 0.0f;
+            }
+        }
+        else
+        {
+            if (a) a->lunge = std::max(0.0f, a->lunge - dt * 2.2f);
+            if (pk.execTimer >= 0.7f && (!a || a->lunge <= 0.01f))
+            {
+                pk.execIdx++;
+                pk.execStep = 0;
+                pk.execTimer = 0.0f;
+                bool done = pk.execIdx >= 2;
+                for (int q = 0; q < 2; ++q) { PkBattleDino* x = PkActive(pk.sides[q]); if (x && x->fainted) done = true; }
+                if (done)
+                {
+                    pk.sides[0].pendingCmd = -1; pk.sides[1].pendingCmd = -1;
+                    pk.sides[0].pendingSwitch = -1; pk.sides[1].pendingSwitch = -1;
+                    pk.phase = 1;
+                    PkCheckFaints(*this, audio);
+                    if (pk.phase == 1) { pk.logLine = "CHOOSE YOUR MOVE!"; pk.logTimer = 1.6f; }
+                }
+            }
+        }
+    }
+    else if (pk.phase == 3)
+    {
+        // forced switch handled via menu; AI already switched
+    }
+    else if (pk.phase == 4)
+    {
+        pk.timer -= dt;
+        if (pk.timer <= 0.0f)
+        {
+            pk.phase = 5;
+            for (auto& p : players)
+                if (p.pkInBattle && p.pkSide >= 0) { p.menu = MenuMode::PokemonBetween; p.menuCursor = 0; }
+        }
+    }
+
+    // Forced switch check: if a human side must switch, set phase 3
+    if (pk.phase == 1)
+    {
+        for (int s = 0; s < 2; ++s)
+            if (pk.sides[s].forcedSwitch) pk.phase = 3;
+    }
+    if (pk.phase == 3)
+    {
+        bool waiting = false;
+        for (int s = 0; s < 2; ++s) if (pk.sides[s].forcedSwitch) waiting = true;
+        if (!waiting) pk.phase = 1;
+    }
+
+    PkSyncOwned(*this);
+}
+
+
+void GameplayState::HandlePokemonMenuInput(PlayerState& p, const PlayerInputState& in, AudioEngine& audio)
+{
+    bool up = in.dpadUp || in.stickMenuUp;
+    bool down = in.dpadDown || in.stickMenuDown;
+    bool left = in.dpadLeft || in.stickMenuLeft;
+    bool right = in.dpadRight || in.stickMenuRight;
+
+    if (p.menu == MenuMode::ArenaModeSelect)
+    {
+        const int n = 4; // Classic, Pokemon, Trainer Prep, Close
+        if (up)   { p.menuCursor = (p.menuCursor + n - 1) % n; audio.Play(SfxId::UiClick, 0.45f, 1.1f); }
+        if (down) { p.menuCursor = (p.menuCursor + 1) % n; audio.Play(SfxId::UiClick, 0.45f, 0.95f); }
+        if (in.btnB) { p.menu = MenuMode::None; p.menuCursor = 0; audio.Play(SfxId::UiClick, 0.5f, 0.9f); return; }
+        if (in.btnA)
+        {
+            if (p.menuCursor == 0)
+            {
+                // Classic Arena Battle: original setup menu, unchanged (START FIGHT pre-selected).
+                p.menu = MenuMode::ArenaSetup;
+                p.menuCursor = 4;
+                audio.Play(SfxId::UiClick, 0.6f, 1.0f);
+            }
+            else if (p.menuCursor == 1) StartPokemonBattle(p, lastActivePlayers, audio);
+            else if (p.menuCursor == 2) OpenTrainerPrep(p, 0, audio);
+            else { p.menu = MenuMode::None; p.menuCursor = 0; }
+        }
+        return;
+    }
+
+    if (p.menu == MenuMode::TrainerPrep)
+    {
+        const int n = 8; // dino, drill, feed, armor, ability, weapon, start, back
+        if (up)   { p.menuCursor = (p.menuCursor + n - 1) % n; audio.Play(SfxId::UiClick, 0.45f, 1.1f); }
+        if (down) { p.menuCursor = (p.menuCursor + 1) % n; audio.Play(SfxId::UiClick, 0.45f, 0.95f); }
+        auto back = [&]() {
+            if (p.pkPrepReturn == 1 && pk.active) { p.menu = MenuMode::PokemonBetween; p.menuCursor = 0; }
+            else if (p.pkPrepReturn == 0 && !p.pkInBattle) { p.menu = MenuMode::ArenaModeSelect; p.menuCursor = 2; }
+            else { p.menu = MenuMode::None; p.menuCursor = 0; }
+            audio.Play(SfxId::UiClick, 0.5f, 0.9f);
+        };
+        if (in.btnB) { back(); return; }
+        if (p.dinos.empty()) { if (in.btnA) back(); return; }
+        p.pkPrepDino = std::clamp(p.pkPrepDino, 0, static_cast<int>(p.dinos.size()) - 1);
+        OwnedDino& d = p.dinos[p.pkPrepDino];
+        int dir = right ? 1 : (left ? -1 : 0);
+        if (p.menuCursor == 0 && dir != 0)
+        {
+            int n2 = static_cast<int>(p.dinos.size());
+            for (int k = 0; k < n2; ++k)
+            {
+                p.pkPrepDino = (p.pkPrepDino + dir + n2) % n2;
+                if (!p.dinos[p.pkPrepDino].isEgg) break;
+            }
+            audio.Play(SfxId::UiClick, 0.5f, 1.0f);
+            return;
+        }
+        if (d.isEgg) return;
+        auto toast = [&](const std::string& t) { p.toastText = t; p.toastTimer = 2.6f; };
+        if (in.btnA || dir != 0)
+        {
+            switch (p.menuCursor)
+            {
+            case 1: // training drill
+                if (in.btnA)
+                {
+                    if (p.coins >= 60)
+                    {
+                        p.coins -= 60;
+                        int which = (d.trainHp + d.trainAtk + d.trainDef + d.trainSpd) % 4;
+                        if (which == 0) d.trainHp = std::min(10, d.trainHp + 1);
+                        else if (which == 1) d.trainAtk = std::min(10, d.trainAtk + 1);
+                        else if (which == 2) d.trainDef = std::min(10, d.trainDef + 1);
+                        else d.trainSpd = std::min(10, d.trainSpd + 1);
+                        d.bond = std::min(100, d.bond + 3);
+                        d.trainerXp += 18;
+                        while (d.trainerLevel < 50 && d.trainerXp >= PkXpForNextLevel(d.trainerLevel)) { d.trainerXp -= PkXpForNextLevel(d.trainerLevel); d.trainerLevel++; }
+                        toast("TRAINING DRILL DONE! STATS + BOND UP");
+                        audio.Play(SfxId::DinoStomp, 0.6f, 1.0f);
+                    }
+                    else { toast("Need $60 for a training drill"); audio.Play(SfxId::UiClick, 0.4f, 0.7f); }
+                }
+                break;
+            case 2: // feed treat
+                if (in.btnA)
+                {
+                    if (p.treats > 0) { p.treats--; d.bond = std::min(100, d.bond + 6); d.hunger = std::min(100.0f, d.hunger + 20.0f); toast("FED A TREAT! BOND UP"); audio.Play(SfxId::EggHatch, 0.5f, 1.2f); }
+                    else { toast("No treats left - buy some at a shop"); }
+                }
+                break;
+            case 3: // armor
+            {
+                if (dir != 0)
+                {
+                    d.battleArmor = std::clamp(d.battleArmor + dir, 0, std::min(3, d.armorUnlocked));
+                    audio.Play(SfxId::UiClick, 0.5f, 1.0f);
+                }
+                else if (in.btnA)
+                {
+                    int next = d.armorUnlocked + 1;
+                    if (next > 3) { if (d.battleArmor < 3) d.battleArmor++; toast("ALL ARMOR TIERS UNLOCKED"); }
+                    else if (d.trainerLevel < (next == 1 ? 1 : next == 2 ? 10 : 20)) toast(std::string(PkArmorName(next)) + " unlocks at battle Lv " + std::to_string(next == 2 ? 10 : 20));
+                    else if (p.coins >= PkArmorCost(next)) { p.coins -= PkArmorCost(next); d.armorUnlocked = next; d.battleArmor = next; toast(std::string("BOUGHT ") + PkArmorName(next)); audio.Play(SfxId::CoinReward, 0.7f, 1.0f); }
+                    else toast("Need $" + std::to_string(PkArmorCost(next)) + " for " + PkArmorName(next));
+                }
+                break;
+            }
+            case 4: // ability
+            {
+                if (dir != 0)
+                {
+                    for (int k = 1; k <= 4; ++k)
+                    {
+                        int c = (d.abilitySlot + dir * k + 8) % 4;
+                        if (d.abilityMask & (1 << c)) { d.abilitySlot = c; break; }
+                    }
+                    audio.Play(SfxId::UiClick, 0.5f, 1.0f);
+                }
+                else if (in.btnA)
+                {
+                    int next = -1;
+                    for (int c = 1; c < 4; ++c) if (!(d.abilityMask & (1 << c))) { next = c; break; }
+                    if (next < 0) toast("ALL SPECIAL ABILITIES UNLOCKED");
+                    else if (p.coins >= PkAbilityCost(next)) { p.coins -= PkAbilityCost(next); d.abilityMask |= (1 << next); d.abilitySlot = next; toast(std::string("LEARNED ") + PkAbilityName(d.speciesIdx, next)); audio.Play(SfxId::CoinReward, 0.7f, 1.0f); }
+                    else toast("Need $" + std::to_string(PkAbilityCost(next)));
+                }
+                break;
+            }
+            case 5: // weapon
+            {
+                if (dir != 0)
+                {
+                    for (int k = 1; k <= 4; ++k)
+                    {
+                        int c = (d.weaponSlot + dir * k + 8) % 4;
+                        if (d.weaponMask & (1 << c)) { d.weaponSlot = c; break; }
+                    }
+                    audio.Play(SfxId::UiClick, 0.5f, 1.0f);
+                }
+                else if (in.btnA)
+                {
+                    int next = -1;
+                    for (int c = 1; c < 4; ++c) if (!(d.weaponMask & (1 << c))) { next = c; break; }
+                    if (next < 0) toast("ALL MOUNTED WEAPONS UNLOCKED");
+                    else if (p.coins >= PkWeaponCost(next)) { p.coins -= PkWeaponCost(next); d.weaponMask |= (1 << next); d.weaponSlot = next; toast(std::string("MOUNTED ") + PkWeaponName(next)); audio.Play(SfxId::CoinReward, 0.7f, 1.0f); }
+                    else toast("Need $" + std::to_string(PkWeaponCost(next)));
+                }
+                break;
+            }
+            case 6:
+                if (in.btnA)
+                {
+                    if (pk.active && p.pkInBattle && pk.phase == 5 && !pk.pvp)
+                    {
+                        // next rival from between battles
+                        int side = p.pkSide;
+                        p.menu = MenuMode::PokemonBattle;
+                        (void)side;
+                    }
+                    else if (!pk.active) StartPokemonBattle(p, lastActivePlayers, audio);
+                }
+                break;
+            case 7:
+                if (in.btnA) back();
+                break;
+            default: break;
+            }
+        }
+        return;
+    }
+
+    if (p.menu == MenuMode::PokemonBetween)
+    {
+        const int n = 4; // prep, next battle, rematch? leave -> 3 rows: prep, next, leave
+        if (up)   { p.menuCursor = (p.menuCursor + 3 - 1) % 3; audio.Play(SfxId::UiClick, 0.45f, 1.1f); }
+        if (down) { p.menuCursor = (p.menuCursor + 1) % 3; audio.Play(SfxId::UiClick, 0.45f, 0.95f); }
+        (void)n;
+        if (in.btnB) { LeavePokemonBattle(p, audio); return; }
+        if (in.btnA)
+        {
+            if (p.menuCursor == 0) OpenTrainerPrep(p, 1, audio);
+            else if (p.menuCursor == 1)
+            {
+                // start next battle with refreshed teams
+                std::vector<int> members;
+                for (auto& o : players) if (o.pkInBattle) members.push_back(o.playerIndex);
+                pk.active = false;
+                for (auto& o : players) { o.pkInBattle = false; }
+                StartPokemonBattle(p, lastActivePlayers, audio);
+                for (int pi : members)
+                {
+                    PlayerState& o = players[pi];
+                    if (!o.pkInBattle)
+                    {
+                        // re-add as spectator if not auto-joined
+                        o.pkInBattle = true; o.inInstancedArena = true; o.pkSide = -1;
+                        o.menu = MenuMode::PokemonBattle;
+                    }
+                }
+            }
+            else LeavePokemonBattle(p, audio);
+        }
+        return;
+    }
+
+    if (p.menu == MenuMode::PokemonSwitch)
+    {
+        int side = p.pkSide;
+        if (!pk.active || side < 0) { p.menu = MenuMode::PokemonBattle; return; }
+        PkBattleSide& s = pk.sides[side];
+        int n = std::max(1, static_cast<int>(s.team.size()));
+        if (up)   { s.switchCursor = (s.switchCursor + n - 1) % n; audio.Play(SfxId::UiClick, 0.45f, 1.1f); }
+        if (down) { s.switchCursor = (s.switchCursor + 1) % n; audio.Play(SfxId::UiClick, 0.45f, 0.95f); }
+        if (in.btnB && !s.forcedSwitch) { p.menu = MenuMode::PokemonBattle; audio.Play(SfxId::UiClick, 0.5f, 0.9f); return; }
+        if (in.btnA)
+        {
+            int to = s.switchCursor;
+            if (to >= 0 && to < static_cast<int>(s.team.size()) && !s.team[to].fainted && (to != s.active || s.forcedSwitch))
+            {
+                if (s.forcedSwitch)
+                {
+                    PkDoSwitch(*this, side, to, audio);
+                    s.forcedSwitch = false;
+                }
+                else
+                {
+                    s.pendingCmd = 4;
+                    s.pendingSwitch = to;
+                }
+                p.menu = MenuMode::PokemonBattle;
+            }
+            else audio.Play(SfxId::UiClick, 0.4f, 0.7f);
+        }
+        return;
+    }
+
+    if (p.menu == MenuMode::PokemonBattle)
+    {
+        if (in.btnB && pk.phase == 5) { p.menu = MenuMode::PokemonBetween; return; }
+        int side = p.pkSide;
+        if (!pk.active || side < 0) return;
+        PkBattleSide& s = pk.sides[side];
+        if (pk.phase == 3 && s.forcedSwitch) { p.menu = MenuMode::PokemonSwitch; return; }
+        if (pk.phase != 1 || s.pendingCmd >= 0) return;
+        if (p.playerIndex != s.trainerPlayer) return; // only the side commander issues commands
+        int c = std::clamp(s.cursor, 0, 3);
+        int col = c % 2, row = c / 2;
+        if (left)  col = 0;
+        if (right) col = 1;
+        if (up)    row = 0;
+        if (down)  row = 1;
+        int nc = row * 2 + col;
+        if (nc != c) { s.cursor = nc; audio.Play(SfxId::UiClick, 0.45f, 1.05f); }
+        if (in.btnX) { p.menu = MenuMode::PokemonSwitch; s.switchCursor = 0; audio.Play(SfxId::UiClick, 0.5f, 1.0f); return; }
+        PkBattleDino* a = PkActive(s);
+        if (in.btnY) { s.pendingCmd = 3; audio.Play(SfxId::UiClick, 0.6f, 1.0f); return; }
+        if (in.btnA)
+        {
+            int cmd = s.cursor;
+            if (a && cmd == 1 && a->ppAbility <= 0) { p.toastText = "No ability PP left!"; p.toastTimer = 1.8f; return; }
+            if (a && cmd == 2 && a->ppWeapon <= 0) { p.toastText = "Mounted weapon out of energy!"; p.toastTimer = 1.8f; return; }
+            s.pendingCmd = cmd;
+            audio.Play(SfxId::UiClick, 0.6f, 1.1f);
+        }
+        return;
     }
 }

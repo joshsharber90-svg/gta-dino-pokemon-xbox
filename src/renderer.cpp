@@ -600,7 +600,24 @@ HRESULT Renderer::RenderFrame(
         m_smoothFov[pi] += (targetFovDeg - m_smoothFov[pi]) * 0.18f;
         float fov = XMConvertToRadians(m_smoothFov[pi]);
 
-        if (p.inCutscene && p.cutsceneBeatIdx >= 0 && p.cutsceneBeatIdx < static_cast<int>(p.cutsceneBeats.size()))
+        if (gp.pk.active && p.pkInBattle)
+        {
+            // v4.2.0 Pokemon-style battle camera: side-on stadium view framing both raised trainer
+            // platforms and the two active dinosaurs on the floor, shifting toward the attacker.
+            const float ax = GameplayState::ARENA_INST_X, az = GameplayState::ARENA_INST_Z;
+            float focus = std::clamp(gp.pk.camFocus, -1.0f, 1.0f);
+            float sideSign = (p.pkSide == 1) ? -1.0f : 1.0f; // east trainer sees the mirrored side view
+            target = { ax + focus * 9.0f, 3.6f + std::fabs(focus) * 0.6f, az };
+            float dist = 40.0f - std::fabs(focus) * 9.0f;
+            desiredCam = { ax + focus * 12.0f - sideSign * 6.0f, 15.5f - std::fabs(focus) * 3.0f, az + sideSign * dist };
+            if (gp.pk.camShake > 0.0f)
+            {
+                desiredCam.x += std::sin(totalTime * 47.0f) * gp.pk.camShake * 0.45f;
+                desiredCam.y += std::cos(totalTime * 39.0f) * gp.pk.camShake * 0.30f;
+            }
+            fov = 52.0f * 3.14159265f / 180.0f;
+        }
+        else if (p.inCutscene && p.cutsceneBeatIdx >= 0 && p.cutsceneBeatIdx < static_cast<int>(p.cutsceneBeats.size()))
         {
             const auto& beat = p.cutsceneBeats[p.cutsceneBeatIdx];
             float sweep = p.cutsceneTimer * 0.22f;
