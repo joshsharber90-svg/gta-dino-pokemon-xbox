@@ -485,7 +485,10 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
         // v4.1.0: Classify Walk/Run clips ONLY (never Idle/Ride/Fall/Climb) and compute per-clip Hips Y bounds so damping never lifts feet or saddles!
         std::string lowName = da.name;
         for (char& ch : lowName) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-        da.isLocomotionClip = (lowName.find("walk") != std::string::npos || lowName.find("run") != std::string::npos);
+        bool isWalkClip = (lowName.find("walk") != std::string::npos);
+        bool isRunClip  = (lowName.find("run") != std::string::npos);
+        da.isLocomotionClip = (isWalkClip || isRunClip);
+        da.soleFloorLiftY = isWalkClip ? 0.030f : (isRunClip ? 0.026f : 0.0f);
         for (const auto& ch : da.channels)
         {
             if (ch.path != AnimPath::Translation || ch.targetNode < 0 || ch.targetNode >= static_cast<int>(m_nodes.size())) continue;
@@ -565,9 +568,12 @@ void GltfModel::UpdateAnimation(int animIndex, float timeSec)
             const float* a = &ch.values[i0 * 3];
             const float* b = &ch.values[i1 * 3];
             float ty = a[1] + (b[1] - a[1]) * alpha;
-            // v4.1.0: Damp upward Hips bounce ONLY in Walk/Run clips anchored at clip's own hipsMinY so lowest foot stays 100% grounded (0.0cm lift) and Idle/Ride are untouched!
+            // v4.1.0: Damp ONLY upward Hips hop above hipsMeanY in Walk/Run clips + soleFloorLiftY so skinned footwear soles stay >=0.0cm grounded (zero sink, Idle/Ride untouched!)
             if (anim.isLocomotionClip && anim.hasHipsYBounds && (node.name == "Hips" || node.name == "mixamorig:Hips"))
-                ty = anim.hipsMinY + (ty - anim.hipsMinY) * 0.45f;
+            {
+                if (ty > anim.hipsMeanY) ty = anim.hipsMeanY + (ty - anim.hipsMeanY) * 0.40f;
+                ty += anim.soleFloorLiftY;
+            }
             node.animT = { a[0] + (b[0] - a[0]) * alpha, ty, a[2] + (b[2] - a[2]) * alpha };
         }
         else if (ch.path == AnimPath::Scale)

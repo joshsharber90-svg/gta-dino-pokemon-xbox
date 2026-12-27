@@ -61,7 +61,7 @@ public:
     void UpdateVehicleAudio(bool active, float rpmNorm, float throttle, float slipIntensity, float speedMps);
     void UpdateAmbience(float rainIntensity, float cityActivity);
     // v4.1.0: Single global police siren bus (hard cap = 1 voice across all 4 players, 3D distance fade, max gain 0.25)
-    void UpdatePoliceSiren(bool activePursuit, float nearestDistMeters, bool urgentYelp, float dt);
+    void UpdatePoliceSiren(bool activePursuit, float nearestDistMeters, bool urgentYelp, float dt, bool hardMute = false);
 
 private:
     struct SoundBuffer

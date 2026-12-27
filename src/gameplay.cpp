@@ -3151,6 +3151,7 @@ void GameplayState::UpdateWorldGameplay(
                     cz = bestR + 4.0f;
                 }
                 if (std::fabs(cz - 268.0f) < 22.0f) continue; // Keep clear of Oklahoma River water
+                if (std::fabs(cx - 134.0f) < 9.0f && std::fabs(cz - 10.0f) < 92.0f) continue; // Keep clear of Bricktown Canal water
                 bool tooClose = false;
                 for (int opi = 0; opi < activePlayers; ++opi)
                     if (physics::Dist2D({ cx, 0.0f, cz }, players[opi].pos) < 48.0f) { tooClose = true; break; }
@@ -3184,6 +3185,8 @@ void GameplayState::UpdateWorldGameplay(
             for (int opi = 0; opi < activePlayers; ++opi)
                 if (physics::Dist2D(pu.pos, players[opi].pos) < 48.0f) { postTooClose = true; break; }
             if (postTooClose) continue; // Re-verified >=48m after AABB pushout!
+            if (std::fabs(pu.pos.z - 268.0f) < 22.0f) continue; // Re-verified clear of Oklahoma River after AABB pushout!
+            if (std::fabs(pu.pos.x - 134.0f) < 9.0f && std::fabs(pu.pos.z - 10.0f) < 92.0f) continue; // Re-verified clear of Bricktown Canal after AABB pushout!
             pu.pos.y = physics::GetTerrainHeight(pu.pos.x, pu.pos.z);
             pu.hp = pu.isCruiser ? 150.0f : 80.0f;
             pu.sirenPhase = existing * 1.7f;
@@ -3596,7 +3599,7 @@ void GameplayState::UpdateWorldGameplay(
         }
         bool anyMenuOpen = false;
         for (int pi = 0; pi < activePlayers; ++pi) if (players[pi].menu != MenuMode::None) { anyMenuOpen = true; break; }
-        audio.UpdatePoliceSiren(anyPursuit && !anyMenuOpen, anyMenuOpen ? 999.0f : nearestCruiserDist, nearestCruiserDist < 38.0f, dt);
+        audio.UpdatePoliceSiren(anyPursuit && !anyMenuOpen, anyMenuOpen ? 999.0f : nearestCruiserDist, nearestCruiserDist < 38.0f, dt, anyMenuOpen);
     }
 
     // 4b. GTA 5 Pedestrian AI (walk, panic flee, tough fight-back, KO + coin drops, ground-stride sync)
@@ -8209,6 +8212,26 @@ void GameplayState::UpdatePlayer(
                     p.pos.z = cz + (ddz / d) * rFly;
                 }
             }
+            // v4.1.0: Secondary vertical roof-ejection fallback if flyer still overlaps ANY building AABB (e.g. narrow <2.95m gap between close houses)
+            bool stillOverlapping = false;
+            float maxRoofTopY = p.pos.y;
+            for (const auto& ab : colliders)
+            {
+                if (p.pos.y >= ab.maxPt.y - 0.85f || p.pos.y + 1.2f <= ab.minPt.y) continue;
+                float cx2 = std::clamp(p.pos.x, ab.minPt.x, ab.maxPt.x);
+                float cz2 = std::clamp(p.pos.z, ab.minPt.z, ab.maxPt.z);
+                float dx2 = p.pos.x - cx2, dz2 = p.pos.z - cz2;
+                if (dx2 * dx2 + dz2 * dz2 < (rFly - 0.15f) * (rFly - 0.15f))
+                {
+                    stillOverlapping = true;
+                    maxRoofTopY = std::max(maxRoofTopY, ab.maxPt.y);
+                }
+            }
+            if (stillOverlapping)
+            {
+                p.pos.y = maxRoofTopY + 1.8f;
+                if (p.velY < 0.0f) p.velY = 0.0f;
+            }
             if (p.pos.y < surfY + 0.65f) p.pos.y = surfY + 0.65f;
         }
         float roofSnapY = physics::GetRoofSupportY(p.pos, colRad, p.pos.y, colliders);
@@ -9306,7 +9329,7 @@ void GameplayState::UpdatePlayerGpsRoute(PlayerState& p, float dt)
     {
         float dGoal = physics::Dist2D(p.pos, goalPos);
         int distFt = std::max(10, (static_cast<int>(dGoal * 3.28084f) / 10) * 10);
-        p.gpsTurnText = (dGoal < 18.0f) ? "Arrived at Destination" : ("Head Straight " + std::to_string(distFt) + " ft");
+        p.gpsTurnText = (dGoal < 18.0f) ? "Arrived!" : ("Head Straight " + std::to_string(distFt) + " ft");
     }
 }
 

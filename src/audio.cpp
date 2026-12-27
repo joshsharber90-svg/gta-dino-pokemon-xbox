@@ -440,11 +440,17 @@ void AudioEngine::UpdateAmbience(float rainIntensity, float cityActivity)
     m_ambienceVoice->SetFrequencyRatio(0.94f + 0.12f * r);
 }
 
-void AudioEngine::UpdatePoliceSiren(bool activePursuit, float nearestDistMeters, bool urgentYelp, float dt)
+void AudioEngine::UpdatePoliceSiren(bool activePursuit, float nearestDistMeters, bool urgentYelp, float dt, bool hardMute)
 {
     float sdt = std::clamp(dt, 0.0f, 0.1f);
     m_audioClockSec += sdt;
     if (!m_ready || !m_sirenVoice) return;
+    if (hardMute)
+    {
+        m_sirenVolSmooth = 0.0f;
+        m_sirenVoice->SetVolume(0.0f);
+        return;
+    }
 
     // Hard cap: 1 single global police siren voice across all 4 players.
     // Audible range: 0..85m, comfortable max gain 0.25, smooth fade-in (~0.65s) and fade-out (~0.45s).

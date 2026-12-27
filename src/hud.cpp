@@ -1104,9 +1104,14 @@ void HudRenderer::DrawPlayerViewportHud(
     std::string modeTag = "ON FOOT";
     if (p.drivingVehicleIdx >= 0) modeTag = "DRIVING";
     else if (mounted) modeTag = "RIDING " + SafeSpecies(gp, p.dinos[p.ridingDinoIdx].speciesIdx).name;
-    std::string hdr = "P" + std::to_string(p.playerIndex + 1) + " - " + modeTag + "  $" + std::to_string(p.coins);
+    std::string hdrPrefix = "P" + std::to_string(p.playerIndex + 1) + " - " + modeTag;
+    std::string cashStr   = "$" + std::to_string(p.coins);
     float hdrSc = EffectiveTextScale(sc * (splitMode ? 0.66f : 0.76f));
-    DrawTextFitted(vp.x + pad + 10, vp.y + pad + 5, panelW - 18.0f, hdrSc, hdr, { 0.98f, 0.92f, 0.52f, 0.98f });
+    float hdrMaxW = panelW - 18.0f;
+    float cashW = MeasureTextWidth(cashStr, hdrSc);
+    float prefixMaxW = std::max(40.0f, hdrMaxW - cashW - 10.0f);
+    DrawTextFitted(vp.x + pad + 10, vp.y + pad + 5, prefixMaxW, hdrSc, hdrPrefix, { 0.98f, 0.92f, 0.52f, 0.98f });
+    DrawText(vp.x + pad + 10 + hdrMaxW - cashW, vp.y + pad + 5, hdrSc, cashStr, { 0.52f, 0.98f, 0.64f, 0.98f });
 
     float barW = panelW - 52.0f;
     float hpFrac = std::clamp(p.hp / std::max(p.maxHp, 1.0f), 0.0f, 1.0f);
@@ -1141,10 +1146,8 @@ void HudRenderer::DrawPlayerViewportHud(
         const auto& d = p.dinos[std::clamp(p.activeDinoIdx, 0, (int)p.dinos.size() - 1)];
         static const char* kCmdShort[4] = { "PROT", "STAY", "FLEE", "ATK" };
         std::string compTxt = "COMPANION: " + SafeSpecies(gp, d.speciesIdx).name + " [" + kCmdShort[std::clamp(d.command, 0, 3)] + "]";
-        float cSc = sc * 0.58f;
-        float cEst = static_cast<float>(compTxt.size()) * 6.3f * cSc;
-        if (cEst > panelW - 18.0f && cEst > 1.0f) cSc *= ((panelW - 18.0f) / cEst);
-        DrawText(vp.x + pad + 10, nextY + 16, cSc, compTxt, { 0.60f, 0.96f, 0.68f, 0.95f });
+        float cSc = EffectiveTextScale(sc * 0.58f);
+        DrawTextFitted(vp.x + pad + 10, nextY + 16, panelW - 18.0f, cSc, compTxt, { 0.60f, 0.96f, 0.68f, 0.95f });
     }
 
     // v2.4: Bareback Bucking / Rodeo Taming Balance Bar & Progress HUD!
