@@ -463,7 +463,14 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
         AddLandBox(StaticMatBucket::Bark,       { qp.x, 1.6f, qp.z }, { 3.0f, 2.4f, 0.4f }, true);
         AddLandSign({ qp.x, 3.2f, qp.z + 0.28f }, 3.8f, 1.25f, 0, 7);
     }
-    AddLandSign({ gp.housePlotPos.x, 2.8f, gp.housePlotPos.z - 6.2f }, 4.6f, 1.5f, 1, 14);
+    // v3.3.0: Grounded yard sign mounted on two vertical posts resting flush at y = 0 (zero floating text!)
+    {
+        float sx = gp.housePlotPos.x, sz = gp.housePlotPos.z - 6.2f;
+        AddLandBox(StaticMatBucket::Bark, { sx - 0.95f, 0.78f, sz }, { 0.12f, 1.56f, 0.12f }, true);
+        AddLandBox(StaticMatBucket::Bark, { sx + 0.95f, 0.78f, sz }, { 0.12f, 1.56f, 0.12f }, true);
+        AddLandBox(StaticMatBucket::Bark, { sx, 1.24f, sz }, { 2.25f, 0.88f, 0.10f }, false);
+        AddLandSign({ sx, 1.24f, sz + 0.08f }, 2.15f, 0.82f, 0, 14);
+    }
 
     // AUTHENTIC OKC DISTRICT COVER, HIDING PLACES & 3D GRASS TUFTS
     const XMFLOAT2 embarkStops[] = { { -164.0f, -196.0f }, { 16.0f, -164.0f }, { -344.0f, -196.0f }, { 196.0f, -164.0f }, { -164.0f, 16.0f }, { 16.0f, 196.0f } };
@@ -1769,18 +1776,19 @@ void CityWorld::DrawTexturedQuad(
 }
 
 // v3.3.0: Per-viewport camera-cone (frustum) + distance culling for locked 60 FPS in 1P-4P split-screen!
-static bool IsInViewCone(const CityWorld::CullContext& cc, const XMFLOAT3& pos, float maxDist, float nearBubbleOverride = -1.0f)
+static bool IsInViewCone(const CityWorld::CullContext& cc, const XMFLOAT3& pos, float maxDist, float nearBubbleOverride = -1.0f, float boundR = 0.0f)
 {
     const float dx = pos.x - cc.camPos.x;
     const float dz = pos.z - cc.camPos.z;
     const float d2 = dx * dx + dz * dz;
-    if (d2 > maxDist * maxDist) return false;
+    const float effMax = maxDist + boundR;
+    if (d2 > effMax * effMax) return false;
     if (cc.cosHalfFov <= -0.99f) return true; // shadow cascades use radial distance only
     const float nb = (nearBubbleOverride >= 0.0f) ? nearBubbleOverride : cc.nearBubble;
-    if (d2 <= nb * nb) return true;
+    if (d2 <= (nb + boundR) * (nb + boundR)) return true;
     const float invD = 1.0f / std::sqrt(std::max(d2, 1e-4f));
     const float dotF = (dx * cc.camFwdXZ.x + dz * cc.camFwdXZ.y) * invD;
-    return dotF >= cc.cosHalfFov;
+    return (dotF + boundR * invD) >= cc.cosHalfFov;
 }
 
 static bool VehicleBeyondCullDistance(const CityWorld::CullContext& cc, const XMFLOAT3& pos, bool shadowPass)
@@ -2155,8 +2163,14 @@ void CityWorld::Draw(
     {
         for (const auto& ch : gp.debris)
         {
-            const auto& mat = m_materials[static_cast<int>(ch.isBrick ? StaticMatBucket::Brick : StaticMatBucket::Concrete)];
-            XMMATRIX w = XMMatrixScaling(ch.size, ch.size * 0.75f, ch.size) * XMMatrixRotationY(ch.rot) * XMMatrixTranslation(ch.pos.x, ch.pos.y, ch.pos.z);
+            PbrMaterial mat = m_materials[static_cast<int>(ch.isBrick ? StaticMatBucket::Brick : StaticMatBucket::Concrete)];
+            float shade = 0.42f + 0.22f * std::fabs(std::sin(ch.rot * 3.7f));
+            mat.baseColorFactor = { mat.baseColorFactor.x * shade, mat.baseColorFactor.y * shade, mat.baseColorFactor.z * shade, 1.0f };
+            mat.roughnessFactor = 0.94f;
+            float sx = ch.size * (0.75f + 0.55f * std::fabs(std::cos(ch.rot * 2.1f)));
+            float sy = ch.size * (0.42f + 0.36f * std::fabs(std::sin(ch.rot * 4.3f)));
+            float sz = ch.size * (0.70f + 0.60f * std::fabs(std::sin(ch.rot * 1.7f)));
+            XMMATRIX w = XMMatrixScaling(sx, sy, sz) * XMMatrixRotationRollPitchYaw(ch.rot * 0.65f, ch.rot, ch.rot * 0.40f) * XMMatrixTranslation(ch.pos.x, ch.pos.y, ch.pos.z);
             DrawUnitBox(ctx, objectCB, fallbackWhite, w, mat, shadowPass);
         }
 
@@ -2274,9 +2288,31 @@ void CityWorld::Draw(
     {
         PbrMaterial steelMat; steelMat.baseColorFactor = { 0.28f, 0.30f, 0.34f, 1.0f }; steelMat.metallicFactor = 0.82f; steelMat.roughnessFactor = 0.42f;
         PbrMaterial coneMat2; coneMat2.baseColorFactor = { 0.98f, 0.42f, 0.05f, 1.0f }; coneMat2.roughnessFactor = 0.55f;
+        PbrMaterial scorchMat; scorchMat.baseColorFactor = { 0.14f, 0.12f, 0.11f, 1.0f }; scorchMat.roughnessFactor = 0.96f;
         for (const auto& b : gp.destructibleBuildings)
         {
-            if (!b.collapsing && !b.collapsed && b.warningTimer <= 0.0f) continue;
+            // v3.3.0: Visible scorch & structural crack damage patches at <=75% and <=50% integrity!
+            if (!b.collapsing && !b.collapsed && b.warningTimer <= 0.0f)
+            {
+                float hpFrac = b.hp / std::max(b.maxHp, 1.0f);
+                if (hpFrac <= 0.75f)
+                {
+                    float sev = (hpFrac <= 0.50f) ? 1.0f : 0.60f;
+                    float bandH = std::min(b.height * 0.28f, 4.5f) * sev;
+                    DrawUnitBox(ctx, objectCB, fallbackWhite,
+                        XMMatrixScaling(b.width + 0.14f, bandH, b.depth + 0.14f)
+                        * XMMatrixTranslation(b.center.x, b.center.y + b.height * 0.22f, b.center.z),
+                        scorchMat, shadowPass);
+                    if (hpFrac <= 0.50f)
+                    {
+                        DrawUnitBox(ctx, objectCB, fallbackWhite,
+                            XMMatrixScaling(b.width * 0.55f, b.height * 0.52f, b.depth + 0.16f)
+                            * XMMatrixTranslation(b.center.x + b.fallDirX * b.width * 0.18f, b.center.y + b.height * 0.36f, b.center.z),
+                            scorchMat, shadowPass);
+                    }
+                }
+                continue;
+            }
             const auto& bMat = m_materials[static_cast<int>(b.matKind == 1 ? StaticMatBucket::Brick : (b.matKind == 2 ? StaticMatBucket::Glass : StaticMatBucket::Concrete))];
             if (b.warningTimer > 0.0f && !b.collapsing && !b.collapsed)
             {
@@ -2327,7 +2363,7 @@ void CityWorld::Draw(
                     float inset = (fl % 2 == 0) ? 1.0f : 0.985f;
                     XMMATRIX slab = XMMatrixScaling(b.width * inset, sh * 0.96f, b.depth * inset)
                         * XMMatrixTranslation(0.0f, y0 + sh * 0.5f, 0.0f) * lean;
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, slab, (fl % 3 == 2) ? m_materials[static_cast<int>(StaticMatBucket::Glass)] : bMat, shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, slab, (fl % 3 == 2) ? scorchMat : bMat, shadowPass);
                 }
                 if (remain == 0)
                 {
@@ -2517,11 +2553,12 @@ void CityWorld::Draw(
     for (const auto& wd : gp.wildDinos)
     {
         if (wd.tamed) continue;
+        const auto& sp = gp.species[std::clamp(wd.speciesIdx, 0, static_cast<int>(gp.species.size()) - 1)];
+        float dinoBoundR = std::clamp(sp.targetHeight * 1.15f, 3.0f, 14.0f);
         float wdMaxD = shadowPass ? (cc.isFarShadow ? 120.0f : 65.0f) : (splitN >= 3 ? 130.0f : 185.0f);
-        if (!IsInViewCone(cc, wd.pos, wdMaxD, 16.0f)) continue;
+        if (!IsInViewCone(cc, wd.pos, wdMaxD, 16.0f, dinoBoundR)) continue;
         GltfModel* mdl = GetSpeciesModel(gp, wd.speciesIdx);
         if (!mdl || !mdl->IsLoaded()) continue;
-        const auto& sp = gp.species[std::clamp(wd.speciesIdx, 0, static_cast<int>(gp.species.size()) - 1)];
         int anim = (wd.moveSpeed > 0.25f) ? mdl->FindAnimation(wd.aggro ? "run" : "walk") : mdl->FindAnimation("idle");
         float evalT = (wd.moveSpeed > 0.25f) ? wd.animTime : (anim >= 0 ? wd.animTime : 0.0f);
         if (anim < 0) anim = mdl->FindAnimation("walk");
@@ -2678,9 +2715,9 @@ void CityWorld::Draw(
                 float aimLift = (p.isAiming ? (1.56f - p.camPitch * 0.65f) : 1.06f) + idleSwayX;
                 // v3.2.0: Steady two-handed handgun & rifle aiming stance pointing directly along the aim ray!
                 ubp.spineEuler = { p.forwardLean * 0.6f, 0.0f, 0.0f };
-                ubp.chestEuler = { p.isAiming ? 0.06f : p.forwardLean * 0.4f, p.isAiming ? 0.22f : 0.08f, 0.0f };
+                ubp.chestEuler = { p.isAiming ? 0.06f : p.forwardLean * 0.4f, (p.isAiming ? 0.22f : 0.08f) + idleSwayY * 0.5f, 0.0f };
                 ubp.headEuler  = { p.isAiming ? -p.camPitch * 0.45f : 0.0f, p.isAiming ? -0.18f : 0.0f, 0.0f };
-                ubp.armREuler     = { aimLift + kick, -0.05f, 0.0f };
+                ubp.armREuler     = { aimLift + kick, -0.05f + idleSwayY, 0.0f };
                 ubp.foreArmREuler = { 0.14f + kick * 0.32f, 0.0f, 0.0f };
                 bool twoHanded = p.isAiming || (p.equippedTool != ToolSlot::Pistol);
                 ubp.armLEuler     = { twoHanded ? (aimLift * 0.96f + kick * 0.45f) : 0.42f, twoHanded ? 0.46f : 0.24f, 0.0f };
@@ -2761,7 +2798,7 @@ void CityWorld::Draw(
             float collapseFrac = 0.0f;
             if (p.respawnTimer > 0.0f)
             {
-                float elapsedDown = std::clamp(3.0f - p.respawnTimer, 0.0f, 0.48f) / 0.48f;
+                float elapsedDown = std::clamp(2.5f - p.respawnTimer, 0.0f, 0.48f) / 0.48f;
                 collapseFrac = elapsedDown * elapsedDown * (3.0f - 2.0f * elapsedDown);
                 ubp.active = true;
                 ubp.spineEuler    = { 0.22f * collapseFrac, 0.14f * collapseFrac, 0.08f * collapseFrac };
@@ -2774,7 +2811,7 @@ void CityWorld::Draw(
                 m_playerModel.ApplyUpperBodyPose(ubp);
             }
             XMMATRIX downed = (p.respawnTimer > 0.0f)
-                ? (XMMatrixRotationX(1.52f * collapseFrac) * XMMatrixTranslation(0.0f, 0.20f * collapseFrac, 0.0f))
+                ? (XMMatrixRotationX(1.52f * collapseFrac) * XMMatrixTranslation(0.0f, 0.11f * collapseFrac, 0.0f))
                 : XMMatrixIdentity();
             // On-foot keeps yaw+pi (verified facing travel). Mounted rider matches dinosaur/saddle yaw.
             float humanYaw = mounted ? p.yaw : (p.yaw + 3.14159f);

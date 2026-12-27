@@ -669,6 +669,16 @@ HRESULT Renderer::RenderFrame(
                         if (aimingNow) camDist = 2.55f;
                     }
                 }
+                // v3.3.0: Smooth KO/death camera pull-back & upward drift (never snaps abruptly!)
+                if (p.respawnTimer > 0.0f)
+                {
+                    float downFrac = std::clamp((2.5f - p.respawnTimer) / 1.4f, 0.0f, 1.0f);
+                    float downEase = downFrac * downFrac * (3.0f - 2.0f * downFrac);
+                    camDist += 3.2f * downEase;
+                    heightBoost += 1.65f * downEase;
+                    target.y = p.pos.y + 1.15f - 0.55f * downEase;
+                    rightOff *= (1.0f - downEase);
+                }
                 float rxC = std::cos(useYaw);
                 float rzC = -std::sin(useYaw);
                 target.x += rxC * rightOff;
@@ -692,8 +702,8 @@ HRESULT Renderer::RenderFrame(
         }
         else
         {
-            float alphaP = (p.drivingVehicleIdx >= 0 && spdMps > 22.0f) ? 0.18f : 0.26f;
-            float alphaT = 0.34f;
+            float alphaP = (p.respawnTimer > 0.0f) ? 0.08f : ((p.drivingVehicleIdx >= 0 && spdMps > 22.0f) ? 0.18f : 0.26f);
+            float alphaT = (p.respawnTimer > 0.0f) ? 0.10f : 0.34f;
             m_smoothCamPos[pi].x += (rawCamPos.x - m_smoothCamPos[pi].x) * alphaP;
             m_smoothCamPos[pi].y += (rawCamPos.y - m_smoothCamPos[pi].y) * alphaP;
             m_smoothCamPos[pi].z += (rawCamPos.z - m_smoothCamPos[pi].z) * alphaP;
@@ -852,9 +862,10 @@ HRESULT Renderer::RenderFrame(
         m_ctx->Draw(3, 0);
     }
     // 4d. Composite (HDR + Bloom[0] -> Backbuffer with ACES + Vignette + single sRGB gamma)
+    // v3.3.0: Living-room TV brightness & readability lift (exposure 1.32, softer vignette 0.12)
     {
         m_ctx->PSSetShaderResources(0, 2, nullSRVs);
-        PostCB pc = { { 1.0f / m_width, 1.0f / m_height }, 1.25f, 0.22f, { 0, 0 }, 1.02f, 0.14f };
+        PostCB pc = { { 1.0f / m_width, 1.0f / m_height }, 1.25f, 0.22f, { 0, 0 }, 1.32f, 0.12f };
         m_ctx->UpdateSubresource(m_postCB.Get(), 0, nullptr, &pc, 0, 0);
         ID3D11RenderTargetView* rt = m_backbufferRTV.Get();
         m_ctx->OMSetRenderTargets(1, &rt, nullptr);

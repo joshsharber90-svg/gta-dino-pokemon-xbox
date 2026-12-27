@@ -1976,8 +1976,11 @@ void GameplayState::TriggerPlayerDown(PlayerState& p, const std::string& banner,
     {
         int fine = std::min(p.coins, cfg.policeBustedFine);
         p.coins -= fine;
-        p.toastText = "BUSTED! -" + std::to_string(fine) + " Coins Fine (All dinos & gear kept)";
-        p.toastTimer = 4.5f;
+        bool isArrest = (banner.find("BUSTED") != std::string::npos);
+        p.toastText = isArrest
+            ? ("BUSTED! -" + std::to_string(fine) + "C Fine (All dinos & gear kept)")
+            : ("POLICE FINE: -" + std::to_string(fine) + "C");
+        p.toastTimer = 4.0f;
     }
     p.respawnWasArena = p.inArenaZone || p.arenaActive;
     p.respawnBanner = banner;
@@ -2415,7 +2418,7 @@ void GameplayState::UpdateWorldGameplay(
         if (ch.life <= 0.0f) { debris.erase(debris.begin() + i); continue; }
         if (!ch.settled)
         {
-            ch.vel.y -= 9.81f * dt; // real gravity
+            ch.vel.y -= 14.5f * dt; // punchy heavy concrete gravity
             ch.pos.x += ch.vel.x * dt;
             ch.pos.y += ch.vel.y * dt;
             ch.pos.z += ch.vel.z * dt;
@@ -3580,7 +3583,7 @@ void GameplayState::UpdateWorldGameplay(
                         pl.damageFlashTimer = 0.5f;
                         pl.cameraShakeTimer = std::max(pl.cameraShakeTimer, 0.6f);
                         if (pl.hp <= 0.0f)
-                            TriggerPlayerDown(pl, "CRUSHED UNDER COLLAPSING BUILDING!", false, audio);
+                            TriggerPlayerDown(pl, "CRUSHED BY DEBRIS! RESPAWNING...", false, audio);
                     }
                 }
                 for (auto& v : vehicles)
@@ -5433,8 +5436,9 @@ void GameplayState::ComputePlayerAimRay(PlayerState& p, bool holdLT, const std::
         if (mounted)
         {
             XMFLOAT3 seat = GetDinoSaddleWorldPos(p.dinos[p.ridingDinoIdx]);
-            target = { seat.x, seat.y + 1.45f, seat.z };
-            float baseRide = std::clamp(8.4f + (seat.y - p.pos.y) * 1.25f, 9.2f, 18.0f);
+            const auto& rSp = species[std::clamp(p.dinos[p.ridingDinoIdx].speciesIdx, 0, static_cast<int>(species.size()) - 1)];
+            target = { seat.x, seat.y + (rSp.canFly ? 1.95f : 1.45f), seat.z };
+            float baseRide = std::clamp((rSp.canFly ? 10.8f : 8.4f) + (seat.y - p.pos.y) * 1.25f, rSp.canFly ? 11.4f : 9.2f, 19.5f);
             camDist = isFP ? 0.20f : (aimingNow ? baseRide * 0.60f : (baseRide * kRideScale[cm] + speedPullback * 0.85f));
         }
         else if (driving)
@@ -6185,7 +6189,7 @@ void GameplayState::UpdateLookAtPrompt(PlayerState& p, const XMFLOAT3& camPos, c
     for (size_t i = 0; i < p.dinos.size(); ++i)
     {
         const auto& d = p.dinos[i];
-        if (!d.isEgg)
+        if (!d.isEgg && !d.knockedOut && d.hp > 0.0f)
             consider(PromptKind::MountDino, "[Y] Ride " + species[d.speciesIdx].name, d.pos, (int)i, 7.5f);
     }
     for (size_t i = 0; i < shops.size(); ++i)
