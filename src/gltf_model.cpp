@@ -1764,3 +1764,48 @@ void GltfModel::DrawBatchesOnly(
                     mat->baseColorFactor.y * tintMul.y,
                     mat->baseColorFactor.z * tintMul.z,
                     mat->baseColorFactor.w * tintMul.w
+                };
+            }
+            ocb.pbrFactors = {
+                mat->metallicFactor,
+                mat->roughnessFactor,
+                mat->normalSRV ? 1.0f : 0.0f,
+                m_batchesUseNodePalette ? 1.0f : 0.0f
+            };
+            ocb.texFlags = {
+                mat->baseColorSRV ? 1.0f : 0.0f,
+                mat->roughSRV ? 1.0f : 0.0f,
+                mat->uvScale,
+                mat->emissiveBoost
+            };
+            float surfFlag = (surfaceTypeOverride > 0) ? static_cast<float>(surfaceTypeOverride) : (mat->surfaceType > 0 ? static_cast<float>(mat->surfaceType) : (mat->isGlass ? 1.0f : 0.0f));
+            ocb.extraFlags = {
+                mat->normalFlipY ? 1.0f : 0.0f,
+                surfFlag,
+                mat->alphaCutoff,
+                mat->nightEmissive ? 1.0f : 0.0f
+            };
+            ID3D11ShaderResourceView* srvs[3] = {
+                mat->baseColorSRV ? mat->baseColorSRV.Get() : fallbackWhite,
+                mat->normalSRV ? mat->normalSRV.Get() : fallbackWhite,
+                mat->roughSRV ? mat->roughSRV.Get() : fallbackWhite
+            };
+            ctx->PSSetShaderResources(0, 3, srvs);
+        }
+        else
+        {
+            ocb.baseColorFactor = tintMul;
+            ocb.pbrFactors = { 0.0f, 0.7f, 0.0f, m_batchesUseNodePalette ? 1.0f : 0.0f };
+            ocb.texFlags = { 0.0f, 0.0f, 1.0f, 0.0f };
+            ocb.extraFlags = { 0.0f, static_cast<float>(surfaceTypeOverride), 0.0f, 0.0f };
+            ID3D11ShaderResourceView* srvs[3] = { fallbackWhite, fallbackWhite, fallbackWhite };
+            ctx->PSSetShaderResources(0, 3, srvs);
+        }
+
+        ctx->UpdateSubresource(objectCB, 0, nullptr, &ocb, 0, 0);
+        ID3D11Buffer* vb = b.vb.Get();
+        ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
+        ctx->IASetIndexBuffer(b.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+        ctx->DrawIndexed(b.indexCount, 0, 0);
+    }
+}
