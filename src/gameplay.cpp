@@ -652,19 +652,40 @@ void GameplayState::ExitInterior(PlayerState& p, AudioEngine& audio)
     audio.Play(SfxId::UiClick, 0.60f, 0.92f);
 }
 
+void GameplayState::RestoreBenchedPokemonDinos(PlayerState& p)
+{
+    // Benched Pokemon-battle party members are parked at y = -60 m. Put any of them
+    // back on the city ground next to where the trainer entered the arena.
+    const float rx = p.preArenaPos.x + 3.0f;
+    const float rz = p.preArenaPos.z + 2.0f;
+    const float gy = physics::GetTerrainHeight(rx, rz);
+    int slot = 0;
+    for (auto& d : p.dinos)
+    {
+        if (d.pos.y < -20.0f)
+        {
+            d.pos = { rx + 1.2f * static_cast<float>(slot % 3), gy, rz + 1.2f * static_cast<float>(slot / 3) };
+            d.moveSpeed = 0.0f;
+            ++slot;
+        }
+    }
+}
+
 void GameplayState::ExitInstancedArena(PlayerState& p)
 {
     if (p.pkInBattle)
     {
         p.pkInBattle = false;
         p.pkSide = -1;
+        p.pkPauseReturn = MenuMode::None;
         RemoveRentalDinos(p);
-        for (auto& d : p.dinos)
-            if (d.pos.y < -20.0f) { d.pos = { p.preArenaPos.x + 3.0f, 0.0f, p.preArenaPos.z + 2.0f }; d.moveSpeed = 0.0f; }
         bool anyPk = false;
         for (const auto& o : players) if (&o != &p && o.pkInBattle) anyPk = true;
         if (!anyPk) pk.active = false;
     }
+    // Unconditional: no dino owned by p may stay stranded underground after leaving the arena,
+    // even if pkInBattle was already cleared by the caller.
+    RestoreBenchedPokemonDinos(p);
     if (!p.inInstancedArena && !p.arenaActive) return;
     p.inInstancedArena = false;
     p.inArenaZone = false;
@@ -4801,8 +4822,8 @@ void GameplayState::HandleMenuInput(
     {
         if (p.menu == MenuMode::Trade) { CancelTrade(audio); return; }
         newGameConfirmArmed = false;
-        p.menu = (p.menu == MenuMode::Settings || p.menu == MenuMode::Customize) ? MenuMode::Pause : MenuMode::None;
-        p.menuCursor = 0;
+        if (p.menu == MenuMode::Settings || p.menu == MenuMode::Customize) { p.menu = MenuMode::Pause; p.menuCursor = 0; }
+        else ResumeFromPauseMenu(p);
         audio.Play(SfxId::UiClick, 0.5f, 0.9f);
         return;
     }
@@ -5392,10 +5413,15 @@ void GameplayState::HandleMenuInput(
         int cur = p.menuCursor;
         if (p.inInstancedArena || p.inInteriorSlot >= 0)
         {
-            if (cur == 0) { p.menu = MenuMode::None; return; }
+            if (cur == 0) { ResumeFromPauseMenu(p); return; }
             if (cur == 1)
             {
                 p.menu = MenuMode::None;
+                if (p.pkInBattle)
+                {
+                    ForfeitPokemonBattle(p, audio);
+                    return;
+                }
                 if (p.inInstancedArena)
                 {
                     ExitInstancedArena(p);
@@ -5408,7 +5434,7 @@ void GameplayState::HandleMenuInput(
             }
             cur -= 1;
         }
-        if (cur == 0) { p.menu = MenuMode::None; }
+        if (cur == 0) { ResumeFromPauseMenu(p); }
         else if (cur == 1)
         {
             outRequestSave = true;
@@ -9968,8 +9994,11 @@ void GameplayState::StartPokemonBattle(PlayerState& p, int activePlayers, AudioE
 void GameplayState::LeavePokemonBattle(PlayerState& p, AudioEngine& audio)
 {
     bool wasIn = p.pkInBattle;
+    // Restore benched party dinos BEFORE clearing pkInBattle (ExitInstancedArena also restores unconditionally).
+    if (wasIn) RestoreBenchedPokemonDinos(p);
     p.pkInBattle = false;
     p.pkSide = -1;
+    p.pkPauseReturn = MenuMode::None;
     RemoveRentalDinos(p);
     if (wasIn || p.inInstancedArena) ExitInstancedArena(p);
     bool anyLeft = false;
@@ -9978,6 +10007,66 @@ void GameplayState::LeavePokemonBattle(PlayerState& p, AudioEngine& audio)
     p.toastText = "LEFT POKEMON-STYLE DINO BATTLE - back at Paycom Center!";
     p.toastTimer = 3.0f;
     audio.Play(SfxId::UiClick, 0.6f, 0.9f);
+}
+
+void GameplayState::ResumeFromPauseMenu(PlayerState& p)
+{
+    const MenuMode back = p.pkPauseReturn;
+    p.pkPauseReturn = MenuMode::None;
+    if (p.pkInBattle && (back == MenuMode::PokemonBattle || back == MenuMode::PokemonSwitch || back == MenuMode::PokemonBetween))
+    {
+        // Battle state (pk) is untouched by pausing. If the battle ended while paused, land on the post-battle menu.
+        if (pk.active && pk.phase == 5) p.menu = MenuMode::PokemonBetween;
+        else if (back == MenuMode::PokemonSwitch && !(pk.active && pk.phase == 3)) p.menu = MenuMode::PokemonBattle;
+        else p.menu = back;
+        p.menuCursor = 0;
+        return;
+    }
+    p.menu = MenuMode::None;
+    p.menuCursor = 0;
+}
+
+void GameplayState::ForfeitPokemonBattle(PlayerState& p, AudioEngine& audio)
+{
+    const bool wasFighter = p.pkInBattle && p.pkSide >= 0;
+    const bool midBattle = pk.active && pk.phase != 5;
+    LeavePokemonBattle(p, audio);
+    if (wasFighter && midBattle)
+    {
+        // A fighting trainer forfeited mid-battle: end the match and send everyone still inside
+        // (remaining fighters, teammates and spectators) to the post-battle menu.
+        bool anyLeft = false;
+        for (auto& o : players) if (o.pkInBattle) anyLeft = true;
+        if (anyLeft)
+        {
+            pk.active = true;
+            pk.phase = 5;
+            pk.banner = "PLAYER " + std::to_string(p.playerIndex + 1) + " FORFEITED THE BATTLE";
+            pk.bannerTimer = 3.0f;
+            for (auto& o : players)
+            {
+                if (!o.pkInBattle) continue;
+                if (o.menu == MenuMode::Pause || o.menu == MenuMode::Settings || o.menu == MenuMode::Customize)
+                    o.pkPauseReturn = MenuMode::PokemonBetween;
+                else { o.menu = MenuMode::PokemonBetween; o.menuCursor = 0; }
+            }
+        }
+    }
+    else
+    {
+        // If no fighting trainer remains inside, release any leftover spectators too.
+        bool fighterLeft = false;
+        for (const auto& o : players) if (o.pkInBattle && o.pkSide >= 0) fighterLeft = true;
+        if (!fighterLeft)
+        {
+            std::vector<int> specs;
+            for (auto& o : players) if (o.pkInBattle) specs.push_back(o.playerIndex);
+            for (int i : specs) LeavePokemonBattle(players[i], audio);
+            pk.active = false;
+        }
+    }
+    p.toastText = wasFighter && midBattle ? "FORFEITED POKEMON-STYLE DINO BATTLE - back at Paycom Center!" : "LEFT POKEMON-STYLE DINO BATTLE - back at Paycom Center!";
+    p.toastTimer = 3.0f;
 }
 
 static PkBattleDino* PkActive(PkBattleSide& s)
@@ -10375,7 +10464,15 @@ void GameplayState::UpdatePokemonBattle(float dt, int activePlayers, AudioEngine
         {
             pk.phase = 5;
             for (auto& p : players)
-                if (p.pkInBattle && p.pkSide >= 0) { p.menu = MenuMode::PokemonBetween; p.menuCursor = 0; }
+            {
+                if (!p.pkInBattle) continue; // fighters (pkSide >= 0) and arena spectators (pkSide == -1)
+                if (p.menu == MenuMode::Pause || p.menu == MenuMode::Settings || p.menu == MenuMode::Customize)
+                {
+                    p.pkPauseReturn = MenuMode::PokemonBetween; // resume lands on the post-battle menu
+                    continue;
+                }
+                p.menu = MenuMode::PokemonBetween; p.menuCursor = 0;
+            }
         }
     }
 
@@ -10408,19 +10505,20 @@ void GameplayState::HandlePokemonMenuInput(PlayerState& p, const PlayerInputStat
         const int n = 4; // Classic, Pokemon, Trainer Prep, Close
         if (up)   { p.menuCursor = (p.menuCursor + n - 1) % n; audio.Play(SfxId::UiClick, 0.45f, 1.1f); }
         if (down) { p.menuCursor = (p.menuCursor + 1) % n; audio.Play(SfxId::UiClick, 0.45f, 0.95f); }
-        if (in.btnB) { p.menu = MenuMode::None; p.menuCursor = 0; audio.Play(SfxId::UiClick, 0.5f, 0.9f); return; }
+        if (in.btnB) { if (!p.pkInBattle) RemoveRentalDinos(p); p.menu = MenuMode::None; p.menuCursor = 0; audio.Play(SfxId::UiClick, 0.5f, 0.9f); return; }
         if (in.btnA)
         {
             if (p.menuCursor == 0)
             {
                 // Classic Arena Battle: original setup menu, unchanged (START FIGHT pre-selected).
+                if (!p.pkInBattle) RemoveRentalDinos(p); // starter rental never carries into Classic Arena
                 p.menu = MenuMode::ArenaSetup;
                 p.menuCursor = 4;
                 audio.Play(SfxId::UiClick, 0.6f, 1.0f);
             }
             else if (p.menuCursor == 1) StartPokemonBattle(p, lastActivePlayers, audio);
             else if (p.menuCursor == 2) OpenTrainerPrep(p, 0, audio);
-            else { p.menu = MenuMode::None; p.menuCursor = 0; }
+            else { if (!p.pkInBattle) RemoveRentalDinos(p); p.menu = MenuMode::None; p.menuCursor = 0; }
         }
         return;
     }
@@ -10434,6 +10532,8 @@ void GameplayState::HandlePokemonMenuInput(PlayerState& p, const PlayerInputStat
             if (p.pkPrepReturn == 1 && pk.active) { p.menu = MenuMode::PokemonBetween; p.menuCursor = 0; }
             else if (p.pkPrepReturn == 0 && !p.pkInBattle) { p.menu = MenuMode::ArenaModeSelect; p.menuCursor = 2; }
             else { p.menu = MenuMode::None; p.menuCursor = 0; }
+            // Cancelled Trainer Prep without battling: drop the temporary starter rental dino.
+            if (!p.pkInBattle) RemoveRentalDinos(p);
             audio.Play(SfxId::UiClick, 0.5f, 0.9f);
         };
         if (in.btnB) { back(); return; }
@@ -10547,14 +10647,20 @@ void GameplayState::HandlePokemonMenuInput(PlayerState& p, const PlayerInputStat
             case 6:
                 if (in.btnA)
                 {
-                    if (pk.active && p.pkInBattle && pk.phase == 5 && !pk.pvp)
+                    if (p.pkInBattle && pk.active)
                     {
-                        // next rival from between battles
-                        int side = p.pkSide;
-                        p.menu = MenuMode::PokemonBattle;
-                        (void)side;
+                        // Inside a Pokemon session (1P rival or 2P-4P PvP, fighter or spectator):
+                        // after a battle ended -> back to the post-battle menu; mid-battle -> back to the battle.
+                        if (pk.phase == 5 || p.pkPrepReturn == 1) { p.menu = MenuMode::PokemonBetween; p.menuCursor = 0; }
+                        else { p.menu = MenuMode::PokemonBattle; p.menuCursor = 0; }
+                        audio.Play(SfxId::UiClick, 0.55f, 1.0f);
                     }
-                    else if (!pk.active) StartPokemonBattle(p, lastActivePlayers, audio);
+                    else if (p.pkInBattle && !pk.active)
+                    {
+                        // Session already over: leave cleanly instead of dead-ending.
+                        LeavePokemonBattle(p, audio);
+                    }
+                    else StartPokemonBattle(p, lastActivePlayers, audio);
                 }
                 break;
             case 7:
@@ -10628,6 +10734,16 @@ void GameplayState::HandlePokemonMenuInput(PlayerState& p, const PlayerInputStat
             }
             else audio.Play(SfxId::UiClick, 0.4f, 0.7f);
         }
+        return;
+    }
+
+    if (in.btnMenu && (p.menu == MenuMode::PokemonBattle || p.menu == MenuMode::PokemonSwitch || p.menu == MenuMode::PokemonBetween))
+    {
+        // MENU: Pause / Forfeit. Remember the Pokemon menu so resuming returns to it with battle state intact.
+        p.pkPauseReturn = p.menu;
+        p.menu = MenuMode::Pause;
+        p.menuCursor = 0;
+        audio.Play(SfxId::UiClick, 0.5f, 1.0f);
         return;
     }
 

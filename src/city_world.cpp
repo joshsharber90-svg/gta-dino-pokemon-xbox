@@ -1224,6 +1224,10 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
             // Double-sided reflective green OKC highway sign panel mounted on the overhead truss
             auto& b = buckets[static_cast<int>(StaticMatBucket::OkcSign)];
             float hw = 4.6f, hh = 1.05f;
+            // Square route shields (I-40, US-77: atlas region aspect ~1:1) must keep their true aspect
+            // instead of being stretched across the wide 9.2m x 2.1m guide-sign panel.
+            const float texAspect = ((u1 - u0) * 2048.0f) / std::max(1.0f, (v1 - v0) * 1536.0f);
+            if (texAspect < 1.6f) { hh = 1.35f; hw = hh * texAspect; }
             float sy = gy + kClearanceH + hh + 0.05f;
             float yaw = spansNSRoad ? 0.0f : 1.5708f;
             float c = std::cos(yaw), sn = std::sin(yaw);

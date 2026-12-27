@@ -155,5 +155,51 @@ ok("manifest_all_hashes_current", not stale, ",".join(stale))
 ok("companion_stance_tag_right_aligned", "compTag" in hud and "compAvail - tagW" in hud)
 ok("v42_citizens_preserved", "m_citizenModels[6]" in cwh and all(os.path.exists(os.path.join(ROOT, "assets/models", c)) for c in ["citizen_male_casual_01.glb", "officer_male_police_01.glb"]))
 
+
+print("=== v4.2.0 Game Reviewer blocker + polish regression checks ===")
+def body(src, sig):
+    i = src.find(sig)
+    if i < 0: return ""
+    j = src.find("\n}\n", i)
+    return src[i:j]
+
+leave = body(gc, "void GameplayState::LeavePokemonBattle(")
+exitf = body(gc, "void GameplayState::ExitInstancedArena(")
+restore_i = leave.find("RestoreBenchedPokemonDinos(p)")
+clear_i = leave.find("p.pkInBattle = false;")
+ok("benched_restore_before_clear_pkInBattle", 0 <= restore_i < clear_i, "restore@%d clear@%d" % (restore_i, clear_i))
+uncond = any(l.startswith("    RestoreBenchedPokemonDinos(p);") for l in exitf.splitlines())
+ok("exit_arena_unconditionally_restores_benched", uncond)
+rb = body(gc, "void GameplayState::RestoreBenchedPokemonDinos(")
+ok("restore_uses_ground_height", "d.pos.y < -20.0f" in rb and "physics::GetTerrainHeight" in rb)
+
+r6s = gc.find("case 6:", gc.find("void GameplayState::HandlePokemonMenuInput("))
+r6 = gc[r6s:gc.find("case 7:", r6s)]
+ok("prep_row6_no_pvp_dead_end", "!pk.pvp" not in r6 and "p.pkInBattle && pk.active" in r6)
+ok("prep_row6_returns_to_post_battle", "p.menu = MenuMode::PokemonBetween" in r6 and "pk.phase == 5 || p.pkPrepReturn == 1" in r6)
+ok("prep_row6_label_matches", "BACK TO POST-BATTLE" in hud)
+
+hpm = body(gc, "void GameplayState::HandlePokemonMenuInput(")
+ok("menu_button_pauses_pokemon_battle", "in.btnMenu && (p.menu == MenuMode::PokemonBattle" in hpm and "p.pkPauseReturn = p.menu;" in hpm and "p.menu = MenuMode::Pause;" in hpm)
+res = body(gc, "void GameplayState::ResumeFromPauseMenu(")
+ok("resume_returns_to_pokemon_menu", "p.menu = back;" in res and "MenuMode::PokemonBetween" in res)
+ok("pause_resume_paths_use_restore", gc.count("ResumeFromPauseMenu(p)") >= 3, str(gc.count("ResumeFromPauseMenu(p)")))
+ff = body(gc, "void GameplayState::ForfeitPokemonBattle(")
+ok("pause_leave_forfeits_pokemon_battle", "ForfeitPokemonBattle(p, audio);" in gc and "LeavePokemonBattle(p, audio);" in ff)
+ok("forfeit_moves_remaining_to_between", "pk.phase = 5;" in ff and "o.menu = MenuMode::PokemonBetween" in ff)
+ok("pause_menu_forfeit_label", "FORFEIT / LEAVE POKEMON BATTLE" in hud)
+ok("hud_pause_hint_boxless", "MENU: PAUSE / FORFEIT" in hud)
+p5s = gc.find("pk.phase = 5;\n            for (auto& p : players)")
+p5 = gc[p5s:p5s + 900]
+ok("phase5_transitions_spectators", p5s >= 0 and "if (!p.pkInBattle) continue;" in p5 and "p.pkSide >= 0" not in p5 and "MenuMode::PokemonBetween" in p5, "p5@%d" % p5s)
+
+ok("hp_armor_line_fitted_4p", 'DrawTextFitted(bx, barY + 16, bw, tsc * 0.70f, "HP "' in hud and 'DrawText(bx, barY + 16, tsc * 0.70f, "HP "' not in hud)
+gs = cw.find("auto addOverheadGantry")
+gb = cw[gs:cw.find("addOverheadGantry(  45.0f", gs)]
+ok("gantry_square_shield_aspect", "texAspect < 1.6f" in gb and "hw = hh * texAspect" in gb)
+back_s = gc.find("auto back = [&]()")
+back_b = gc[back_s:gc.find("};", back_s)]
+ok("trainer_prep_cancel_removes_rental", "if (!p.pkInBattle) RemoveRentalDinos(p);" in back_b)
+
 print()
 print("SUMMARY: " + ("ALL PASSED" if not fails else "%d FAILED: " % len(fails) + ", ".join(fails)))

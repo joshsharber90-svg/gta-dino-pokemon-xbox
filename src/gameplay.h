@@ -944,6 +944,7 @@ struct PlayerState
     int   pkSide = -1;              // 0 = west platform trainer, 1 = east platform trainer, -1 = spectator
     int   pkPrepDino = 0;           // Trainer Prep selected party dino
     int   pkPrepReturn = 0;         // 0 = mode select, 1 = between battles, 2 = close to world
+    MenuMode pkPauseReturn = MenuMode::None; // v4.2.0 Pokemon menu to restore when resuming from Pause
     int   pkRivalWins = 0;          // progressive OKC rival ladder progress (persisted)
     int   pkBattleWins = 0;         // total Pokemon-style wins (persisted)
 };
@@ -1408,6 +1409,9 @@ public:
     void UpdatePokemonBattle(float dt, int activePlayers, AudioEngine& audio);
     void HandlePokemonMenuInput(PlayerState& p, const PlayerInputState& in, AudioEngine& audio);
     void LeavePokemonBattle(PlayerState& p, AudioEngine& audio);
+    void ForfeitPokemonBattle(PlayerState& p, AudioEngine& audio); // v4.2.0 pause-menu forfeit / leave during a Pokemon battle
+    void ResumeFromPauseMenu(PlayerState& p);                     // v4.2.0 resume returns to the Pokemon battle menu it paused from
+    void RestoreBenchedPokemonDinos(PlayerState& p);              // v4.2.0 bring underground (y=-60) benched party dinos back to city ground
     void RemoveRentalDinos(PlayerState& p);
     int  PkSideOfPlayer(const PlayerState& p) const;
     XMFLOAT3 PkPlatformStandPos(int side) const;

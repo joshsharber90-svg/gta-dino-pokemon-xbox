@@ -848,7 +848,7 @@ void HudRenderer::DrawMenuOverlay(
             prepRow(mx + 16, yy, mw - 32, p.menuCursor == 3, std::string("ARMOR < ") + GameplayState::PkArmorName(d.battleArmor) + " >   UNLOCKED T" + std::to_string(d.armorUnlocked) + (d.armorUnlocked < 3 ? "   A: BUY NEXT ($" + std::to_string(GameplayState::PkArmorCost(d.armorUnlocked + 1)) + ")" : ""), tsc); yy += st;
             prepRow(mx + 16, yy, mw - 32, p.menuCursor == 4, std::string("SPECIAL ABILITY < ") + gp.PkAbilityName(d.speciesIdx, d.abilitySlot) + " >   A: UNLOCK NEXT", tsc); yy += st;
             prepRow(mx + 16, yy, mw - 32, p.menuCursor == 5, std::string("MOUNTED WEAPON < ") + GameplayState::PkWeaponName(d.weaponSlot) + " >   A: UNLOCK NEXT", tsc); yy += st;
-            prepRow(mx + 16, yy, mw - 32, p.menuCursor == 6, (gp.pk.active && p.pkInBattle) ? "BACK TO BATTLE" : "START POKEMON-STYLE DINO BATTLE", tsc); yy += st;
+            prepRow(mx + 16, yy, mw - 32, p.menuCursor == 6, (p.pkInBattle && gp.pk.active) ? ((gp.pk.phase == 5 || p.pkPrepReturn == 1) ? "BACK TO POST-BATTLE" : "BACK TO BATTLE") : (p.pkInBattle ? "LEAVE ARENA" : "START POKEMON-STYLE DINO BATTLE"), tsc); yy += st;
             prepRow(mx + 16, yy, mw - 32, p.menuCursor == 7, "BACK", tsc);
             DrawText(mx + 22, my + mh - 26, tsc * 0.60f, "UP/DN: PICK   LT/RT: CHANGE DINO / EQUIP   A: TRAIN / BUY   B: BACK", { 0.95f, 0.92f, 0.65f, 1 });
             return;
@@ -870,7 +870,7 @@ void HudRenderer::DrawMenuOverlay(
                 float barY = by + 58;
                 DrawRect(bx, barY, bw, 12, { 0.10f, 0.10f, 0.12f, 0.75f });
                 DrawRect(bx, barY, bw * frac, 12, frac > 0.5f ? XMFLOAT4{ 0.25f, 0.90f, 0.35f, 1 } : (frac > 0.2f ? XMFLOAT4{ 0.95f, 0.80f, 0.20f, 1 } : XMFLOAT4{ 0.95f, 0.25f, 0.20f, 1 }));
-                DrawText(bx, barY + 16, tsc * 0.70f, "HP " + std::to_string(static_cast<int>(b.hp)) + "/" + std::to_string(static_cast<int>(b.maxHp)) + "   " + GameplayState::PkArmorName(b.armor), { 0.92f, 0.95f, 1.0f, 1 });
+                DrawTextFitted(bx, barY + 16, bw, tsc * 0.70f, "HP " + std::to_string(static_cast<int>(b.hp)) + "/" + std::to_string(static_cast<int>(b.maxHp)) + "   " + GameplayState::PkArmorName(b.armor), { 0.92f, 0.95f, 1.0f, 1 });
                 int alive = 0; for (const auto& t : side.team) if (!t.fainted) ++alive;
                 DrawText(bx, barY + 38, tsc * 0.66f, "PARTY " + std::to_string(alive) + "/" + std::to_string(side.team.size()), { 0.80f, 0.88f, 1.0f, 1 });
             }
@@ -893,6 +893,12 @@ void HudRenderer::DrawMenuOverlay(
                 DrawText(dx, dy, tsc * (dn.crit ? 1.6f : 1.35f), "-" + std::to_string(dn.amount), dn.crit ? XMFLOAT4{ 1.0f, 0.45f, 0.20f, 1 } : XMFLOAT4{ 1.0f, 0.95f, 0.55f, 1 });
                 if (!dn.label.empty()) DrawText(dx - 20, dy + 34, tsc * 0.75f, dn.label, { 1.0f, 0.70f, 0.35f, 1 });
             }
+        }
+        if ((p.menu == MenuMode::PokemonBattle || p.menu == MenuMode::PokemonSwitch || p.menu == MenuMode::PokemonBetween) && p.pkInBattle)
+        {
+            const std::string pkPauseHint = "MENU: PAUSE / FORFEIT";
+            const float hsc = compact ? 1.24f : 1.30f;
+            DrawText(vp.x + 22.0f, vp.y + vp.h - 30.0f, hsc, pkPauseHint, { 0.92f, 0.94f, 0.98f, 0.85f });
         }
         if (p.menu == MenuMode::PokemonBattle && gp.pk.active && p.pkSide >= 0 && gp.pk.phase == 1)
         {
@@ -1154,7 +1160,7 @@ void HudRenderer::DrawMenuOverlay(
         y += step * 1.12f;
         int rowOff = 0;
         drawRow(0, y, "RESUME GAME"); y += step * 0.84f;
-        if (p.inInstancedArena) { drawRow(1, y, "LEAVE BATTLE ARENA (RETURN TO OKC)"); y += step * 0.84f; rowOff = 1; }
+        if (p.inInstancedArena) { drawRow(1, y, p.pkInBattle ? "FORFEIT / LEAVE POKEMON BATTLE (RETURN TO OKC)" : "LEAVE BATTLE ARENA (RETURN TO OKC)"); y += step * 0.84f; rowOff = 1; }
         else if (p.inInteriorSlot >= 0) { drawRow(1, y, "LEAVE BUILDING (RETURN TO OKC)"); y += step * 0.84f; rowOff = 1; }
         drawRow(1 + rowOff, y, "SAVE GAME NOW"); y += step * 0.84f;
         drawRow(2 + rowOff, y, "CHECK WI-FI CONTENT UPDATES"); y += step * 0.84f;
