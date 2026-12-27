@@ -1421,32 +1421,19 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
             }
         }
 
-        // 4) Dense GTA 6-Level Tree Canopies & Shrubbery Everywhere (2,400+ trees & bushes, 0 road/building overlap!)
+        // 4) Dense Real Artist-Made CC0 3D Trees & Shrubbery Everywhere (ZERO boxy/cube placeholder canopies!)
+        // Uses ONLY Poly Haven CC0 tree_oak.glb, tree_pine.glb & bush.glb in m_worldProps with crisp frustum + split-screen LOD culling for locked 60 FPS!
         uint32_t treeSeed = 0x4106C17Au;
         auto nextRand = [&]() -> float {
             treeSeed = treeSeed * 1664525u + 1013904223u;
             return float((treeSeed >> 8) & 0xFFFFu) / 65535.0f;
         };
-        auto addLushCanopyBatch = [&](float tx, float ty, float tz, float sc, bool isBush) {
-            if (isBush)
-            {
-                AddBatchedBox(buckets, StaticMatBucket::Foliage, { tx, ty + 0.85f * sc, tz }, { 2.6f * sc, 1.7f * sc, 2.5f * sc }, false);
-                AddBatchedBox(buckets, StaticMatBucket::Foliage, { tx + 0.8f * sc, ty + 0.65f * sc, tz - 0.5f * sc }, { 1.9f * sc, 1.3f * sc, 2.0f * sc }, false);
-            }
-            else
-            {
-                AddBatchedBox(buckets, StaticMatBucket::Bark, { tx, ty + 2.4f * sc, tz }, { 0.65f * sc, 4.8f * sc, 0.65f * sc }, false);
-                AddBatchedBox(buckets, StaticMatBucket::Foliage, { tx, ty + 5.6f * sc, tz }, { 5.4f * sc, 3.4f * sc, 5.2f * sc }, false);
-                AddBatchedBox(buckets, StaticMatBucket::Foliage, { tx + 0.9f * sc, ty + 7.2f * sc, tz - 0.6f * sc }, { 3.8f * sc, 2.6f * sc, 3.8f * sc }, false);
-            }
-        };
-
         int denseTreesPlaced = 0;
-        // A. Street-lining sidewalk trees & shrubs along every OKC arterial & avenue
+        // A. Street-lining real CC0 3D sidewalk trees & shrubs along all 15 OKC arterials
         for (int r = 0; r < 15; ++r)
         {
             float roadPos = kOkcRoads[r];
-            for (float along = -640.0f; along <= 640.0f; along += 22.0f)
+            for (float along = -640.0f; along <= 640.0f; along += 28.0f)
             {
                 for (int side = -1; side <= 1; side += 2)
                 {
@@ -1455,49 +1442,44 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
                     if (!nearAnyRoad(tx, tz, 10.6f) && !insideAnyBuilding(tx, tz, 2.6f) && std::fabs(tz - 268.0f) > 20.0f)
                     {
                         float gy = physics::GetTerrainHeight(tx, tz);
-                        float sc = 0.85f + nextRand() * 0.55f;
-                        WorldPropKind pk = (nextRand() < 0.62f) ? WorldPropKind::TreeOak : (nextRand() < 0.82f ? WorldPropKind::TreePine : WorldPropKind::Bush);
-                        if ((denseTreesPlaced % 3) == 0) m_worldProps.push_back({ { tx, gy, tz }, nextRand() * 6.283f, sc, pk });
-                        else addLushCanopyBatch(tx, gy, tz, sc * 0.96f, pk == WorldPropKind::Bush);
+                        float sc = 0.88f + nextRand() * 0.52f;
+                        WorldPropKind pk = (nextRand() < 0.62f) ? WorldPropKind::TreeOak : (nextRand() < 0.84f ? WorldPropKind::TreePine : WorldPropKind::Bush);
+                        m_worldProps.push_back({ { tx, gy, tz }, nextRand() * 6.283f, sc, pk });
                         denseTreesPlaced++;
                     }
-                    // Also along E-W road verges
                     float tx2 = along + (nextRand() - 0.5f) * 4.5f;
                     float tz2 = roadPos + side * 12.6f;
                     if (!nearAnyRoad(tx2, tz2, 10.6f) && !insideAnyBuilding(tx2, tz2, 2.6f) && std::fabs(tz2 - 268.0f) > 20.0f)
                     {
                         float gy = physics::GetTerrainHeight(tx2, tz2);
-                        float sc = 0.82f + nextRand() * 0.52f;
-                        WorldPropKind pk = (nextRand() < 0.58f) ? WorldPropKind::TreeOak : (nextRand() < 0.80f ? WorldPropKind::TreePine : WorldPropKind::Bush);
-                        if ((denseTreesPlaced % 3) == 0) m_worldProps.push_back({ { tx2, gy, tz2 }, nextRand() * 6.283f, sc, pk });
-                        else addLushCanopyBatch(tx2, gy, tz2, sc * 0.96f, pk == WorldPropKind::Bush);
+                        float sc = 0.86f + nextRand() * 0.50f;
+                        WorldPropKind pk = (nextRand() < 0.60f) ? WorldPropKind::TreeOak : (nextRand() < 0.82f ? WorldPropKind::TreePine : WorldPropKind::Bush);
+                        m_worldProps.push_back({ { tx2, gy, tz2 }, nextRand() * 6.283f, sc, pk });
                         denseTreesPlaced++;
                     }
                 }
             }
         }
-
-        // B. Dense Yard, Park (Scissortail + Myriad), Block-Gap & Oklahoma Riverbank Canopies
-        for (float gx = -645.0f; gx <= 645.0f; gx += 18.5f)
+        // B. Dense real CC0 3D trees & bushes filling yards, Scissortail Park, Myriad Botanical Gardens & Oklahoma River banks
+        for (float gx = -645.0f; gx <= 645.0f; gx += 26.0f)
         {
-            for (float gz = -645.0f; gz <= 645.0f; gz += 18.5f)
+            for (float gz = -645.0f; gz <= 645.0f; gz += 26.0f)
             {
-                float tx = gx + (nextRand() - 0.5f) * 11.0f;
-                float tz = gz + (nextRand() - 0.5f) * 11.0f;
+                float tx = gx + (nextRand() - 0.5f) * 14.0f;
+                float tz = gz + (nextRand() - 0.5f) * 14.0f;
                 if (nearAnyRoad(tx, tz, 11.8f)) continue;
                 if (insideAnyBuilding(tx, tz, 2.8f)) continue;
-                if (std::fabs(tz - 268.0f) < 19.0f) continue; // inside river water
+                if (std::fabs(tz - 268.0f) < 19.0f) continue;
                 if (physics::Dist2D({ tx, 0, tz }, gp.arenaCenter) < gp.arenaRadius + 16.0f) continue;
                 bool isParkOrBank = (std::fabs(tz - 268.0f) < 38.0f) ||
                                     (physics::Dist2D({ tx, 0, tz }, { -45.0f, 0, 45.0f }) < 64.0f) ||
                                     (physics::Dist2D({ tx, 0, tz }, { -195.0f, 0, 140.0f }) < 74.0f);
-                if (!isParkOrBank && nextRand() > 0.68f) continue;
+                if (!isParkOrBank && nextRand() > 0.65f) continue;
                 float gy = physics::GetTerrainHeight(tx, tz);
-                float sc = (isParkOrBank ? 1.05f : 0.85f) + nextRand() * 0.68f;
+                float sc = (isParkOrBank ? 1.05f : 0.88f) + nextRand() * 0.62f;
                 bool isBush = (nextRand() < 0.34f);
                 WorldPropKind pk = isBush ? WorldPropKind::Bush : (nextRand() < 0.66f ? WorldPropKind::TreeOak : WorldPropKind::TreePine);
-                if ((denseTreesPlaced % 4) == 0) m_worldProps.push_back({ { tx, gy, tz }, nextRand() * 6.283f, sc, pk });
-                else addLushCanopyBatch(tx, gy, tz, sc * 1.02f, isBush);
+                m_worldProps.push_back({ { tx, gy, tz }, nextRand() * 6.283f, sc, pk });
                 denseTreesPlaced++;
             }
         }
@@ -2525,8 +2507,8 @@ void CityWorld::Draw(
             bool isBush = (wp.kind == WorldPropKind::Bush);
             float maxD = shadowPass
                 ? (isTree ? (splitN >= 2 ? 48.0f : 72.0f) : (splitN >= 2 ? 24.0f : 36.0f))
-                : (isTree ? (splitN >= 3 ? 95.0f : (splitN == 2 ? 120.0f : 155.0f))
-                          : (isBush ? (splitN >= 3 ? 54.0f : (splitN == 2 ? 70.0f : 95.0f))
+                : (isTree ? (splitN >= 3 ? 95.0f : (splitN == 2 ? 125.0f : 165.0f))
+                          : (isBush ? (splitN >= 3 ? 55.0f : (splitN == 2 ? 72.0f : 95.0f))
                                     : (splitN >= 3 ? 48.0f : (splitN == 2 ? 60.0f : 78.0f))));
             if (!IsInViewCone(cc, wp.pos, maxD, 12.0f)) continue;
             XMMATRIX tilt = XMMatrixIdentity();

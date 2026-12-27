@@ -66,6 +66,10 @@ struct GltfAnimation
 {
     std::string name;
     float duration = 0.0f;
+    bool isLocomotionClip = false;
+    bool hasHipsYBounds = false;
+    float hipsMinY = 0.0f;
+    float hipsMeanY = 0.0f;
     std::vector<GltfAnimChannel> channels;
 };
 

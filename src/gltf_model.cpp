@@ -482,6 +482,25 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
             }
             da.channels.push_back(std::move(dc));
         }
+        // v4.1.0: Classify Walk/Run clips ONLY (never Idle/Ride/Fall/Climb) and compute per-clip Hips Y bounds so damping never lifts feet or saddles!
+        std::string lowName = da.name;
+        for (char& ch : lowName) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+        da.isLocomotionClip = (lowName.find("walk") != std::string::npos || lowName.find("run") != std::string::npos);
+        for (const auto& ch : da.channels)
+        {
+            if (ch.path != AnimPath::Translation || ch.targetNode < 0 || ch.targetNode >= static_cast<int>(m_nodes.size())) continue;
+            const std::string& nn = m_nodes[ch.targetNode].name;
+            if (nn != "Hips" && nn != "mixamorig:Hips") continue;
+            size_t nKeys = ch.values.size() / 3;
+            if (nKeys > 0)
+            {
+                float mn = 1e9f, sum = 0.0f;
+                for (size_t k = 0; k < nKeys; ++k) { float yv = ch.values[k * 3 + 1]; mn = std::min(mn, yv); sum += yv; }
+                da.hipsMinY = mn;
+                da.hipsMeanY = sum / static_cast<float>(nKeys);
+                da.hasHipsYBounds = true;
+            }
+        }
     }
 
     cgltf_free(data);
@@ -546,9 +565,9 @@ void GltfModel::UpdateAnimation(int animIndex, float timeSec)
             const float* a = &ch.values[i0 * 3];
             const float* b = &ch.values[i1 * 3];
             float ty = a[1] + (b[1] - a[1]) * alpha;
-            // v4.1.0: Smooth out exaggerated vertical Hips hop in humanoid Run/Walk clips so running feels grounded, not jumpy
-            if (node.name == "Hips" || node.name == "mixamorig:Hips")
-                ty = node.baseT.y + (ty - node.baseT.y) * 0.38f;
+            // v4.1.0: Damp upward Hips bounce ONLY in Walk/Run clips anchored at clip's own hipsMinY so lowest foot stays 100% grounded (0.0cm lift) and Idle/Ride are untouched!
+            if (anim.isLocomotionClip && anim.hasHipsYBounds && (node.name == "Hips" || node.name == "mixamorig:Hips"))
+                ty = anim.hipsMinY + (ty - anim.hipsMinY) * 0.45f;
             node.animT = { a[0] + (b[0] - a[0]) * alpha, ty, a[2] + (b[2] - a[2]) * alpha };
         }
         else if (ch.path == AnimPath::Scale)

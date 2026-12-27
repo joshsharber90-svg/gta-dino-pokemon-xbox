@@ -296,10 +296,29 @@ void HudRenderer::DrawRect(float x, float y, float w, float h, const XMFLOAT4& c
     PushQuad(x, y, x + w, y + h, 122.0f / 128.0f, 58.0f / 64.0f, 126.0f / 128.0f, 62.0f / 64.0f, color);
 }
 
+void HudRenderer::DrawTextFitted(float x, float y, float maxWidthPx, float scale, const std::string& text, const XMFLOAT4& color)
+{
+    float effScale = EffectiveTextScale(scale);
+    float adv = 6.5f * effScale;
+    if (maxWidthPx <= adv * 3.0f || text.empty()) return;
+    int maxChars = static_cast<int>(std::floor(maxWidthPx / adv));
+    if (static_cast<int>(text.size()) <= maxChars)
+    {
+        DrawText(x, y, effScale, text, color);
+        return;
+    }
+    if (maxChars <= 3)
+    {
+        DrawText(x, y, effScale, text.substr(0, static_cast<size_t>(std::max(1, maxChars))), color);
+        return;
+    }
+    DrawText(x, y, effScale, text.substr(0, static_cast<size_t>(maxChars - 3)) + "...", color);
+}
+
 void HudRenderer::DrawText(float x, float y, float scale, const std::string& text, const XMFLOAT4& color)
 {
     // v4.1.0: Boxless GTA V-style TV-readable text (>=1.24f min scale) with crisp 4-way dark outline + drop shadow!
-    float effScale = std::max(scale, 1.24f);
+    float effScale = EffectiveTextScale(scale);
     float cx = x;
     float adv = 6.5f * effScale;
     float gw = 7.0f * effScale;
@@ -521,11 +540,10 @@ void HudRenderer::DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, c
         float gY = my + mapSize + 6.0f;
         if (gY + gH < vp.y + vp.h - 38.0f)
         {
-            DrawRect(mx - 3, gY, mapSize + 6, gH, { 0.04f, 0.08f, 0.16f, 0.86f });
-            DrawRect(mx - 3, gY, 3.5f, gH, { 0.18f, 0.64f, 1.00f, 1.0f });
-            DrawText(mx + 5, gY + 3, gSc, p.gpsTurnText, { 0.94f, 0.98f, 1.0f, 1.0f });
+            // v4.1.0: Boxless GTA V GPS readout strictly fitted within minimap width (zero overflow in 3P/4P!)
+            DrawTextFitted(mx, gY + 1, mapSize, gSc, p.gpsTurnText, { 0.94f, 0.98f, 1.0f, 1.0f });
             if (!p.currentStreetName.empty())
-                DrawText(mx + 5, gY + 14, gSc * 0.78f, p.currentStreetName, { 0.56f, 0.82f, 1.0f, 0.95f });
+                DrawTextFitted(mx, gY + 14, mapSize, gSc, p.currentStreetName, { 0.56f, 0.82f, 1.0f, 0.95f });
         }
     }
 
@@ -1087,10 +1105,8 @@ void HudRenderer::DrawPlayerViewportHud(
     if (p.drivingVehicleIdx >= 0) modeTag = "DRIVING";
     else if (mounted) modeTag = "RIDING " + SafeSpecies(gp, p.dinos[p.ridingDinoIdx].speciesIdx).name;
     std::string hdr = "P" + std::to_string(p.playerIndex + 1) + " - " + modeTag + "  $" + std::to_string(p.coins);
-    float hdrSc = sc * (splitMode ? 0.66f : 0.76f);
-    float hdrEst = static_cast<float>(hdr.size()) * 6.3f * hdrSc;
-    if (hdrEst > panelW - 18.0f && hdrEst > 1.0f) hdrSc *= ((panelW - 18.0f) / hdrEst);
-    DrawText(vp.x + pad + 10, vp.y + pad + 5, hdrSc, hdr, { 0.98f, 0.92f, 0.52f, 0.98f });
+    float hdrSc = EffectiveTextScale(sc * (splitMode ? 0.66f : 0.76f));
+    DrawTextFitted(vp.x + pad + 10, vp.y + pad + 5, panelW - 18.0f, hdrSc, hdr, { 0.98f, 0.92f, 0.52f, 0.98f });
 
     float barW = panelW - 52.0f;
     float hpFrac = std::clamp(p.hp / std::max(p.maxHp, 1.0f), 0.0f, 1.0f);
@@ -1208,7 +1224,7 @@ void HudRenderer::DrawPlayerViewportHud(
             float boxH = 44.0f;
             float wx = vp.x + vp.w - 16.0f - boxW;
             float wy = vp.y + ((p.wantedStars > 0) ? 66.0f : 14.0f);
-            DrawRect(wx, wy, boxW, boxH, { 0.03f, 0.05f, 0.09f, 0.72f });
+            // v4.1.0: Boxless GTA V ammo readout (no dark rectangle panel behind ammo counter!)
             // Minimalist geometric weapon silhouette badge on left of pill
             DrawRect(wx + 10.0f, wy + 15.0f, 24.0f, 6.0f, { 0.92f, 0.95f, 1.0f, 0.95f });
             DrawRect(wx + 13.0f, wy + 20.0f, 7.0f, 11.0f, { 0.85f, 0.88f, 0.94f, 0.95f });
@@ -1232,11 +1248,10 @@ void HudRenderer::DrawPlayerViewportHud(
             float ndcY = XMVectorGetY(clip) / w;
             float sx = vp.x + (ndcX * 0.5f + 0.5f) * vp.w;
             float sy = vp.y + (0.5f - ndcY * 0.5f) * vp.h;
-            float bw = static_cast<float>(p.promptText.size()) * 6.5f * sc + 20.0f;
+            float bw = std::min(vp.w - 32.0f, MeasureTextWidth(p.promptText, sc) + 12.0f);
             sx = std::clamp(sx - bw * 0.5f, vp.x + 12.0f, vp.x + vp.w - bw - 12.0f);
             sy = std::clamp(sy - 26.0f, vp.y + 40.0f, vp.y + vp.h - 48.0f);
-            DrawRect(sx, sy, bw, 28.0f, { 0.05f, 0.09f, 0.14f, 0.86f });
-            DrawText(sx + 10, sy + 7, sc, p.promptText, { 1.0f, 0.94f, 0.52f, 1.0f });
+            DrawTextFitted(sx + 6, sy + 7, bw - 12.0f, sc, p.promptText, { 1.0f, 0.94f, 0.52f, 1.0f });
         }
     }
 
@@ -1367,14 +1382,12 @@ void HudRenderer::DrawPlayerViewportHud(
             std::string mLine = compactSplit
                 ? (st->objective + " (" + std::to_string(gp.careerProgress) + "/" + std::to_string(st->targetCount) + ") " + std::to_string(distM) + "M")
                 : (chTitle + "  |  " + st->objective + " (" + std::to_string(gp.careerProgress) + "/" + std::to_string(st->targetCount) + ") " + std::to_string(distM) + "M");
-            float mSc = sc * (compactSplit ? 0.70f : 0.82f);
-            float estW = static_cast<float>(mLine.size()) * 6.3f * mSc + 24.0f;
-            if (estW > availW && estW > 1.0f) mSc *= (availW / estW);
-            float mwB = std::min(availW, static_cast<float>(mLine.size()) * 6.3f * mSc + 24.0f);
-            float mxB = placeBelowHp ? (vp.x + pad) : (leftSafe + (gapW - mwB) * 0.5f);
+            float mSc = EffectiveTextScale(sc * (compactSplit ? 0.70f : 0.82f));
+            float textMaxW = std::max(80.0f, availW - 16.0f);
+            float mwB = std::min(availW, MeasureTextWidth(mLine, mSc) + 16.0f);
+            float mxB = placeBelowHp ? (vp.x + pad) : (leftSafe + std::max(0.0f, (gapW - mwB) * 0.5f));
             float myB = placeBelowHp ? (vp.y + pad + panelH + 10.0f) : (vp.y + 10.0f);
-            float bh = compactSplit ? 22.0f : 26.0f;
-            DrawText(mxB + 10.0f, myB + (compactSplit ? 4.0f : 5.0f), mSc, mLine, { 1.0f, 0.92f, 0.56f, 1.0f });
+            DrawTextFitted(mxB + 8.0f, myB + (compactSplit ? 4.0f : 5.0f), textMaxW, mSc, mLine, { 1.0f, 0.92f, 0.56f, 1.0f });
         }
 
         // v4.0.0: Pack Scent HUD readout (nearest rare egg / cash stash distance & compass bearing while active!)
@@ -1408,10 +1421,10 @@ void HudRenderer::DrawPlayerViewportHud(
                 scentTxt += "SCANNING OKC...";
             }
             float sSc = sc * (vp.w < 1020.0f ? 0.66f : 0.74f);
-            float swP = std::min(vp.w * 0.56f, static_cast<float>(scentTxt.size()) * 6.2f * sSc + 20.0f);
+            float swP = vp.w * 0.56f;
             float sxP = vp.x + 14.0f;
             float syP = vp.y + vp.h - 88.0f;
-            DrawRect(sxP, syP, swP, 20.0f, { 0.14f, 0.11f, 0.02f, 0.86f });
+            (void)swP;
             DrawRect(sxP, syP, 3.0f, 20.0f, { 1.0f, 0.88f, 0.22f, 1.0f });
             DrawText(sxP + 8.0f, syP + 4.0f, sSc, scentTxt, { 1.0f, 0.94f, 0.55f, 1.0f });
         }

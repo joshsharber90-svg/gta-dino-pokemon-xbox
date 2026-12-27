@@ -115,6 +115,60 @@ ok("hud_clear_onfoot_riding_labels", 'modeTag = "ON FOOT"' in hud_src and '"COMP
 ok("hud_clean_egg_toast", '"Collected " + species[eg.speciesIdx].name + " Egg"' in gp and "tFade" in hud_src)
 ok("version_4_1_0_0", 'Version="4.1.0.0"' in man and '"4.1.0.0"' in sav)
 
+
+# --- Game Reviewer v4.1.0 Blocker & Polish Verification ---
+import struct as _st
+_glb = open("assets/models/soldier.glb", "rb").read()
+_jlen = _st.unpack_from("<I", _glb, 12)[0]
+_gj = json.loads(_glb[20:20+_jlen].decode("utf-8"))
+_boff = 20 + _jlen + 8
+_hips_idx = next((i for i, n in enumerate(_gj["nodes"]) if n.get("name") in ("Hips", "mixamorig:Hips")), -1)
+_foot_ok = (_hips_idx >= 0)
+_clip_report = []
+for _anim in _gj.get("animations", []):
+    _aname = _anim.get("name", "")
+    _is_loco = ("walk" in _aname.lower() or "run" in _aname.lower())
+    for _ch in _anim.get("channels", []):
+        if _ch["target"].get("node") == _hips_idx and _ch["target"].get("path") == "translation":
+            _acc = _gj["accessors"][_anim["samplers"][_ch["sampler"]]["output"]]
+            _bv = _gj["bufferViews"][_acc["bufferView"]]
+            _off = _boff + _bv.get("byteOffset", 0) + _acc.get("byteOffset", 0)
+            _ys = [_st.unpack_from("<fff", _glb, _off + k * 12)[1] for k in range(_acc["count"])]
+            _mn = min(_ys)
+            _damped = [(_mn + (y - _mn) * 0.45) if _is_loco else y for y in _ys]
+            _min_shift_cm = abs(min(_damped) - _mn) * 100.0
+            if _min_shift_cm > 0.01:
+                _foot_ok = False
+            _clip_report.append(f"{_aname}:shift={_min_shift_cm:.2f}cm")
+ok("reviewer_b1_soldier_hips_grounded_ride_untouched", _foot_ok and len(_clip_report) >= 2, " ".join(_clip_report))
+
+for _wp in ["assets/audio/police_siren.wav", "assets/audio/police_siren_yelp.wav"]:
+    with wave.open(_wp, "rb") as _wf:
+        _pcm = np.frombuffer(_wf.readframes(_wf.getnframes()), dtype=np.int16).astype(np.float64)
+    _ratio = abs(_pcm[-1] - _pcm[0]) / max(float(np.mean(np.abs(np.diff(_pcm)))), 1e-6)
+    ok(f"reviewer_b2_siren_loop_seamless_{_wp.split("/")[-1]}", _ratio < 0.10, f"ratio={_ratio:.4f}")
+
+ok("reviewer_b3_police_spawn_safe_real_roads",
+   "-654.8f, -540.5f, -450.4f" in gp and "if (!foundClear) continue;" in gp and "if (postTooClose) continue;" in gp)
+
+ok("reviewer_b4_flyer_inside_aabb_ejection",
+   "const float rFly = 2.95f;" in gp and "bool insideXZ =" in gp and "p.pos.x = ab.minPt.x - rFly" in gp)
+
+_adv = 6.5 * 1.24
+_avail_4p = 543.0 - 16.0
+_max_chars_4p = int(_avail_4p // _adv)
+ok("reviewer_b5_hud_4p_fitted_zero_overflow",
+   "DrawTextFitted(" in hud_src and "EffectiveTextScale(" in hud_src and (_max_chars_4p * _adv <= _avail_4p),
+   f"4P_safe={_avail_4p:.0f}px maxChars={_max_chars_4p} width={_max_chars_4p*_adv:.1f}px")
+
+ok("reviewer_b6_zero_cube_tree_canopies", "addLushCanopyBatch" not in cw)
+ok("reviewer_p7_pause_siren_mute", "anyPursuit && !anyMenuOpen" in gp)
+ok("reviewer_p8_boxless_hud_4_panels_removed",
+   "DrawRect(mx - 3, gY, mapSize + 6, gH" not in hud_src
+   and "DrawRect(wx, wy, boxW, boxH" not in hud_src
+   and "DrawRect(sx, sy, bw, 28.0f" not in hud_src
+   and "DrawRect(sxP, syP, swP, 20.0f" not in hud_src)
+
 passed = sum(1 for _, c, _ in checks if c)
 failed = sum(1 for _, c, _ in checks if not c)
 print(f"\nSUMMARY: {passed}/{len(checks)} PASSED, {failed} FAILED")

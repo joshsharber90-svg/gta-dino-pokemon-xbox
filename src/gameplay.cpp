@@ -3126,17 +3126,18 @@ void GameplayState::UpdateWorldGameplay(
             pu.isCruiser = (existing % 2 == 0) || (p.wantedStars >= 3);
             pu.aimTimer = 1.1f;
             pu.burstLeft = 2;
-            static const float kRoadCoords[15] = { -720.0f, -630.0f, -540.0f, -450.0f, -360.0f, -270.0f, -180.0f, -90.0f, 0.0f, 90.0f, 180.0f, 270.0f, 360.0f, 450.0f, 540.0f };
-            // v4.1.0: Grounded road-only police spawning: >=48m from ALL players, y=groundY, verified clear of buildings & vehicles
-            float sx = p.pos.x, sz = p.pos.z;
-            float spawnRad = pu.isCruiser ? 2.2f : 0.75f;
+            // Exact 15 real OKC arterial road coordinates matching CityWorld & okc_layout.json
+            static const float kRoadCoords[15] = { -654.8f, -540.5f, -450.4f, -360.4f, -271.0f, -180.2f, -90.8f, 0.0f, 89.4f, 179.4f, 269.5f, 359.6f, 449.0f, 539.8f, 653.3f };
+            // v4.1.0: Grounded road-only police spawning: >=48m from ALL players, y=groundY, verified clear of buildings, vehicles & other police
+            float sx = 0.0f, sz = 0.0f;
+            float spawnRad = pu.isCruiser ? 2.4f : 0.85f;
             bool foundClear = false;
-            for (int attempt = 0; attempt < 8 && !foundClear; ++attempt)
+            for (int attempt = 0; attempt < 12 && !foundClear; ++attempt)
             {
-                float ang = static_cast<float>(existing + attempt) * 0.7854f + totalTime * 0.25f;
-                float dist = 75.0f + static_cast<float>(((existing + attempt) * 19) % 45); // 75..120m away on road
-                float cx = std::clamp(p.pos.x + std::cos(ang) * dist, -cfg.cityGridHalfExtent + 20.0f, cfg.cityGridHalfExtent - 20.0f);
-                float cz = std::clamp(p.pos.z + std::sin(ang) * dist, -cfg.cityGridHalfExtent + 20.0f, cfg.cityGridHalfExtent - 20.0f);
+                float ang = static_cast<float>(existing + attempt) * 0.5236f + totalTime * 0.25f;
+                float dist = 75.0f + static_cast<float>(((existing + attempt) * 19) % 55); // 75..130m away on road
+                float cx = std::clamp(p.pos.x + std::cos(ang) * dist, -640.0f, 640.0f);
+                float cz = std::clamp(p.pos.z + std::sin(ang) * dist, -640.0f, 640.0f);
                 if (((existing + attempt) & 1) == 0)
                 {
                     float bestR = kRoadCoords[0];
@@ -3149,6 +3150,7 @@ void GameplayState::UpdateWorldGameplay(
                     for (float r : kRoadCoords) if (std::fabs(r - cz) < std::fabs(bestR - cz)) bestR = r;
                     cz = bestR + 4.0f;
                 }
+                if (std::fabs(cz - 268.0f) < 22.0f) continue; // Keep clear of Oklahoma River water
                 bool tooClose = false;
                 for (int opi = 0; opi < activePlayers; ++opi)
                     if (physics::Dist2D({ cx, 0.0f, cz }, players[opi].pos) < 48.0f) { tooClose = true; break; }
@@ -3161,12 +3163,27 @@ void GameplayState::UpdateWorldGameplay(
                         cz + spawnRad > ab.minPt.z && cz - spawnRad < ab.maxPt.z)
                     { blocked = true; break; }
                 }
+                if (!blocked)
+                {
+                    for (const auto& vv : vehicles)
+                        if (!vv.wrecked && physics::Dist2D({ cx, 0.0f, cz }, vv.pos) < 6.0f) { blocked = true; break; }
+                }
+                if (!blocked)
+                {
+                    for (const auto& opu : policeUnits)
+                        if (opu.hp > 0.0f && physics::Dist2D({ cx, 0.0f, cz }, opu.pos) < 6.0f) { blocked = true; break; }
+                }
                 if (!blocked) { sx = cx; sz = cz; foundClear = true; }
             }
+            if (!foundClear) continue; // Never spawn on top of player if no clear road spot found!
             float spawnGroundY = physics::GetTerrainHeight(sx, sz);
             pu.pos = { sx, spawnGroundY, sz };
             pu.yaw = std::atan2(p.pos.x - pu.pos.x, p.pos.z - pu.pos.z);
             physics::ResolveCircleVsAABBs(pu.pos, pu.isCruiser ? 1.95f : 0.65f, colliders);
+            bool postTooClose = false;
+            for (int opi = 0; opi < activePlayers; ++opi)
+                if (physics::Dist2D(pu.pos, players[opi].pos) < 48.0f) { postTooClose = true; break; }
+            if (postTooClose) continue; // Re-verified >=48m after AABB pushout!
             pu.pos.y = physics::GetTerrainHeight(pu.pos.x, pu.pos.z);
             pu.hp = pu.isCruiser ? 150.0f : 80.0f;
             pu.sirenPhase = existing * 1.7f;
@@ -3577,7 +3594,9 @@ void GameplayState::UpdateWorldGameplay(
                 if (d < nearestCruiserDist) { nearestCruiserDist = d; anyPursuit = true; }
             }
         }
-        audio.UpdatePoliceSiren(anyPursuit, nearestCruiserDist, nearestCruiserDist < 38.0f, dt);
+        bool anyMenuOpen = false;
+        for (int pi = 0; pi < activePlayers; ++pi) if (players[pi].menu != MenuMode::None) { anyMenuOpen = true; break; }
+        audio.UpdatePoliceSiren(anyPursuit && !anyMenuOpen, anyMenuOpen ? 999.0f : nearestCruiserDist, nearestCruiserDist < 38.0f, dt);
     }
 
     // 4b. GTA 5 Pedestrian AI (walk, panic flee, tough fight-back, KO + coin drops, ground-stride sync)
@@ -8157,17 +8176,32 @@ void GameplayState::UpdatePlayer(
                 physics::ResolveDinoChainVsOBB(p.pos, p.yaw, std::clamp(colRad * 0.85f, 0.7f, 2.4f), false, p.animTime, pu.pos, pu.yaw, 1.02f, 2.38f);
             }
         }
-        // v4.1.0: Always push flying dinosaurs cleanly out of building walls at ANY flight speed (never clip into brick walls!)
+        // v4.1.0: Always push flying dinosaurs cleanly out of building walls at ANY speed (including slow/hovering & inside-AABB minimum-penetration ejection!)
         if (p.isFlying)
         {
+            const float rFly = 2.95f; // Wide wing-safe clearance radius for Pteranodon / Quetzalcoatlus
             for (const auto& ab : colliders)
             {
                 if (p.pos.y >= ab.maxPt.y - 0.85f || p.pos.y + 1.2f <= ab.minPt.y) continue;
+                bool insideXZ = (p.pos.x >= ab.minPt.x && p.pos.x <= ab.maxPt.x && p.pos.z >= ab.minPt.z && p.pos.z <= ab.maxPt.z);
+                if (insideXZ)
+                {
+                    // Center penetrated inside building AABB: compute shortest exit face and eject immediately + rFly!
+                    float dL = p.pos.x - ab.minPt.x;
+                    float dR = ab.maxPt.x - p.pos.x;
+                    float dB = p.pos.z - ab.minPt.z;
+                    float dF = ab.maxPt.z - p.pos.z;
+                    float m = std::min(std::min(dL, dR), std::min(dB, dF));
+                    if (m == dL)      { p.pos.x = ab.minPt.x - rFly; if (p.velX > 0.0f) p.velX = 0.0f; }
+                    else if (m == dR) { p.pos.x = ab.maxPt.x + rFly; if (p.velX < 0.0f) p.velX = 0.0f; }
+                    else if (m == dB) { p.pos.z = ab.minPt.z - rFly; if (p.velZ > 0.0f) p.velZ = 0.0f; }
+                    else              { p.pos.z = ab.maxPt.z + rFly; if (p.velZ < 0.0f) p.velZ = 0.0f; }
+                    continue;
+                }
                 float cx = std::clamp(p.pos.x, ab.minPt.x, ab.maxPt.x);
                 float cz = std::clamp(p.pos.z, ab.minPt.z, ab.maxPt.z);
                 float ddx = p.pos.x - cx, ddz = p.pos.z - cz;
                 float d2 = ddx * ddx + ddz * ddz;
-                float rFly = 1.65f;
                 if (d2 < rFly * rFly)
                 {
                     float d = std::sqrt(std::max(d2, 1e-6f));

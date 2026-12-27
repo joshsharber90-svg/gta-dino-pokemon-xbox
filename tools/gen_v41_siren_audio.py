@@ -70,7 +70,7 @@ def one_pole_lp(x, fc, sr=SR):
 def synthesize_whelen_siren(cycle_sec, num_cycles, f_low, f_high, rise_frac, seed=41):
     rng = np.random.default_rng(seed)
     # Render 1 extra cycle for reverb tail wrap-around so loop is 100% seamless
-    total_cycles = num_cycles + 1
+    total_cycles = num_cycles + 2
     n_cycle = int(round(cycle_sec * SR))
     n_total = n_cycle * total_cycles
     t = np.arange(n_total, dtype=np.float64) / SR
@@ -125,16 +125,25 @@ def synthesize_whelen_siren(cycle_sec, num_cycles, f_low, f_high, rise_frac, see
     wet = one_pole_lp(wet, 1900.0)
     mixed = sig * 0.76 + wet * 0.46
 
-    # Extract steady-state num_cycles (skipping first warmup cycle)
+    # Extract steady-state num_cycles aligned to nearest zero-slope / zero-crossing seam
     n_out = n_cycle * num_cycles
-    out = mixed[n_cycle:n_cycle + n_out].copy()
+    best_off = 0
+    best_d = 1e9
+    for off in range(-64, 65):
+        s0 = n_cycle + off
+        d = abs(mixed[s0 + n_out] - mixed[s0 + n_out - 1])
+        if d < best_d:
+            best_d = d
+            best_off = off
+    s0 = n_cycle + best_off
+    out = mixed[s0:s0 + n_out].copy()
 
-    # Seamless zero-click periodic crossfade at loop boundary (25 ms)
-    xf = int(0.025 * SR)
-    tail = mixed[n_cycle + n_out:n_cycle + n_out + xf] if (n_cycle + n_out + xf <= len(mixed)) else mixed[n_cycle:n_cycle + xf]
-    if len(tail) == xf:
-        w = np.linspace(0.0, 1.0, xf)
-        out[:xf] = out[:xf] * w + tail * (1.0 - w)
+    # v4.1.0: Seamless zero-click 120ms Hann overlap-add loop crossfade (seam_delta / mean_abs_step < 0.05!)
+    xf = min(int(0.120 * SR), n_out // 4)
+    tail = mixed[s0 + n_out:s0 + n_out + xf]
+    assert len(tail) == xf, "extra tail cycle missing"
+    w = 0.5 - 0.5 * np.cos(np.pi * np.arange(xf, dtype=np.float64) / float(xf))
+    out[:xf] = out[:xf] * w + tail * (1.0 - w)
 
     # Remove DC and normalize to -3.5 dBFS peak (~0.66) so it never clips in XAudio2
     out -= np.mean(out)

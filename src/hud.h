@@ -26,7 +26,10 @@ public:
     void BeginFrame(float screenW, float screenH);
 
     void DrawRect(float x, float y, float w, float h, const XMFLOAT4& color);
+    static float EffectiveTextScale(float scale) { return std::max(scale, 1.24f); }
+    static float MeasureTextWidth(const std::string& text, float scale) { return static_cast<float>(text.size()) * 6.5f * EffectiveTextScale(scale); }
     void DrawText(float x, float y, float scale, const std::string& text, const XMFLOAT4& color);
+    void DrawTextFitted(float x, float y, float maxWidthPx, float scale, const std::string& text, const XMFLOAT4& color);
 
     void DrawPlayerViewportHud(
         const ViewportRect& vp,
