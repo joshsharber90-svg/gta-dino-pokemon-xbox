@@ -32,6 +32,7 @@ struct DinoSpeciesDef
     bool  isPredator = false;
     bool  canFly = false;
     float saddleOffsetY = 2.2f;
+    float saddleScale = 1.0f;   // per-species saddle size multiplier from dinosaurs.json
     float saddleOffsetZ = 0.0f;
     float roarPitch = 1.0f;
     XMFLOAT3 tint = { 1.0f, 1.0f, 1.0f };

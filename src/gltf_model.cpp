@@ -1015,6 +1015,11 @@ void GltfModel::BuildBatches(ID3D11Device* device)
     };
     auto isWheelNodeName = [&](const std::string& nm) {
         std::string l = toLowerStr(nm);
+        // "steering_wheel" contains "wheel" but is cabin interior, not a road wheel.
+        if (l.find("steering") != std::string::npos || l.find("steer") != std::string::npos ||
+            l.find("dash") != std::string::npos || l.find("interior") != std::string::npos ||
+            l.find("cockpit") != std::string::npos)
+            return false;
         return l.find("wheel") != std::string::npos || l.find("tire") != std::string::npos ||
                l.find("tyre") != std::string::npos || l.find("_rim") != std::string::npos ||
                l.find("rim_") != std::string::npos || l.find("roda") != std::string::npos;
@@ -1065,6 +1070,8 @@ void GltfModel::BuildBatches(ID3D11Device* device)
     uint32_t pivCnt[6] = {};
     float doorFrontZ = vehCZ + vehL * 0.24f;
     float doorMaxZ = -1e9f;
+    float doorOuterX = 1e9f;
+    bool fallbackDoorBuilt = false;
 
     std::vector<BatchGroup> groups;
     std::vector<PbrVertex> shadowVerts;
@@ -1181,6 +1188,149 @@ void GltfModel::BuildBatches(ID3D11Device* device)
         }
     }
 
+    // v3.1.0 audit fix: only car_suv.glb has named door_lf/door_rf nodes, so every other car
+    // bound 0 vertices to driver-door bone 5 and its door never opened. For those cars, cut the
+    // left (driver-side) front door out of the body: triangles are clipped against the door-zone
+    // planes so the door panel separates cleanly (no stretched boundary triangles), and the
+    // inside pieces are bound to bone 5. Wheels (bones 1-4) are never touched.
+    if (useVehRig && pivCnt[5] == 0)
+    {
+        const float flZ = (pivCnt[1] > 0) ? pivSum[1].z / static_cast<float>(pivCnt[1]) : estFrontZ;
+        const float rlZ = (pivCnt[3] > 0) ? pivSum[3].z / static_cast<float>(pivCnt[3]) : estRearZ;
+        const float doorZFront = flZ - 0.55f;                 // just behind the front wheel arch
+        const float doorZRear  = flZ + 0.60f * (rlZ - flZ);   // near the B-pillar
+        const float doorYLow   = vMn.y + vehH * 0.24f;        // above the rocker sill
+        const float doorYHigh  = vMn.y + vehH * 0.93f;        // below the roofline
+        const float doorXCut   = vehCX - 0.58f * (vehW * 0.5f); // outer left shell only (no seats/steering)
+
+        struct ClipPlane { int axis; float value; bool keepLess; };
+        const ClipPlane planes[5] = {
+            { 0, doorXCut, true },
+            { 2, doorZRear, false },
+            { 2, doorZFront, true },
+            { 1, doorYLow, false },
+            { 1, doorYHigh, true },
+        };
+        auto coord = [](const PbrVertex& v, int axis) { return axis == 0 ? v.pos.x : (axis == 1 ? v.pos.y : v.pos.z); };
+        auto lerpV = [](const PbrVertex& a, const PbrVertex& b, float t) {
+            PbrVertex o = a;
+            o.pos = { a.pos.x + (b.pos.x - a.pos.x) * t, a.pos.y + (b.pos.y - a.pos.y) * t, a.pos.z + (b.pos.z - a.pos.z) * t };
+            o.normal = { a.normal.x + (b.normal.x - a.normal.x) * t, a.normal.y + (b.normal.y - a.normal.y) * t, a.normal.z + (b.normal.z - a.normal.z) * t };
+            o.uv = { a.uv.x + (b.uv.x - a.uv.x) * t, a.uv.y + (b.uv.y - a.uv.y) * t };
+            o.tangent = { a.tangent.x + (b.tangent.x - a.tangent.x) * t, a.tangent.y + (b.tangent.y - a.tangent.y) * t,
+                          a.tangent.z + (b.tangent.z - a.tangent.z) * t, a.tangent.w };
+            return o;
+        };
+        auto splitPoly = [&](const std::vector<PbrVertex>& in, const ClipPlane& pl,
+                             std::vector<PbrVertex>& inside, std::vector<PbrVertex>& outside) {
+            inside.clear(); outside.clear();
+            const size_t n = in.size();
+            for (size_t i = 0; i < n; ++i)
+            {
+                const PbrVertex& a = in[i];
+                const PbrVertex& b = in[(i + 1) % n];
+                const float da = coord(a, pl.axis) - pl.value;
+                const float db = coord(b, pl.axis) - pl.value;
+                const bool aIn = pl.keepLess ? (da <= 0.0f) : (da >= 0.0f);
+                const bool bIn = pl.keepLess ? (db <= 0.0f) : (db >= 0.0f);
+                (aIn ? inside : outside).push_back(a);
+                if (aIn != bIn)
+                {
+                    const float t = da / (da - db);
+                    PbrVertex m = lerpV(a, b, t);
+                    inside.push_back(m);
+                    outside.push_back(m);
+                }
+            }
+        };
+        auto emitPoly = [&](BatchGroup& g, const std::vector<PbrVertex>& poly, bool door, bool shadow) {
+            if (poly.size() < 3) return;
+            const uint32_t base = static_cast<uint32_t>(g.verts.size());
+            const uint32_t sbase = static_cast<uint32_t>(shadowVerts.size());
+            for (PbrVertex v : poly)
+            {
+                if (door)
+                {
+                    v.joints[0] = 5; v.joints[1] = v.joints[2] = v.joints[3] = 0;
+                    v.weights[0] = 1.0f; v.weights[1] = v.weights[2] = v.weights[3] = 0.0f;
+                    doorMaxZ = std::max(doorMaxZ, v.pos.z);
+                    doorOuterX = std::min(doorOuterX, v.pos.x);
+                    ++pivCnt[5];
+                }
+                g.verts.push_back(v);
+                if (shadow) shadowVerts.push_back(v);
+            }
+            for (size_t k = 1; k + 1 < poly.size(); ++k)
+            {
+                g.indices.push_back(base);
+                g.indices.push_back(base + static_cast<uint32_t>(k));
+                g.indices.push_back(base + static_cast<uint32_t>(k + 1));
+                if (shadow)
+                {
+                    shadowIndices.push_back(sbase);
+                    shadowIndices.push_back(sbase + static_cast<uint32_t>(k));
+                    shadowIndices.push_back(sbase + static_cast<uint32_t>(k + 1));
+                }
+            }
+        };
+
+        doorMaxZ = -1e9f;
+        for (auto& g : groups)
+        {
+            const bool shadow = !((g.materialIndex >= 0 && g.materialIndex < static_cast<int>(m_materials.size()))
+                                  ? m_materials[g.materialIndex].isTransparent : false);
+            // Rebuild this group (and its shadow slice) so clipped pieces stay consistent.
+            // Shadow vertices were appended in group order, so rebuild the whole shadow mesh after.
+            BatchGroup out;
+            out.materialIndex = g.materialIndex;
+            for (size_t t = 0; t + 2 < g.indices.size(); t += 3)
+            {
+                const PbrVertex& a = g.verts[g.indices[t]];
+                const PbrVertex& b = g.verts[g.indices[t + 1]];
+                const PbrVertex& c = g.verts[g.indices[t + 2]];
+                const bool body = a.joints[0] == 0 && b.joints[0] == 0 && c.joints[0] == 0;
+                const bool overlaps = body &&
+                    std::min({ a.pos.x, b.pos.x, c.pos.x }) <= doorXCut &&
+                    std::max({ a.pos.z, b.pos.z, c.pos.z }) >= doorZRear &&
+                    std::min({ a.pos.z, b.pos.z, c.pos.z }) <= doorZFront &&
+                    std::max({ a.pos.y, b.pos.y, c.pos.y }) >= doorYLow &&
+                    std::min({ a.pos.y, b.pos.y, c.pos.y }) <= doorYHigh;
+                if (!overlaps)
+                {
+                    const uint32_t base = static_cast<uint32_t>(out.verts.size());
+                    out.verts.push_back(a); out.verts.push_back(b); out.verts.push_back(c);
+                    out.indices.push_back(base); out.indices.push_back(base + 1); out.indices.push_back(base + 2);
+                    continue;
+                }
+                std::vector<PbrVertex> inside = { a, b, c };
+                std::vector<PbrVertex> pieceIn, pieceOut;
+                for (const ClipPlane& pl : planes)
+                {
+                    if (inside.size() < 3) break;
+                    splitPoly(inside, pl, pieceIn, pieceOut);
+                    emitPoly(out, pieceOut, false, false);
+                    inside = pieceIn;
+                }
+                emitPoly(out, inside, true, false);
+            }
+            g.verts.swap(out.verts);
+            g.indices.swap(out.indices);
+        }
+        // Rebuild shadow mesh from the updated opaque groups.
+        shadowVerts.clear();
+        shadowIndices.clear();
+        for (auto& g : groups)
+        {
+            const bool transparent = (g.materialIndex >= 0 && g.materialIndex < static_cast<int>(m_materials.size()))
+                                     ? m_materials[g.materialIndex].isTransparent : false;
+            if (transparent) continue;
+            const uint32_t sb = static_cast<uint32_t>(shadowVerts.size());
+            shadowVerts.insert(shadowVerts.end(), g.verts.begin(), g.verts.end());
+            for (uint32_t idx : g.indices) shadowIndices.push_back(sb + idx);
+        }
+        fallbackDoorBuilt = pivCnt[5] > 0;
+    }
+
     for (auto& g : groups)
     {
         GltfBatch b;
@@ -1215,7 +1365,9 @@ void GltfModel::BuildBatches(ID3D11Device* device)
                 m_vehPivots[bi] = { vehCX + sx, vMn.y + 0.34f, vehCZ + sz };
             }
         }
-        m_vehPivots[5] = { vMn.x + 0.04f, vMn.y + vehH * 0.46f, (doorMaxZ > -1e8f) ? doorMaxZ : doorFrontZ };
+        // Hinge at the front-outer edge (A-pillar) of the driver door.
+        const float hingeX = (fallbackDoorBuilt && doorOuterX < 1e8f) ? doorOuterX + 0.02f : vMn.x + 0.04f;
+        m_vehPivots[5] = { hingeX, vMn.y + vehH * 0.46f, (doorMaxZ > -1e8f) ? doorMaxZ : doorFrontZ };
     }
 
     m_batched = !m_batches.empty();

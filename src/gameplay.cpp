@@ -163,6 +163,7 @@ bool GameplayState::LoadData(const AssetResolver& resolver)
                 d.isPredator = sp.Get("predator").AsBool(defaultPred);
                 d.canFly        = sp.Get("canFly").AsBool(d.id == "pteranodon" || d.id == "quetzalcoatlus");
                 d.saddleOffsetY = sp.Get("saddleOffsetY").AsFloat(2.2f);
+                d.saddleScale = std::clamp(sp.Get("saddleScale").AsFloat(1.0f), 0.35f, 2.5f);
                 d.saddleOffsetZ = sp.Get("saddleOffsetZ").AsFloat(0.0f);
                 d.roarPitch = sp.Get("roarPitch").AsFloat(1.0f);
                 const auto& tint = sp.Get("tint");
@@ -992,29 +993,24 @@ bool GameplayState::EvaluateBulletVsOccupiedVehicle(
 
 static constexpr int kNumHiddenEggSpots = 64;
 static const XMFLOAT2 kOkcHiddenEggSpots[kNumHiddenEggSpots] = {
-    // Downtown OKC deep back-alleys & behind dumpsters (12) - all verified >=3m outside buildings & >=19m off avenues
-    { -318.0f, -158.0f }, { -274.0f, -290.0f }, { -380.0f, -308.0f }, { -244.0f, -118.0f },
-    { -138.0f, -245.0f }, {  -64.0f, -145.0f }, { -217.0f,  -61.0f }, { -335.0f,  -42.0f },
-    { -154.0f,  -85.0f }, {  -88.0f, -296.0f }, { -270.0f, -214.0f }, { -418.0f, -224.0f },
-    // Bricktown warehouse alcoves, canal bushes & behind dumpsters (12)
-    {  292.0f,  -62.0f }, {  264.0f, -160.0f }, {  286.0f,   88.0f }, {  224.0f,  -28.0f },
-    {  340.0f, -121.0f }, {  388.0f,  -46.0f }, {  329.0f,   47.0f }, {  242.0f, -228.0f },
-    {  380.0f, -212.0f }, {  424.0f,   28.0f }, {  278.0f, -114.0f }, {  336.0f,  112.0f },
-    // Scissortail Park & Myriad Gardens dense foliage groves (10)
-    { -154.0f,  248.0f }, { -408.0f,   24.0f }, { -316.0f,  318.0f }, {  -72.0f,  294.0f },
-    { -234.0f,  218.0f }, { -114.0f,  200.0f }, { -268.0f,  286.0f }, {  -62.0f,  228.0f },
-    { -340.0f,  158.0f }, { -200.0f,  339.0f },
-    // Under I-40 Crosstown piers & concrete underpass corners (8)
-    { -212.0f,  112.0f }, { -292.0f,   96.0f }, {  118.0f,  114.0f }, {   42.0f,  122.0f },
-    {  -58.0f,  122.0f }, {  208.0f,  118.0f }, { -386.0f,  114.0f }, {  312.0f,  112.0f },
-    // Midtown, Automobile Alley & Heritage Hills hidden yards (12)
-    {   38.0f, -432.0f }, {  108.0f, -396.0f }, { -228.0f, -384.0f }, {  -44.0f, -468.0f },
-    {  142.0f, -334.0f }, { -134.0f, -384.0f }, { -320.0f, -448.0f }, {   48.0f, -518.0f },
-    {  242.0f, -318.0f }, {  -96.0f, -512.0f }, {  160.0f, -462.0f }, { -438.0f, -380.0f },
-    // South OKC, SE 83rd St / WD Distributing & Oklahoma River alcoves (10)
-    {  236.0f,  252.0f }, {   72.0f,  401.0f }, {  160.0f,  415.0f }, {  392.0f,  200.0f },
-    {  -28.0f,  384.0f }, {  109.0f,  340.0f }, { -107.0f,  433.0f }, {  218.0f,  380.0f },
-    {  309.0f,  281.0f }, {   24.0f,  456.0f }
+    // v3.1.0 audit fix: every spot verified >= 4 m from all 402 okc_layout.json building footprints
+    // and >= 16 m from every one of the 15 road centerlines (road width 26 m), and outside water.
+    {  -328.0f,  -164.0f }, {  -287.0f,  -287.0f }, {  -344.0f,  -308.0f }, {  -244.0f,  -118.0f },
+    {  -138.0f,  -245.0f }, {   -73.0f,  -152.0f }, {  -217.0f,   -61.0f }, {  -335.0f,   -42.0f },
+    {  -154.0f,   -74.0f }, {   -74.0f,  -296.0f }, {  -255.0f,  -214.0f }, {  -418.0f,  -224.0f },
+    {   292.0f,   -62.0f }, {   253.0f,  -160.0f }, {   286.0f,    73.0f }, {   225.0f,   -26.0f },
+    {   342.0f,  -121.0f }, {   378.0f,   -46.0f }, {   342.0f,    59.0f }, {   242.0f,  -228.0f },
+    {   343.0f,  -251.0f }, {   424.0f,    26.0f }, {   286.0f,  -114.0f }, {   336.0f,   112.0f },
+    {  -154.0f,   249.0f }, {  -407.0f,    23.0f }, {  -316.0f,   318.0f }, {   -72.0f,   294.0f },
+    {  -234.0f,   218.0f }, {  -114.0f,   200.0f }, {  -255.0f,   286.0f }, {   -62.0f,   227.0f },
+    {  -340.0f,   158.0f }, {  -200.0f,   339.0f }, {  -212.0f,   112.0f }, {  -292.0f,   106.0f },
+    {   118.0f,   114.0f }, {    42.0f,   122.0f }, {   -58.0f,   122.0f }, {   208.0f,   118.0f },
+    {  -386.0f,   114.0f }, {   312.0f,   112.0f }, {    38.0f,  -432.0f }, {   108.0f,  -396.0f },
+    {  -255.0f,  -377.0f }, {   -44.0f,  -468.0f }, {   142.0f,  -334.0f }, {  -134.0f,  -382.0f },
+    {  -320.0f,  -434.0f }, {    48.0f,  -518.0f }, {   242.0f,  -318.0f }, {   -74.0f,  -512.0f },
+    {   160.0f,  -467.0f }, {  -434.0f,  -380.0f }, {   236.0f,   252.0f }, {    72.0f,   401.0f },
+    {   161.0f,   433.0f }, {   392.0f,   200.0f }, {   -28.0f,   384.0f }, {   109.0f,   340.0f },
+    {  -107.0f,   433.0f }, {   218.0f,   380.0f }, {   309.0f,   286.0f }, {    24.0f,   465.0f },
 };
 
 int GameplayState::PickFreshEggSpot(const std::vector<int>& excludeSpots)
@@ -1676,22 +1672,70 @@ const char* GameplayState::GetCareerHowToTip(const std::string& targetType)
 
 void GameplayState::EnsureEggsOutsideColliders(const std::vector<AABB>& colliders)
 {
-    // Keep EVERY egg off all 1.5x OKC road avenues (half-width 13.5m + sidewalk margin -> 20m clear!) and outside all buildings!
-    static const float kAvenues[7] = { -540.0f, -360.0f, -180.0f, 0.0f, 180.0f, 360.0f, 540.0f };
+    // v3.1.0 audit fix: keep EVERY egg off ALL 15 OKC roads (same centerlines as CityWorld,
+    // width 26 m -> half-width 13 m) with >= 16 m clearance from each centerline, outside every
+    // building collider (>= 4 m), and out of water. Pushing off one road can land on a crossing
+    // road or inside a building, so iterate until stable.
+    static const float kRoads[15] = { -654.8f, -540.5f, -450.4f, -360.4f, -271.0f, -180.2f, -90.8f, 0.0f,
+                                      89.4f, 179.4f, 269.5f, 359.6f, 449.0f, 539.8f, 653.3f };
+    constexpr float kEggRoadClear = 16.0f;
+    constexpr float kEggBuildingClear = 4.0f;
+    auto pushOffRoads = [&](XMFLOAT3& p) {
+        for (float av : kRoads)
+        {
+            float dx = p.x - av;
+            if (std::fabs(dx) < kEggRoadClear)
+                p.x = av + ((dx >= 0.0f) ? kEggRoadClear + 0.5f : -(kEggRoadClear + 0.5f));
+            float dz = p.z - av;
+            if (std::fabs(dz) < kEggRoadClear)
+                p.z = av + ((dz >= 0.0f) ? kEggRoadClear + 0.5f : -(kEggRoadClear + 0.5f));
+        }
+    };
+    auto insideBuilding = [&](const XMFLOAT3& p) {
+        for (const auto& b : colliders)
+        {
+            if (p.y >= b.maxPt.y - 0.65f) continue;
+            float cx = std::clamp(p.x, b.minPt.x, b.maxPt.x);
+            float cz = std::clamp(p.z, b.minPt.z, b.maxPt.z);
+            float dx = p.x - cx, dz = p.z - cz;
+            if (dx * dx + dz * dz < kEggBuildingClear * kEggBuildingClear - 0.01f) return true;
+        }
+        return false;
+    };
+    auto onRoad = [&](const XMFLOAT3& p) {
+        for (float av : kRoads)
+            if (std::fabs(p.x - av) < kEggRoadClear - 0.01f || std::fabs(p.z - av) < kEggRoadClear - 0.01f) return true;
+        return false;
+    };
     for (auto& e : eggs)
     {
-        for (int pass = 0; pass < 4; ++pass)
+        for (int pass = 0; pass < 8; ++pass)
         {
-            for (float av : kAvenues)
+            pushOffRoads(e.pos);
+            physics::ResolveCircleVsAABBs(e.pos, kEggBuildingClear, colliders);
+            float wy = 0.0f;
+            if (GetWaterSurfaceY(e.pos.x, e.pos.z, wy))
             {
-                float dx = e.pos.x - av;
-                if (std::fabs(dx) < 20.5f)
-                    e.pos.x = av + ((dx >= 0.0f) ? 21.5f : -21.5f);
-                float dz = e.pos.z - av;
-                if (std::fabs(dz) < 20.5f)
-                    e.pos.z = av + ((dz >= 0.0f) ? 21.5f : -21.5f);
+                // Step sideways out of the canal / pond.
+                e.pos.x += 12.0f;
             }
-            physics::ResolveCircleVsAABBs(e.pos, 1.65f, colliders);
+            if (!onRoad(e.pos) && !insideBuilding(e.pos)) break;
+        }
+        if (onRoad(e.pos) || insideBuilding(e.pos))
+        {
+            // Fallback: spiral search for a clean outdoor spot near the current position.
+            const XMFLOAT3 origin = e.pos;
+            bool found = false;
+            for (int ring = 1; ring <= 40 && !found; ++ring)
+            {
+                for (int k = 0; k < 16 && !found; ++k)
+                {
+                    float a = static_cast<float>(k) * 0.3926991f;
+                    XMFLOAT3 c = { origin.x + std::cos(a) * ring * 2.0f, origin.y, origin.z + std::sin(a) * ring * 2.0f };
+                    float wy = 0.0f;
+                    if (!onRoad(c) && !insideBuilding(c) && !GetWaterSurfaceY(c.x, c.z, wy)) { e.pos = c; found = true; }
+                }
+            }
         }
         e.pos.y = physics::GetTerrainHeight(e.pos.x, e.pos.z);
     }
@@ -1946,15 +1990,15 @@ void GameplayState::InitPedestrians()
     static const CelebDef kCelebs[] = {
         // The Jackson 5 — grouped together in Scissortail Park promenade in coordinated retro stage outfits!
         { "Michael Jackson (Jackson 5)", "Michael Jackson: 'Hee-hee! ABC, easy as 1-2-3 in OKC!'",
-          -292.5f, 218.0f, 10.0f, 4, {0.56f,0.38f,0.26f,1}, {0.06f,0.05f,0.05f,1}, {0.82f,0.12f,0.16f,1}, {0.94f,0.94f,0.92f,1}, {0.10f,0.10f,0.12f,1} },
+          -294.5f, 218.0f, 10.0f, 4, {0.56f,0.38f,0.26f,1}, {0.06f,0.05f,0.05f,1}, {0.82f,0.12f,0.16f,1}, {0.94f,0.94f,0.92f,1}, {0.10f,0.10f,0.12f,1} },
         { "Jackie Jackson (Jackson 5)",  "Jackie Jackson: 'The Jackson 5 are tearing up Scissortail Park!'",
           -296.0f, 221.0f, 10.0f, 4, {0.48f,0.31f,0.21f,1}, {0.06f,0.05f,0.05f,1}, {0.48f,0.16f,0.74f,1}, {0.94f,0.94f,0.92f,1}, {0.10f,0.10f,0.12f,1} },
         { "Tito Jackson (Jackson 5)",    "Tito Jackson: 'Keep that funky guitar groove rolling, OKC!'",
-          -289.0f, 221.0f, 10.0f, 4, {0.45f,0.29f,0.19f,1}, {0.06f,0.05f,0.05f,1}, {0.10f,0.62f,0.66f,1}, {0.94f,0.94f,0.92f,1}, {0.10f,0.10f,0.12f,1} },
+          -295.0f, 221.0f, 10.0f, 4, {0.45f,0.29f,0.19f,1}, {0.06f,0.05f,0.05f,1}, {0.10f,0.62f,0.66f,1}, {0.94f,0.94f,0.92f,1}, {0.10f,0.10f,0.12f,1} },
         { "Jermaine Jackson (Jackson 5)","Jermaine Jackson: 'Nothing beats harmonies and dinosaurs!'",
           -294.5f, 225.0f, 10.0f, 4, {0.50f,0.33f,0.22f,1}, {0.06f,0.05f,0.05f,1}, {0.90f,0.44f,0.10f,1}, {0.94f,0.94f,0.92f,1}, {0.10f,0.10f,0.12f,1} },
         { "Marlon Jackson (Jackson 5)",  "Marlon Jackson: 'Dancing right past a T-Rex — only in Oklahoma City!'",
-          -290.5f, 225.0f, 10.0f, 4, {0.52f,0.35f,0.23f,1}, {0.06f,0.05f,0.05f,1}, {0.14f,0.64f,0.32f,1}, {0.94f,0.94f,0.92f,1}, {0.10f,0.10f,0.12f,1} },
+          -294.5f, 224.0f, 10.0f, 4, {0.52f,0.35f,0.23f,1}, {0.06f,0.05f,0.05f,1}, {0.14f,0.64f,0.32f,1}, {0.94f,0.94f,0.92f,1}, {0.10f,0.10f,0.12f,1} },
         // Tech N9ne — Paycom Center Plaza in signature red & black Strange Music outfit!
         { "Tech N9ne", "Tech N9ne: 'CHA! Strange Music in the 405! Watch out for them Raptors!'",
           -42.0f, 48.0f, 16.0f, 1, {0.52f,0.35f,0.24f,1}, {0.08f,0.07f,0.07f,1}, {0.82f,0.08f,0.10f,1}, {0.10f,0.10f,0.12f,1}, {0.75f,0.10f,0.12f,1} },
@@ -1964,29 +2008,29 @@ void GameplayState::InitPedestrians()
         { "Russell Westbrook", "Russell Westbrook: 'Why Not?! Triple-double energy all over OKC!'",
           -36.0f, 36.0f, 16.0f, 0, {0.46f,0.30f,0.20f,1}, {0.07f,0.06f,0.06f,1}, {0.92f,0.36f,0.10f,1}, {0.12f,0.22f,0.44f,1}, {0.92f,0.92f,0.94f,1} },
         { "Blake Shelton", "Blake Shelton: 'Welcome to Oklahoma, y'all! Grab a cold one in Bricktown!'",
-          223.0f, -66.0f, 4.0f, 3, {0.90f,0.73f,0.60f,1}, {0.26f,0.20f,0.15f,1}, {0.28f,0.36f,0.22f,1}, {0.18f,0.28f,0.44f,1}, {0.32f,0.20f,0.12f,1} },
+          223.0f, -68.0f, 4.0f, 3, {0.90f,0.73f,0.60f,1}, {0.26f,0.20f,0.15f,1}, {0.28f,0.36f,0.22f,1}, {0.18f,0.28f,0.44f,1}, {0.32f,0.20f,0.12f,1} },
         { "Garth Brooks", "Garth Brooks: 'I got friends in low places... and a T-Rex on Main St!'",
-          8.0f, -135.0f, 18.0f, 3, {0.91f,0.74f,0.61f,1}, {0.22f,0.16f,0.12f,1}, {0.14f,0.14f,0.16f,1}, {0.16f,0.24f,0.38f,1}, {0.24f,0.16f,0.10f,1} },
+          48.0f, -149.0f, 10.0f, 3, {0.91f,0.74f,0.61f,1}, {0.22f,0.16f,0.12f,1}, {0.14f,0.14f,0.16f,1}, {0.16f,0.24f,0.38f,1}, {0.24f,0.16f,0.10f,1} },
         { "Reba McEntire", "Reba McEntire: 'Fancy meeting you here in Myriad Gardens, sugar!'",
           -290.0f, -150.0f, 3.0f, 0, {0.94f,0.79f,0.68f,1}, {0.72f,0.22f,0.10f,1}, {0.58f,0.12f,0.22f,1}, {0.14f,0.14f,0.18f,1}, {0.28f,0.16f,0.12f,1} },
         { "Snoop Dogg", "Snoop Dogg: 'Fo shizzle! Cruisin' Bricktown Canal with a chill Brachiosaurus!'",
           236.0f, -66.0f, 4.0f, 2, {0.42f,0.27f,0.18f,1}, {0.06f,0.06f,0.06f,1}, {0.12f,0.36f,0.78f,1}, {0.12f,0.36f,0.78f,1}, {0.92f,0.82f,0.22f,1} },
         { "Eminem", "Eminem: 'Snap back to reality — oh, there goes a Velociraptor!'",
-          14.0f, -380.0f, 14.0f, 1, {0.94f,0.80f,0.69f,1}, {0.18f,0.14f,0.10f,1}, {0.18f,0.19f,0.22f,1}, {0.16f,0.17f,0.20f,1}, {0.88f,0.88f,0.90f,1} },
+          26.0f, -386.0f, 12.0f, 1, {0.94f,0.80f,0.69f,1}, {0.18f,0.14f,0.10f,1}, {0.18f,0.19f,0.22f,1}, {0.16f,0.17f,0.20f,1}, {0.88f,0.88f,0.90f,1} },
         { "Post Malone", "Post Malone: 'Whoa, that dino is sick! Let's grab tacos in Bricktown!'",
           218.0f, -70.0f, 3.0f, 3, {0.92f,0.77f,0.65f,1}, {0.22f,0.16f,0.11f,1}, {0.78f,0.70f,0.56f,1}, {0.20f,0.28f,0.42f,1}, {0.36f,0.24f,0.14f,1} },
         { "Taylor Swift", "Taylor Swift: 'Are you ready for it? OKC's wildest Dino Era!'",
-          -208.0f, 148.0f, 18.0f, 0, {0.95f,0.82f,0.72f,1}, {0.86f,0.74f,0.44f,1}, {0.16f,0.22f,0.52f,1}, {0.16f,0.22f,0.52f,1}, {0.85f,0.85f,0.88f,1} },
+          -212.0f, 148.0f, 18.0f, 0, {0.95f,0.82f,0.72f,1}, {0.86f,0.74f,0.44f,1}, {0.16f,0.22f,0.52f,1}, {0.16f,0.22f,0.52f,1}, {0.85f,0.85f,0.88f,1} },
         { "Dwayne The Rock Johnson", "The Rock: 'Can you smell what OKC is cookin'?! Stay swole!'",
-          -10.0f, -148.0f, 18.0f, 0, {0.74f,0.54f,0.40f,1}, {0.10f,0.09f,0.08f,1}, {0.12f,0.13f,0.15f,1}, {0.18f,0.22f,0.28f,1}, {0.14f,0.14f,0.16f,1} },
+          -24.0f, -148.0f, 10.0f, 0, {0.74f,0.54f,0.40f,1}, {0.10f,0.09f,0.08f,1}, {0.12f,0.13f,0.15f,1}, {0.18f,0.22f,0.28f,1}, {0.14f,0.14f,0.16f,1} },
         { "Keanu Reeves", "Keanu Reeves: 'Whoa... you're breathtaking! And so is that Stegosaurus.'",
           -141.0f, -247.0f, 4.0f, 0, {0.90f,0.74f,0.62f,1}, {0.09f,0.08f,0.08f,1}, {0.10f,0.10f,0.12f,1}, {0.10f,0.10f,0.12f,1}, {0.08f,0.08f,0.10f,1} },
         { "Willie Nelson", "Willie Nelson: 'On the road again — right through Oklahoma City!'",
-          -302.0f, -162.0f, 8.0f, 3, {0.88f,0.70f,0.57f,1}, {0.74f,0.72f,0.68f,1}, {0.24f,0.36f,0.54f,1}, {0.18f,0.26f,0.40f,1}, {0.32f,0.22f,0.14f,1} },
+          -297.0f, -158.0f, 8.0f, 3, {0.88f,0.70f,0.57f,1}, {0.74f,0.72f,0.68f,1}, {0.24f,0.36f,0.54f,1}, {0.18f,0.26f,0.40f,1}, {0.32f,0.22f,0.14f,1} },
         { "Dolly Parton", "Dolly Parton: 'Working 9 to 5 and taming dinosaurs in Oklahoma!'",
-          -182.0f, 152.0f, 18.0f, 0, {0.95f,0.82f,0.72f,1}, {0.92f,0.82f,0.52f,1}, {0.88f,0.34f,0.58f,1}, {0.92f,0.90f,0.92f,1}, {0.90f,0.88f,0.90f,1} },
+          -154.0f, 152.0f, 12.0f, 0, {0.95f,0.82f,0.72f,1}, {0.92f,0.82f,0.52f,1}, {0.88f,0.34f,0.58f,1}, {0.92f,0.90f,0.92f,1}, {0.90f,0.88f,0.90f,1} },
         { "Travis Kelce", "Travis Kelce: 'Alright nah! Shoutout to WD Distributing in South OKC!'",
-          44.0f, 368.0f, 18.0f, 1, {0.90f,0.73f,0.60f,1}, {0.24f,0.18f,0.12f,1}, {0.80f,0.12f,0.14f,1}, {0.16f,0.18f,0.24f,1}, {0.92f,0.82f,0.18f,1} },
+          63.0f, 383.0f, 10.0f, 1, {0.90f,0.73f,0.60f,1}, {0.24f,0.18f,0.12f,1}, {0.80f,0.12f,0.14f,1}, {0.16f,0.18f,0.24f,1}, {0.92f,0.82f,0.18f,1} },
     };
     for (size_t ci = 0; ci < std::size(kCelebs); ++ci)
     {
@@ -5916,6 +5960,14 @@ void GameplayState::UpdatePlayer(
     {
         if (p.carAnimVehicleIdx < 0 || p.carAnimVehicleIdx >= static_cast<int>(vehicles.size()) || vehicles[p.carAnimVehicleIdx].wrecked)
         {
+            // v3.1.0 audit fix: a wreck mid-entry/exit must release the driver lock, otherwise
+            // driverPlayerIdx stays set and nobody can ever enter this vehicle again.
+            if (p.carAnimVehicleIdx >= 0 && p.carAnimVehicleIdx < static_cast<int>(vehicles.size()))
+            {
+                auto& wv = vehicles[p.carAnimVehicleIdx];
+                if (wv.driverPlayerIdx == p.playerIndex) { wv.driverPlayerIdx = -1; wv.parked = true; }
+                wv.driverDoorAngle = 0.0f;
+            }
             p.carAnimPhase = 0; p.carAnimVehicleIdx = -1;
         }
         else
@@ -6005,7 +6057,54 @@ void GameplayState::UpdatePlayer(
                     v.driverDoorAngle = 0.0f;
                     v.driverPlayerIdx = -1; v.parked = true;
                     p.carAnimPhase = 0; p.carAnimVehicleIdx = -1;
-                    p.pos = doorOut; p.grounded = true; p.velY = 0.0f;
+                    // v3.1.0 audit fix: never drop the exiting player inside a building or water.
+                    auto exitBlocked = [&](const XMFLOAT3& c) {
+                        float wy = 0.0f;
+                        if (GetWaterSurfaceY(c.x, c.z, wy)) return true;
+                        for (const auto& b : colliders)
+                        {
+                            if (c.y >= b.maxPt.y - 0.65f) continue;
+                            const float r = 0.45f;
+                            float cx = std::clamp(c.x, b.minPt.x - r, b.maxPt.x + r);
+                            float cz = std::clamp(c.z, b.minPt.z - r, b.maxPt.z + r);
+                            float dx = c.x - cx, dz = c.z - cz;
+                            if (dx * dx + dz * dz < 1e-6f) return true;
+                            // inside expanded box
+                            if (c.x > b.minPt.x - r && c.x < b.maxPt.x + r && c.z > b.minPt.z - r && c.z < b.maxPt.z + r) return true;
+                        }
+                        return false;
+                    };
+                    XMFLOAT3 exitPos = doorOut;
+                    if (exitBlocked(exitPos))
+                    {
+                        const float side = v.halfW + 0.72f;
+                        const float ends = v.halfL + 0.9f;
+                        const XMFLOAT3 cands[4] = {
+                            { v.pos.x + rx * side, v.pos.y, v.pos.z + rz * side },          // passenger side
+                            { v.pos.x - fx * ends, v.pos.y, v.pos.z - fz * ends },          // behind car
+                            { v.pos.x + fx * ends, v.pos.y, v.pos.z + fz * ends },          // ahead of car
+                            { v.pos.x - rx * (side + 1.6f), v.pos.y, v.pos.z - rz * (side + 1.6f) } // farther driver side
+                        };
+                        bool placed = false;
+                        for (const auto& c : cands)
+                        {
+                            if (!exitBlocked(c)) { exitPos = c; placed = true; break; }
+                        }
+                        if (!placed)
+                        {
+                            for (int ring = 1; ring <= 12 && !placed; ++ring)
+                            {
+                                for (int k = 0; k < 12 && !placed; ++k)
+                                {
+                                    float a = static_cast<float>(k) * 0.5235988f;
+                                    XMFLOAT3 c = { v.pos.x + std::cos(a) * (side + ring * 0.8f), v.pos.y, v.pos.z + std::sin(a) * (side + ring * 0.8f) };
+                                    if (!exitBlocked(c)) { exitPos = c; placed = true; }
+                                }
+                            }
+                        }
+                        exitPos.y = physics::GetSurfaceHeight(exitPos.x, exitPos.z, v.pos.y);
+                    }
+                    p.pos = exitPos; p.grounded = true; p.velY = 0.0f;
                 }
             }
             return;
@@ -6088,7 +6187,8 @@ void GameplayState::UpdatePlayer(
         float steerStep = 5.8f * dt;
         v.steerFiltered += std::clamp(steerTarget - v.steerFiltered, -steerStep, steerStep);
         float steer = v.steerFiltered;
-        v.steerAngle = steer;
+        // Polish: front wheels visually point in the steering-input direction even while reversing.
+        v.steerAngle = steer * (fwdVel >= -0.2f ? 1.0f : -1.0f);
 
         float lf = tune.wheelbase * 0.48f, lr = tune.wheelbase * 0.52f;
         float yawRate = v.yawRate;

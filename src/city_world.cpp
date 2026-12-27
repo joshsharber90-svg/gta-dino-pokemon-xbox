@@ -2692,7 +2692,12 @@ void CityWorld::Draw(
                 if (m_saddleModel.IsLoaded())
                 {
                     float dinoH = gp.GetDinoEffectiveHeight(rd);
-                    float sScale = std::clamp(dinoH * 0.26f, 0.78f, 1.32f);
+                    // v3.1.0 audit fix: apply per-species saddleScale from dinosaurs.json and drop the
+                    // old 0.78 minimum clamp that swallowed small species (velociraptor, etc.).
+                    float speciesSaddle = 1.0f;
+                    if (rd.speciesIdx >= 0 && rd.speciesIdx < static_cast<int>(gp.species.size()))
+                        speciesSaddle = gp.species[rd.speciesIdx].saddleScale;
+                    float sScale = std::clamp(dinoH * 0.26f * speciesSaddle, 0.24f, 1.90f);
                     static const XMFLOAT4 kArmorTints[6] = {
                         { 1.00f, 1.00f, 1.00f, 1.0f }, // 0: Natural Leather
                         { 1.06f, 0.92f, 0.80f, 1.0f }, // 1: Leather Barding
@@ -2884,6 +2889,15 @@ void CityWorld::Draw(
             for (const auto& ped : gp.pedestrians)
             {
                 if (ped.state == PedState::KnockedOut) continue;
+                // Polish: cull pedestrian contact shadows farther than 85 m from every active
+                // player (4P split-screen GPU budget) without dropping shadows near other players.
+                bool nearAnyPlayer = false;
+                for (int spi = 0; spi < activePlayers && spi < MAX_LOCAL_PLAYERS; ++spi)
+                {
+                    float sdx = ped.pos.x - gp.players[spi].pos.x, sdz = ped.pos.z - gp.players[spi].pos.z;
+                    if (sdx * sdx + sdz * sdz <= 85.0f * 85.0f) { nearAnyPlayer = true; break; }
+                }
+                if (!nearAnyPlayer) continue;
                 float gy = physics::GetSurfaceHeight(ped.pos.x, ped.pos.z, ped.pos.y);
                 XMMATRIX shW = XMMatrixScaling(1.15f, 1.15f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixTranslation(ped.pos.x, gy + 0.04f, ped.pos.z);
                 DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.52f });

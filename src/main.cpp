@@ -195,6 +195,22 @@ public:
                 break;
             }
 
+            // Polish: pause menus stop UpdatePlayer before it can silence the looping engine /
+            // tire-screech voices, so mute them here whenever a menu is open and no unpaused
+            // player is actively driving.
+            {
+                bool anyMenuOpen = false;
+                bool anyActiveDriver = false;
+                for (int pi = 0; pi < activePlayers && pi < static_cast<int>(m_gameplay.players.size()); ++pi)
+                {
+                    const auto& mp = m_gameplay.players[pi];
+                    if (mp.menu != MenuMode::None) anyMenuOpen = true;
+                    else if (mp.drivingVehicleIdx >= 0) anyActiveDriver = true;
+                }
+                if (anyMenuOpen && !anyActiveDriver)
+                    m_audio.UpdateVehicleAudio(false, 0.0f, 0.0f, 0.0f, 0.0f);
+            }
+
             m_gameplay.lastTimeOfDay = timeOfDay;
             m_gameplay.UpdateWorldGameplay(dt, totalTime, activePlayers, m_world.GetColliders(), m_audio);
             if (m_gameplay.buildingMeshDirty)
