@@ -123,7 +123,11 @@ public:
         const XMFLOAT4& tintMul,
         float wheelSpin,
         float steerAngle,
-        float driverDoorAngle
+        float driverDoorAngle,
+        float rearWheelSpin = -1e9f,
+        float bodyRoll = 0.0f,
+        float bodyPitch = 0.0f,
+        float suspHeave = 0.0f
     ) const;
 
     float GetMinY() const { return m_minY; }
