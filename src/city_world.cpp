@@ -1305,7 +1305,7 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
             return false;
         };
         auto insideAnyBuilding = [&](float px, float pz, float pad) -> bool {
-            for (const auto& b : gp.cityBuildings)
+            for (const auto& b : gp.destructibleBuildings)
             {
                 if (std::fabs(px - b.center.x) < (b.width * 0.5f + pad) &&
                     std::fabs(pz - b.center.z) < (b.depth * 0.5f + pad))
@@ -1403,9 +1403,9 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
         }
 
         // 3) Rooftop Parapets, HVAC Units, Stairwell Penthouses & Water Towers on flat commercial/downtown buildings
-        for (size_t bi = 0; bi < gp.cityBuildings.size(); ++bi)
+        for (size_t bi = 0; bi < gp.destructibleBuildings.size(); ++bi)
         {
-            const auto& b = gp.cityBuildings[bi];
+            const auto& b = gp.destructibleBuildings[bi];
             if (b.height < 9.5f) continue; // skip small pitched-roof houses
             float topY = b.center.y + b.height;
             // Raised concrete parapet rim
