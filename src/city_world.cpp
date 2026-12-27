@@ -1817,9 +1817,10 @@ void CityWorld::DrawDetailedVehicle(
     VehicleKind kind,
     float speed,
     float steer,
-    const WorldVehicle* veh) const
+    const WorldVehicle* veh,
+    float doorAngleOverride) const
 {
-    float doorOpen = veh ? veh->driverDoorAngle : 0.0f;
+    float doorOpen = veh ? veh->driverDoorAngle : doorAngleOverride;
     if (isPolice) kind = VehicleKind::PoliceInterceptor;
     int modelIdx = std::clamp(static_cast<int>(kind), 0, 11);
     const GltfModel& mdl = m_carModels[modelIdx].IsLoaded() ? m_carModels[modelIdx] : m_carModels[0];
@@ -1835,13 +1836,20 @@ void CityWorld::DrawDetailedVehicle(
     if (carDamageCB)
     {
         CarDamageCB cd = {};
-        if (veh && (veh->impactCount > 0 || veh->wrecked))
+        if (veh && (veh->impactCount > 0 || veh->wrecked || veh->frontCrush > 0.08f || veh->bumperDetached))
         {
             int cnt = std::min(veh->impactCount, MAX_CAR_IMPACTS);
             for (int i = 0; i < cnt; ++i)
             {
                 cd.impactPosRad[i]   = { veh->impacts[i].localPos.x, veh->impacts[i].localPos.y, veh->impacts[i].localPos.z, veh->impacts[i].radius };
                 cd.impactDirDepth[i] = { veh->impacts[i].localDir.x, veh->impacts[i].localDir.y, veh->impacts[i].localDir.z, veh->impacts[i].depth };
+            }
+            if ((veh->frontCrush > 0.08f || veh->bumperDetached) && cnt < MAX_CAR_IMPACTS)
+            {
+                float crushDepth = std::clamp(std::max(veh->frontCrush, veh->bumperDetached ? 0.55f : 0.0f) * 0.42f, 0.06f, 0.42f);
+                cd.impactPosRad[cnt]   = { 0.0f, 0.55f, veh->halfL * 0.92f, 1.18f };
+                cd.impactDirDepth[cnt] = { 0.0f, -0.14f, -1.0f, crushDepth };
+                ++cnt;
             }
             cd.damageFlags = { static_cast<float>(cnt), veh->wrecked ? 1.0f : 0.0f, veh->halfW, veh->halfL };
         }
@@ -1860,6 +1868,36 @@ void CityWorld::DrawDetailedVehicle(
     {
         float rearSpin = veh ? veh->rearWheelSpin : wheelSpin;
         mdl.DrawVehicle(ctx, objectCB, boneCB, base, fallbackWhite, shadowPass, transparentPass, tint, wheelSpin, steer, doorOpen, rearSpin, roll, pitch, roadBounce);
+    }
+
+    // v3.4.0: Visible front-end crash damage (hanging/detached bumper & exposed radiator core)
+    if (!transparentPass && veh && (veh->bumperDetached || veh->frontCrush > 0.25f))
+    {
+        PbrMaterial dmgTrim;
+        dmgTrim.baseColorFactor = { 0.13f, 0.14f, 0.16f, 1.0f };
+        dmgTrim.metallicFactor = 0.35f;
+        dmgTrim.roughnessFactor = 0.68f;
+        if (veh->frontCrush > 0.25f)
+        {
+            XMMATRIX radW = XMMatrixScaling(veh->halfW * 1.18f, 0.36f, 0.16f)
+                * XMMatrixTranslation(0.0f, 0.56f + roadBounce, veh->halfL * 0.90f)
+                * base;
+            DrawUnitBox(ctx, objectCB, fallbackWhite, radW, dmgTrim, shadowPass);
+        }
+        if (veh->bumperDetached)
+        {
+            // Crooked, sagging front bumper hanging off the front-left corner
+            PbrMaterial bumperMat;
+            bumperMat.baseColorFactor = { tint.x * 0.45f + 0.08f, tint.y * 0.45f + 0.08f, tint.z * 0.45f + 0.08f, 1.0f };
+            bumperMat.metallicFactor = 0.28f;
+            bumperMat.roughnessFactor = 0.58f;
+            XMMATRIX bumpW = XMMatrixScaling(veh->halfW * 1.82f, 0.22f, 0.24f)
+                * XMMatrixRotationZ(-0.26f)
+                * XMMatrixRotationY(0.22f)
+                * XMMatrixTranslation(-0.18f, 0.26f + roadBounce, veh->halfL * 1.02f)
+                * base;
+            DrawUnitBox(ctx, objectCB, fallbackWhite, bumpW, bumperMat, shadowPass);
+        }
     }
 
     // Reset CarDamageCB to 0 immediately after drawing vehicle!
@@ -2286,7 +2324,7 @@ void CityWorld::Draw(
             if (pu.isCruiser)
             {
                 if (!VehicleBeyondCullDistance(cc, pu.pos, shadowPass))
-                    DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, { pu.pos.x, physics::GetSurfaceHeight(pu.pos.x, pu.pos.z, pu.pos.y), pu.pos.z }, pu.yaw, pu.animTime * 4.0f, { 0.10f, 0.12f, 0.16f, 1.0f }, true, pu.sirenPhase, shadowPass, transparentPass, VehicleKind::PoliceInterceptor, pu.moveSpeed, 0.0f, nullptr);
+                    DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, { pu.pos.x, physics::GetSurfaceHeight(pu.pos.x, pu.pos.z, pu.pos.y), pu.pos.z }, pu.yaw, pu.animTime * 4.0f, { 0.10f, 0.12f, 0.16f, 1.0f }, true, pu.sirenPhase, shadowPass, transparentPass, VehicleKind::PoliceInterceptor, pu.moveSpeed, 0.0f, nullptr, pu.doorOpenAngle);
             }
             else
             {

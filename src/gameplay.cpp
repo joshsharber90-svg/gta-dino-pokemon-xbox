@@ -3191,6 +3191,78 @@ void GameplayState::UpdateWorldGameplay(
         }
         physics::ResolveSweptCircleVsAABBs(puOldPos, pu.pos, puRad, colliders);
 
+        // v3.4.0: Active Police Cruiser OBB collision vs traffic, player cars (with lateral PIT kick), and other cruisers!
+        if (pu.isCruiser)
+        {
+            float invDt = 1.0f / std::max(dt, 0.005f);
+            pu.velX = (pu.pos.x - puOldPos.x) * invDt;
+            pu.velZ = (pu.pos.z - puOldPos.z) * invDt;
+            constexpr float kCruiserHalfW = 1.02f;
+            constexpr float kCruiserHalfL = 2.38f;
+            constexpr float kCruiserInvMass = 1.0f / 1.45f;
+
+            static thread_local std::vector<int> nearCruiserVehs;
+            vehGrid.QueryRadius(pu.pos.x, pu.pos.z, 8.0f, nearCruiserVehs);
+            for (int vi : nearCruiserVehs)
+            {
+                if (vi < 0 || vi >= static_cast<int>(vehicles.size())) continue;
+                auto& ov = vehicles[static_cast<size_t>(vi)];
+                XMFLOAT2 n = { 0.0f, 0.0f };
+                float pen = 0.0f;
+                if (physics::ResolveOBBVsOBB(pu.pos, pu.yaw, kCruiserHalfW, kCruiserHalfL, ov.pos, ov.yaw, ov.halfW, ov.halfL, n, pen))
+                {
+                    float relVx = pu.velX - ov.velX;
+                    float relVz = pu.velZ - ov.velZ;
+                    float relSpd = std::sqrt(relVx * relVx + relVz * relVz);
+                    physics::SolveImpulseSeparation(pu.pos, pu.velX, pu.velZ, kCruiserInvMass,
+                                                    ov.pos, ov.velX, ov.velZ, 1.0f / std::max(ov.mass, 0.5f), n, pen, 0.22f);
+                    if (ov.driverPlayerIdx >= 0 && ov.driverPlayerIdx < activePlayers)
+                    {
+                        // Real lateral PIT / Intercept / Roadblock impulse & yaw kick on player car contact!
+                        float ovRx = std::cos(ov.yaw), ovRz = -std::sin(ov.yaw);
+                        float latPush = -(n.x * ovRx + n.y * ovRz);
+                        float pushSign = (latPush >= 0.0f) ? 1.0f : -1.0f;
+                        if (pu.tactic == 4 || pu.tactic == 3 || pu.tactic == 5)
+                        {
+                            float pitForce = (pu.tactic == 4) ? 5.8f : 3.2f;
+                            float blend = std::min(1.0f, dt * 8.0f + 0.35f);
+                            ov.velX += ovRx * pushSign * pitForce * blend;
+                            ov.velZ += ovRz * pushSign * pitForce * blend;
+                            ov.yawRate = std::clamp(ov.yawRate + pushSign * ((pu.tactic == 4) ? 2.15f : 1.10f), -4.5f, 4.5f);
+                        }
+                        players[ov.driverPlayerIdx].pos = ov.pos;
+                        if (relSpd > 3.5f)
+                            players[ov.driverPlayerIdx].cameraShakeTimer = std::max(players[ov.driverPlayerIdx].cameraShakeTimer, 0.24f);
+                        if (relSpd > 5.0f && ov.crashCooldown <= 0.0f)
+                        {
+                            ov.crashCooldown = 0.45f;
+                            ov.smokeTimer = std::max(ov.smokeTimer, 3.5f);
+                            XMFLOAT3 hitPt = { (pu.pos.x + ov.pos.x) * 0.5f, 0.85f, (pu.pos.z + ov.pos.z) * 0.5f };
+                            audio.Play(SfxId::CarCrash, std::clamp(0.45f + relSpd * 0.03f, 0.45f, 0.95f), 0.95f);
+                            ApplyVehiclePressurePointImpact(ov, hitPt, { -n.x * relSpd * 0.35f, -n.y * relSpd * 0.35f }, relSpd, 1.8f, audio);
+                        }
+                    }
+                    ov.speed = ov.velX * std::sin(ov.yaw) + ov.velZ * std::cos(ov.yaw);
+                }
+            }
+
+            // Cruiser-vs-cruiser OBB separation so police cruisers never stack inside each other
+            for (size_t j = 0; j < i; ++j)
+            {
+                auto& otherPu = policeUnits[j];
+                if (!otherPu.isCruiser) continue;
+                if (std::fabs(pu.pos.x - otherPu.pos.x) > 6.0f || std::fabs(pu.pos.z - otherPu.pos.z) > 6.0f) continue;
+                XMFLOAT2 cn = { 0.0f, 0.0f };
+                float cpen = 0.0f;
+                if (physics::ResolveOBBVsOBB(pu.pos, pu.yaw, kCruiserHalfW, kCruiserHalfL, otherPu.pos, otherPu.yaw, kCruiserHalfW, kCruiserHalfL, cn, cpen))
+                {
+                    physics::SolveImpulseSeparation(pu.pos, pu.velX, pu.velZ, kCruiserInvMass,
+                                                    otherPu.pos, otherPu.velX, otherPu.velZ, kCruiserInvMass, cn, cpen, 0.15f);
+                }
+            }
+            physics::ResolveCircleVsAABBs(pu.pos, puRad, colliders);
+        }
+
         if (tp.wantedStars == 1 && !pu.isCruiser && dist < 4.0f && tp.pos.y < 3.0f)
         {
             pu.isAiming = false;
@@ -4200,28 +4272,52 @@ void GameplayState::UpdateWorldGameplay(
         return hit;
     };
 
+    // v3.4.0: Vertical-aware Capsule-vs-Capsule separation via pedGrid (players on roofs/bridges never tangle with street crowds!)
+    static thread_local std::vector<int> nearCapPeds;
     for (int a = 0; a < activePlayers; ++a)
     {
-        if (players[a].drivingVehicleIdx >= 0 || players[a].ridingDinoIdx >= 0 || players[a].pos.y > 1.5f) continue;
+        if (players[a].drivingVehicleIdx >= 0 || players[a].ridingDinoIdx >= 0) continue;
+        physics::Capsule2D capA{ players[a].pos, 0.42f, 1.75f };
         for (int b = a + 1; b < activePlayers; ++b)
         {
-            if (players[b].drivingVehicleIdx >= 0 || players[b].ridingDinoIdx >= 0 || players[b].pos.y > 1.5f) continue;
-            physics::ResolveCircleVsCircle(players[a].pos, 0.42f, players[b].pos, 0.42f, 0.5f, 0.5f);
+            if (players[b].drivingVehicleIdx >= 0 || players[b].ridingDinoIdx >= 0) continue;
+            physics::Capsule2D capB{ players[b].pos, 0.42f, 1.75f };
+            if (physics::ResolveCapsuleVsCapsule(capA, players[a].velX, players[a].velZ, 0.5f, capB, players[b].velX, players[b].velZ, 0.5f, 0.08f))
+            {
+                players[a].pos = capA.base;
+                players[b].pos = capB.base;
+            }
         }
-        for (auto& ped : pedestrians)
+        pedGrid.QueryRadius(players[a].pos.x, players[a].pos.z, 2.2f, nearCapPeds);
+        for (int idx : nearCapPeds)
         {
+            if (idx < 0 || idx >= static_cast<int>(pedestrians.size())) continue;
+            auto& ped = pedestrians[static_cast<size_t>(idx)];
             if (ped.state == PedState::KnockedOut) continue;
-            physics::ResolveCircleVsCircle(players[a].pos, 0.42f, ped.pos, 0.40f, 0.45f, 0.55f);
+            physics::Capsule2D capPed{ ped.pos, 0.40f, 1.72f };
+            if (physics::ResolveCapsuleVsCapsule(capA, players[a].velX, players[a].velZ, 0.45f, capPed, ped.velX, ped.velZ, 0.55f, 0.08f))
+            {
+                players[a].pos = capA.base;
+                ped.pos = capPed.base;
+            }
         }
     }
     for (size_t i = 0; i < pedestrians.size(); ++i)
     {
         if (pedestrians[i].state == PedState::KnockedOut) continue;
-        for (size_t j = i + 1; j < pedestrians.size(); ++j)
+        physics::Capsule2D capI{ pedestrians[i].pos, 0.38f, 1.72f };
+        pedGrid.QueryRadius(pedestrians[i].pos.x, pedestrians[i].pos.z, 1.6f, nearCapPeds);
+        for (int idx : nearCapPeds)
         {
+            size_t j = static_cast<size_t>(idx);
+            if (j <= i || j >= pedestrians.size()) continue;
             if (pedestrians[j].state == PedState::KnockedOut) continue;
-            if (std::fabs(pedestrians[i].pos.x - pedestrians[j].pos.x) > 1.2f || std::fabs(pedestrians[i].pos.z - pedestrians[j].pos.z) > 1.2f) continue;
-            physics::ResolveCircleVsCircle(pedestrians[i].pos, 0.38f, pedestrians[j].pos, 0.38f, 0.5f, 0.5f);
+            physics::Capsule2D capJ{ pedestrians[j].pos, 0.38f, 1.72f };
+            if (physics::ResolveCapsuleVsCapsule(capI, pedestrians[i].velX, pedestrians[i].velZ, 0.5f, capJ, pedestrians[j].velX, pedestrians[j].velZ, 0.5f, 0.06f))
+            {
+                pedestrians[i].pos = capI.base;
+                pedestrians[j].pos = capJ.base;
+            }
         }
     }
 
@@ -6687,7 +6783,11 @@ void GameplayState::UpdatePlayer(
     // Full 360-degree free-orbit lookaround & wide vertical pitch!
     float yawSens   = (p.isAiming ? cfg.cameraSensitivityX * 0.58f : cfg.cameraSensitivityX) * userCameraSensMul;
     float pitchSens = (p.isAiming ? cfg.cameraSensitivityY * 0.58f : cfg.cameraSensitivityY) * userCameraSensMul;
-    p.camYaw += in.lookX * yawSens * dt;
+    if (p.drivingVehicleIdx < 0)
+    {
+        p.camYaw += in.lookX * yawSens * dt;
+        p.rearLookOffset = 0.0f;
+    }
     p.camPitch = std::clamp(p.camPitch - in.lookY * pitchSens * dt, -0.85f, 1.25f);
 
     // v3.2.0 audit fix: aim ray follows the rendered third-person camera (over-the-shoulder LT aim
@@ -6993,6 +7093,8 @@ void GameplayState::UpdatePlayer(
         v.brakingNow = (brakePedal > 0.15f && fwdVel > 0.5f) || handbrake;
 
         // v3.4.0: 4-wheel raycast ground height sampling for smooth curb/median hopping & pronounced body roll/dive!
+        float suspRoll = 0.0f;
+        float suspPitch = 0.0f;
         {
             static const float kWX[4] = { -1.0f, 1.0f, -1.0f, 1.0f };
             static const float kWZ[4] = {  1.0f, 1.0f, -1.0f, -1.0f };
@@ -7004,22 +7106,18 @@ void GameplayState::UpdatePlayer(
                 float targetComp = std::clamp((wg - v.pos.y) * 0.65f, -0.22f, 0.24f);
                 v.wheelSusp[wi] += (targetComp - v.wheelSusp[wi]) * std::min(1.0f, 14.0f * dt);
             }
-            float suspRoll = ((v.wheelSusp[0] + v.wheelSusp[2]) - (v.wheelSusp[1] + v.wheelSusp[3])) * 0.18f;
-            float suspPitch = ((v.wheelSusp[0] + v.wheelSusp[1]) - (v.wheelSusp[2] + v.wheelSusp[3])) * 0.14f;
-            float cornerRoll = std::clamp(-latAccelNow * 0.011f, -0.14f, 0.14f);
-            float accelPitch = std::clamp(-v.longAccelSm * 0.0085f, -0.095f, 0.095f);
-            v.bodyRoll  += ((cornerRoll + suspRoll) - v.bodyRoll) * std::min(1.0f, 10.0f * dt);
-            v.bodyPitch += ((accelPitch + suspPitch) - v.bodyPitch) * std::min(1.0f, 10.0f * dt);
+            suspRoll  = ((v.wheelSusp[0] + v.wheelSusp[2]) - (v.wheelSusp[1] + v.wheelSusp[3])) * 0.18f;
+            suspPitch = ((v.wheelSusp[0] + v.wheelSusp[1]) - (v.wheelSusp[2] + v.wheelSusp[3])) * 0.14f;
         }
 
-        // v3.4.0: Visible front-end damage state (bumper detached) & continuous grey engine-bay smoke when heavily damaged!
+        // v3.4.0: Visible front-end damage state (bumper detached) & continuous grey engine-bay smoke when damaged/crashed!
         if (v.frontCrush > 0.52f || v.hp < v.maxHp * 0.42f) v.bumperDetached = true;
-        if (v.hp < v.maxHp * 0.55f && !v.wrecked)
+        if ((v.hp < v.maxHp * 0.55f || v.smokeTimer > 0.0f) && !v.wrecked)
         {
-            v.smokeTimer -= dt;
-            if (v.smokeTimer <= 0.0f && dustPlumes.size() < 96)
+            v.engineSmokeCooldown -= dt;
+            if (v.engineSmokeCooldown <= 0.0f && dustPlumes.size() < 96)
             {
-                v.smokeTimer = (v.hp < v.maxHp * 0.28f) ? 0.08f : 0.16f;
+                v.engineSmokeCooldown = (v.hp < v.maxHp * 0.28f) ? 0.08f : 0.16f;
                 DustPlume dp;
                 dp.pos = { v.pos.x + fx * (v.halfL * 0.85f), v.pos.y + 1.05f, v.pos.z + fz * (v.halfL * 0.85f) };
                 dp.vel = { v.velX * 0.25f, 2.2f, v.velZ * 0.25f };
@@ -7065,12 +7163,12 @@ void GameplayState::UpdatePlayer(
         float longAccel = (fwdVel - prevFwd) / std::max(dt, 0.005f);
         v.longAccelSm += (longAccel - v.longAccelSm) * std::min(1.0f, 8.0f * dt);
         v.latAccel += (latAccelNow - v.latAccel) * std::min(1.0f, 10.0f * dt);
-        // v3.2.0: Noticeable outward cornering body roll & acceleration/braking pitch transfer
+        // v3.4.0: Unified outward cornering roll, dive/squat pitch & 4-wheel raycast suspension tilt
         float latG = v.latAccel / 9.81f;
-        float targetRoll  = std::clamp(-latG * tune.rollGrad * 1.35f * kDeg2Rad, -0.20f, 0.20f);
+        float targetRoll  = std::clamp(-latG * tune.rollGrad * 1.35f * kDeg2Rad + suspRoll, -0.22f, 0.22f);
         float longG = v.longAccelSm / 9.81f;
-        float targetPitch = std::clamp(-longG * tune.rollGrad * 0.95f * kDeg2Rad * 0.80f, -0.11f, 0.11f) + v.terrainPitch;
-        v.bodyRoll  += (targetRoll  - v.bodyRoll)  * std::min(1.0f, 9.5f * dt);
+        float targetPitch = std::clamp(-longG * tune.rollGrad * 0.95f * kDeg2Rad * 0.80f + suspPitch, -0.14f, 0.14f) + v.terrainPitch;
+        v.bodyRoll  += (targetRoll  - v.bodyRoll)  * std::min(1.0f, 10.0f * dt);
         v.bodyPitch += (targetPitch - v.bodyPitch) * std::min(1.0f, 10.0f * dt);
 
         float vSafeS = std::max(std::fabs(fwdVel), 2.5f);
@@ -7165,6 +7263,8 @@ void GameplayState::UpdatePlayer(
                 XMFLOAT3 hitPt = { v.pos.x - hitNrm.x * 1.6f, 0.85f, v.pos.z - hitNrm.z * 1.6f };
                 audio.Play(SfxId::CarCrash, std::clamp(0.45f + closing * 0.035f, 0.45f, 1.0f), 0.92f + (closing > 14.0f ? -0.10f : 0.05f));
                 ApplyVehiclePressurePointImpact(v, hitPt, { hitNrm.x * closing * 0.45f, hitNrm.z * closing * 0.45f }, closing, 2.2f, audio);
+                if (closing > 6.5f)
+                    TriggerCrashPanic(hitPt, 22.0f);
                 if (closing > 7.5f)
                     TriggerBuildingImpact(hitPt, hitNrm, closing > 16.0f ? 1.05f : 0.65f, &p, audio, 1.1f);
             }

@@ -324,6 +324,7 @@ struct WorldVehicle
     int   paintIdx = 0;
     float crashCooldown = 0.0f;
     float smokeTimer = 0.0f;
+    float engineSmokeCooldown = 0.0f;
     // v3.0 realistic vehicle dynamics (runtime only, not persisted)
     float yawRate = 0.0f;          // rad/s from front/rear tire forces
     float steerFiltered = 0.0f;    // rate-limited road-wheel angle

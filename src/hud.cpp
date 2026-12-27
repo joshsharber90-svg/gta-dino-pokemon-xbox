@@ -498,13 +498,14 @@ void HudRenderer::DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, c
         }
     }
 
-    // v3.4.0: Compact Turn-by-Turn OKC GPS Navigation Banner above Minimap ("Turn Right 150 ft | N Robinson Ave")
+    // v3.4.0: Compact Turn-by-Turn OKC GPS Navigation Banner cleanly BELOW Minimap
+    // (always visible at 0 stars and never overlaps Wanted Stars pill at 1-5 stars across 1P-4P)
     if (!p.gpsTurnText.empty())
     {
         float gSc = (vp.h < 600.0f) ? 1.05f : 1.25f;
         float gH = 26.0f;
-        float gY = my - gH - 4.0f;
-        if (gY > vp.y + 4.0f)
+        float gY = my + mapSize + 6.0f;
+        if (gY + gH < vp.y + vp.h - 38.0f)
         {
             DrawRect(mx - 3, gY, mapSize + 6, gH, { 0.04f, 0.08f, 0.16f, 0.86f });
             DrawRect(mx - 3, gY, 3.5f, gH, { 0.18f, 0.64f, 1.00f, 1.0f });

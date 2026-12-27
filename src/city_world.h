@@ -179,7 +179,7 @@ private:
     GltfModel* GetSpeciesModel(const GameplayState& gp, int speciesIdx);
     void DrawHeldWeapon(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11Buffer* boneCB, ID3D11ShaderResourceView* fallbackWhite, const XMMATRIX& handWorld, ToolSlot tool, bool shadowPass) const;
     void DrawTexturedQuad(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11ShaderResourceView* texSRV, ID3D11ShaderResourceView* fallbackWhite, const XMMATRIX& world, const XMFLOAT4& color, float emissiveBoost = 0.0f) const;
-    void DrawDetailedVehicle(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11Buffer* boneCB, ID3D11Buffer* carDamageCB, ID3D11ShaderResourceView* fallbackWhite, const XMFLOAT3& pos, float yaw, float wheelSpin, const XMFLOAT4& bodyColor, bool isPolice, float sirenPhase, bool shadowPass, bool transparentPass = false, VehicleKind kind = VehicleKind::Sedan, float speed = 0.0f, float steer = 0.0f, const WorldVehicle* veh = nullptr) const;
+    void DrawDetailedVehicle(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11Buffer* boneCB, ID3D11Buffer* carDamageCB, ID3D11ShaderResourceView* fallbackWhite, const XMFLOAT3& pos, float yaw, float wheelSpin, const XMFLOAT4& bodyColor, bool isPolice, float sirenPhase, bool shadowPass, bool transparentPass = false, VehicleKind kind = VehicleKind::Sedan, float speed = 0.0f, float steer = 0.0f, const WorldVehicle* veh = nullptr, float doorAngleOverride = 0.0f) const;
 
     BatchedStaticMesh m_batches[static_cast<int>(StaticMatBucket::Count)];
     PbrMaterial m_materials[static_cast<int>(StaticMatBucket::Count)];
