@@ -86,6 +86,8 @@ void InputManager::Poll(void* coreWindowPtr, float /*dt*/)
             m_players[i].btnY = pressed(GamepadButtons::Y);
             m_players[i].btnLB = pressed(GamepadButtons::LeftShoulder);
             m_players[i].btnRB = pressed(GamepadButtons::RightShoulder);
+            m_players[i].holdLB = (cur & static_cast<uint32_t>(GamepadButtons::LeftShoulder)) != 0;
+            m_players[i].holdRB = (cur & static_cast<uint32_t>(GamepadButtons::RightShoulder)) != 0;
             m_players[i].btnMenu = pressed(GamepadButtons::Menu);
             m_players[i].btnView = pressed(GamepadButtons::View);
             m_players[i].btnRS = pressed(GamepadButtons::RightThumbstick);
@@ -151,6 +153,8 @@ void InputManager::Poll(void* coreWindowPtr, float /*dt*/)
         if (kbEdge(4, VirtualKey::F)) p0.btnY = true;
         if (kbEdge(5, VirtualKey::Number1)) p0.btnLB = true;
         if (kbEdge(6, VirtualKey::Number2)) p0.btnRB = true;
+        if (keyDown(VirtualKey::Number1)) p0.holdLB = true;
+        if (keyDown(VirtualKey::Number2)) p0.holdRB = true;
         if (kbEdge(7, VirtualKey::Escape)) p0.btnMenu = true;
         if (kbEdge(11, VirtualKey::M)) p0.btnView = true;
         if (kbEdge(8, VirtualKey::R)) { p0.btnRTClick = true; p0.holdRT = true; }

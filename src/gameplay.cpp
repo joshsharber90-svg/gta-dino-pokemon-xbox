@@ -288,7 +288,6 @@ bool GameplayState::LoadData(const AssetResolver& resolver)
                 else
                     cd.markerPos = { c.Get("waypointX").AsFloat(0.0f), 0.0f, c.Get("waypointZ").AsFloat(0.0f) };
                 if (cd.targetType == "visit_wd") cd.markerPos = wdShopPos;
-                else if (cd.targetType == "arena_win") cd.markerPos = arenaCenter;
                 else if (cd.targetType == "ride_dino") cd.markerPos = devonTowerPos;
                 const auto& stArr = c.Get("stages");
                 if (stArr.IsArray())
@@ -303,7 +302,6 @@ bool GameplayState::LoadData(const AssetResolver& resolver)
                         st.speaker     = sv.Get("speaker").AsString(cd.speaker);
                         st.dialogue    = sv.Get("dialogue").AsString(st.objective);
                         if (st.targetType == "visit_wd") st.markerPos = wdShopPos;
-                        else if (st.targetType == "arena_win") st.markerPos = arenaCenter;
                         cd.stages.push_back(std::move(st));
                     }
                 }
@@ -1182,6 +1180,7 @@ void GameplayState::InitNewGame(int activePlayers)
     eggs.clear();
     eggSpeciesBag.clear();
     careerStage = 0;
+    careerStageSetupKey = -1;
     // v3.0: 21 active concealed egg nests drawn from a 64-spot city-wide hidden pool with 48-spot anti-repeat history!
     const size_t numActiveEggs = 21;
     (void)DrawRandomEggSpecies(); // seed eggRng
@@ -1514,6 +1513,7 @@ void GameplayState::TriggerRpgExplosion(const XMFLOAT3& pos, const XMFLOAT3& nor
             pu.hp -= 175.0f * (1.0f - (d / blastR) * 0.6f);
             pu.hitFlashTimer = 0.25f;
             if (owner && !owner->inArenaZone) AddWantedHeat(*owner, 75.0f, audio);
+            if (pu.hp <= 0.0f && owner) AdvanceCareer(*owner, "defeat_enemy", 1, audio);
         }
     }
     for (auto& wd : wildDinos)
@@ -1536,6 +1536,7 @@ void GameplayState::TriggerRpgExplosion(const XMFLOAT3& pos, const XMFLOAT3& nor
                 {
                     owner->coins += 65;
                     AwardXp(*owner, 70, audio);
+                    if (wd.isDevonApexBoss) AdvanceCareer(*owner, "arena_win", 1, audio);
                     owner->toastText = "Defeated wild " + species[wd.speciesIdx].name + "! +65 Coins";
                     owner->toastTimer = 3.0f;
                 }
@@ -2270,6 +2271,94 @@ void GameplayState::SeparateDinosaurs(int activePlayers, const std::vector<AABB>
     }
 }
 
+void GameplayState::EnsureCareerStageSetup(PlayerState& p, AudioEngine& audio)
+{
+    const CareerStageDef* st = GetActiveCareerStage();
+    if (!st) return;
+    int key = careerChapter * 16 + careerStage;
+    if (key == careerStageSetupKey) return;
+    careerStageSetupKey = key;
+
+    if (st->targetType == "escape_police")
+    {
+        int targetStars = (careerChapter == 0) ? 2 : 4;
+        if (p.wantedStars < targetStars)
+        {
+            p.wantedStars = targetStars;
+            p.wantedHeat = std::max(p.wantedHeat, targetStars * 50.0f);
+            p.wantedDecayTimer = 0.0f;
+            p.bustProgress = 0.0f;
+            p.lethalAuthorized = (targetStars >= 2);
+            audio.Play(SfxId::PoliceSiren, 0.85f, 1.05f);
+        }
+        int existing = 0;
+        for (const auto& u : policeUnits)
+            if (u.hp > 0.0f && u.targetPlayerIdx == p.playerIndex) ++existing;
+        int wantSpawn = std::max(0, 2 - existing);
+        for (int k = 0; k < wantSpawn; ++k)
+        {
+            PoliceUnit pu;
+            pu.isCruiser = true;
+            pu.targetPlayerIdx = p.playerIndex;
+            float ang = p.yaw + (k == 0 ? 2.4f : -2.4f);
+            float dist = 48.0f + k * 14.0f;
+            pu.pos = { p.pos.x + std::sin(ang) * dist, 0.0f, p.pos.z + std::cos(ang) * dist };
+            pu.yaw = std::atan2(p.pos.x - pu.pos.x, p.pos.z - pu.pos.z);
+            pu.hp = 150.0f;
+            pu.sirenPhase = k * 1.9f;
+            pu.tactic = (k == 0) ? 0 : 3;
+            policeUnits.push_back(pu);
+        }
+    }
+    else if (st->targetType == "defeat_enemy")
+    {
+        int nearby = 0;
+        for (const auto& u : policeUnits)
+            if (u.hp > 0.0f && physics::Dist2D(u.pos, st->markerPos) < 120.0f) ++nearby;
+        for (int k = nearby; k < 3; ++k)
+        {
+            PoliceUnit pu;
+            pu.isCruiser = false;
+            pu.targetPlayerIdx = p.playerIndex;
+            float ang = k * 2.094f;
+            pu.pos = { st->markerPos.x + std::cos(ang) * 14.0f, 0.0f, st->markerPos.z + std::sin(ang) * 14.0f };
+            pu.yaw = std::atan2(p.pos.x - pu.pos.x, p.pos.z - pu.pos.z);
+            pu.hp = 80.0f;
+            pu.sirenPhase = k * 1.3f;
+            policeUnits.push_back(pu);
+        }
+    }
+    else if (st->targetType == "arena_win" && careerChapter == 4)
+    {
+        bool hasBoss = false;
+        for (auto& wd : wildDinos)
+        {
+            if (wd.isDevonApexBoss && !wd.tamed && wd.respawnTimer <= 0.0f)
+            {
+                hasBoss = true;
+                break;
+            }
+        }
+        if (!hasBoss)
+        {
+            WildDino boss;
+            boss.biome = DinoBiome::DowntownDevonAir;
+            boss.speciesIdx = (species.size() > 1) ? 1 : 0; // Tyrannosaurus Rex
+            boss.pos = { st->markerPos.x, 0.0f, st->markerPos.z };
+            boss.home = { st->markerPos.x, st->markerPos.z };
+            boss.orbitRadius = 26.0f;
+            boss.hp = 420.0f;
+            boss.aggro = true;
+            boss.targetPlayerIdx = p.playerIndex;
+            boss.isDevonApexBoss = true;
+            wildDinos.push_back(boss);
+        }
+        p.toastText = "APEX T-REX AT DEVON TOWER PLAZA! DEFEAT OR TAME IT!";
+        p.toastTimer = 5.0f;
+        audio.Play(SfxId::DinoRoar, 0.95f, 0.65f);
+    }
+}
+
 void GameplayState::AdvanceCareer(PlayerState& p, const std::string& targetType, int delta, AudioEngine& audio)
 {
     if (careerChapter < 0 || careerChapter >= static_cast<int>(careerChapters.size())) return;
@@ -2293,6 +2382,7 @@ void GameplayState::AdvanceCareer(PlayerState& p, const std::string& targetType,
             p.toastText = nextSt.speaker + ": " + nextSt.dialogue;
             p.toastTimer = 5.2f;
             audio.Play(SfxId::UiClick, 0.85f, 1.25f);
+            EnsureCareerStageSetup(p, audio);
             return;
         }
         int finishedCh = careerChapter;
@@ -3653,7 +3743,10 @@ void GameplayState::UpdateWorldGameplay(
                 SpawnBloodBurst(pu.pos, 6);
                 audio.Play(SfxId::DinoStomp, 0.7f, 0.85f);
                 if (ownerPlayerIdx >= 0 && ownerPlayerIdx < activePlayers)
+                {
                     AddWantedHeat(players[ownerPlayerIdx], 55.0f, audio);
+                    if (pu.hp <= 0.0f) AdvanceCareer(players[ownerPlayerIdx], "defeat_enemy", 1, audio);
+                }
             }
         }
         if (ownerPlayerIdx < 0)
@@ -5390,6 +5483,7 @@ void GameplayState::HandleMountToggle(PlayerState& p, AudioEngine& audio)
                 p.toastText = "STOLE DEALERSHIP CAR OFF AUTO ALLEY LOT! Police alerted!";
                 p.toastTimer = 3.5f;
                 AddWantedHeat(p, 75.0f, audio);
+                AdvanceCareer(p, "steal_car", 1, audio);
             }
             else
             {
@@ -5398,6 +5492,7 @@ void GameplayState::HandleMountToggle(PlayerState& p, AudioEngine& audio)
                     : "STOLE CAR! [RT] Gas [LT] Brake [A] Drift [B] Horn [Y] Exit";
                 p.toastTimer = 3.2f;
                 AddWantedHeat(p, v.isPolice ? 115.0f : 48.0f, audio);
+                AdvanceCareer(p, "steal_car", 1, audio);
             }
             audio.Play(SfxId::UiClick, 0.7f, 1.15f);
             return;
@@ -6093,6 +6188,7 @@ void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
                     AwardXp(p, 95, audio);
                     AdvanceQuest(p, "tame_dino", 1, audio);
                     AdvanceCareer(p, "tame_dino", 1, audio);
+                    if (wd.isDevonApexBoss) AdvanceCareer(p, "arena_win", 1, audio);
                     if (species[wd.speciesIdx].isPredator) AdvanceCareer(p, "predator_handle", 1, audio);
                     p.toastText = "Tamed wild " + species[wd.speciesIdx].name + " (Adult)!";
                     p.toastTimer = 4.5f;
@@ -6415,6 +6511,7 @@ void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
                 p.coins += 65;
                 AwardXp(p, 70, audio);
                 AdvanceCareer(p, "predator_handle", 1, audio);
+                if (wd.isDevonApexBoss) AdvanceCareer(p, "arena_win", 1, audio);
                 p.toastText = "Defeated wild " + species[wd.speciesIdx].name + "! +65 Coins";
                 p.toastTimer = 3.5f;
                 audio.Play(SfxId::CoinReward, 0.8f, 1.1f);
@@ -6437,6 +6534,7 @@ void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
             if (pu.hp <= 0.0f)
             {
                 AwardXp(p, 45, audio);
+                AdvanceCareer(p, "defeat_enemy", 1, audio);
                 p.toastText = pu.isCruiser ? "Disabled Police Cruiser! (+45 XP)" : "Took down Police Officer! (+45 XP)";
                 p.toastTimer = 2.5f;
             }
@@ -6831,11 +6929,15 @@ void GameplayState::UpdatePlayer(
     if (p.cameraTrauma > 0.0f)            p.cameraTrauma = std::max(0.0f, p.cameraTrauma - 1.35f * dt);
     p.steerLookAhead += (std::clamp(in.moveX * 0.95f, -0.95f, 0.95f) - p.steerLookAhead) * std::min(1.0f, 5.0f * dt);
 
-    // Trigger active Dino Field Ability via [LB+RB] together OR [X] while mounted on a dino (when not interacting with a prompt)
-    bool trigFieldAbility = ((in.btnLB && in.btnRB) || (in.btnX && p.ridingDinoIdx >= 0 && p.promptKind == PromptKind::None));
+    // Trigger active Dino Field Ability via chorded [LB+RB] OR [X] while mounted on a dino (when not interacting with a prompt)
+    bool lbRbChord = (in.holdLB && in.btnRB) || (in.holdRB && in.btnLB) || (in.btnLB && in.btnRB);
+    bool mountedXAbility = (in.btnX && p.ridingDinoIdx >= 0 && p.promptKind == PromptKind::None);
+    bool trigFieldAbility = (lbRbChord || mountedXAbility);
+    bool consumedXForAbility = false;
     if (trigFieldAbility && !p.dinos.empty())
     {
         TriggerDinoFieldAbility(p, lastActivePlayers, colliders, audio);
+        if (mountedXAbility) consumedXForAbility = true;
     }
     else
     {
@@ -8362,9 +8464,18 @@ void GameplayState::UpdatePlayer(
     // Arriving at WD Distributing (807 SE 83rd St) completes Ch 2 supply run!
     if (careerChapter == 1 && physics::Dist2D(p.pos, wdShopPos) < 24.0f)
         AdvanceCareer(p, "visit_wd", 1, audio);
-    // Scouting Devon Tower while mounted completes Ch 5!
+    // Scouting Devon Tower while mounted completes Ch 5 Stage 1!
     if (careerChapter == 4 && p.ridingDinoIdx >= 0 && physics::Dist2D(p.pos, devonTowerPos) < 42.0f)
         AdvanceCareer(p, "ride_dino", 1, audio);
+    // Ensure scripted pursuits, Syndicate raiders, and Devon Apex T-Rex spawn cleanly whenever their stage is active!
+    if (const CareerStageDef* activeSt = GetActiveCareerStage())
+    {
+        if (activeSt->targetType == "escape_police" || activeSt->targetType == "defeat_enemy" ||
+            (careerChapter == 4 && activeSt->targetType == "arena_win"))
+        {
+            EnsureCareerStageSetup(p, audio);
+        }
+    }
 
     // Auto-collect street coins & glowing rooftop/alley Cash Stashes!
     for (auto& cp : cashPickups)
@@ -8384,7 +8495,7 @@ void GameplayState::UpdatePlayer(
 
     // GTA / CoD Action Bindings: Y = Mount/Dismount, X = Interact, RT = Attack/Tool/Roar
     if (in.btnY) HandleMountToggle(p, audio);
-    if (in.btnX || (in.btnA && p.promptKind == PromptKind::GreetCelebrity)) HandleContextAction(p, audio);
+    if ((in.btnX && !consumedXForAbility) || (in.btnA && p.promptKind == PromptKind::GreetCelebrity)) HandleContextAction(p, audio);
     if (in.btnRTClick)
     {
         // Re-cast from the post-movement position the camera will render this frame (no state advance).
@@ -8701,6 +8812,8 @@ bool GameplayState::UpdateBarebackTaming(PlayerState& p, const PlayerInputState&
         p.toastText = "TAMED " + sp.name + " BAREBACK! You broke the beast!";
         p.toastTimer = 4.5f;
         AdvanceQuest(p, "tame_dino", 1, audio);
+        AdvanceCareer(p, "tame_dino", 1, audio);
+        if (wd.isDevonApexBoss) AdvanceCareer(p, "arena_win", 1, audio);
         audio.Play(SfxId::EggHatch, 0.9f, 1.25f);
     }
     return true;
@@ -9109,6 +9222,21 @@ void GameplayState::TriggerDinoFieldAbility(PlayerState& p, int activePlayers, c
             {
                 pu.hp -= 45.0f * evoPower;
                 if (pu.hp <= 0.0f) AdvanceCareer(p, "defeat_enemy", 1, audio);
+            }
+        }
+        for (auto& wd : wildDinos)
+        {
+            if (wd.tamed || wd.respawnTimer > 0.0f) continue;
+            if (physics::Dist2D(wd.pos, origin) < roarR)
+            {
+                wd.hp -= 65.0f * evoPower;
+                wd.hitFlashTimer = 0.30f;
+                if (wd.hp <= 0.0f)
+                {
+                    wd.respawnTimer = 45.0f;
+                    wd.aggro = false;
+                    if (wd.isDevonApexBoss) AdvanceCareer(p, "arena_win", 1, audio);
+                }
             }
         }
         p.toastText = "APEX ROAR! SHOCKWAVE UNLEASHED";

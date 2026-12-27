@@ -1180,24 +1180,24 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
         }
 
         // v4.0.0: Overhead Green OKC Highway Gantries (I-40, I-35, Bricktown, SE 83rd St, US-77 Auto Alley, Devon Tower)
-        // Strict 6.6m bottom clearance (>5.5m requirement) with steel curb truss towers at ±11.5m from road centerline!
+        // Strict 6.6m bottom clearance (>5.5m requirement) with solid steel curb truss towers at ±14.3m (outside 26m road ±13.0m)!
         auto addOverheadGantry = [&](float gx, float gz, bool spansNSRoad, int signCol, int signRow) {
             float gy = physics::GetTerrainHeight(gx, gz);
             const float kClearanceH = 6.6f; // Bottom of sign/truss beam (6.6m > 5.5m)
             const float kTrussH = 1.15f;
             const float kTowerH = kClearanceH + kTrussH + 0.6f;
-            const float kHalfSpan = 11.5f;
+            const float kHalfSpan = 14.3f;
             if (spansNSRoad)
             {
-                AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx - kHalfSpan, gy + kTowerH * 0.5f, gz }, { 0.48f, kTowerH, 0.48f }, false);
-                AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx + kHalfSpan, gy + kTowerH * 0.5f, gz }, { 0.48f, kTowerH, 0.48f }, false);
+                AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx - kHalfSpan, gy + kTowerH * 0.5f, gz }, { 0.48f, kTowerH, 0.48f }, true);
+                AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx + kHalfSpan, gy + kTowerH * 0.5f, gz }, { 0.48f, kTowerH, 0.48f }, true);
                 AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx, gy + kClearanceH + kTrussH * 0.5f, gz }, { kHalfSpan * 2.0f + 0.5f, 0.32f, 0.42f }, false);
                 AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx, gy + kClearanceH + kTrussH + 0.35f, gz }, { kHalfSpan * 2.0f + 0.5f, 0.22f, 0.38f }, false);
             }
             else
             {
-                AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx, gy + kTowerH * 0.5f, gz - kHalfSpan }, { 0.48f, kTowerH, 0.48f }, false);
-                AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx, gy + kTowerH * 0.5f, gz + kHalfSpan }, { 0.48f, kTowerH, 0.48f }, false);
+                AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx, gy + kTowerH * 0.5f, gz - kHalfSpan }, { 0.48f, kTowerH, 0.48f }, true);
+                AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx, gy + kTowerH * 0.5f, gz + kHalfSpan }, { 0.48f, kTowerH, 0.48f }, true);
                 AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx, gy + kClearanceH + kTrussH * 0.5f, gz }, { 0.42f, 0.32f, kHalfSpan * 2.0f + 0.5f }, false);
                 AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx, gy + kClearanceH + kTrussH + 0.35f, gz }, { 0.38f, 0.22f, kHalfSpan * 2.0f + 0.5f }, false);
             }
@@ -1233,10 +1233,10 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
         };
         addOverheadGantry(  45.0f,  180.0f, false, 1, 0); // I-40 CROSSTOWN / BRICKTOWN
         addOverheadGantry(  90.0f,  495.0f, true,  3, 1); // I-35 SOUTH / SE 83RD ST (WD Distributing)
-        addOverheadGantry(-225.0f,  180.0f, false, 1, 1); // I-40 WEST / SCISSORTAIL & DOWNTOWN
-        addOverheadGantry(   0.0f, -495.0f, true,  3, 0); // US-77 / AUTO ALLEY
+        addOverheadGantry(-225.0f,  180.0f, false, 1, 0); // I-40 WEST / SCISSORTAIL & DOWNTOWN (I-40 shield)
+        addOverheadGantry(   0.0f, -495.0f, true,  3, 0); // US-77 / AUTO ALLEY (US-77 shield)
         addOverheadGantry( 225.0f,  -90.0f, false, 2, 1); // BRICKTOWN / E SHERIDAN AVE
-        addOverheadGantry(-450.0f, -405.0f, true,  0, 1); // DEVON TOWER / CLASSEN BLVD
+        addOverheadGantry(-360.0f, -405.0f, true,  0, 1); // N ROBINSON AVE / DEVON TOWER CORRIDOR
 
         // Authentic Oklahoma red-clay soil shoulders & park beds along outer road verges
         for (float rx : { -198.0f, -108.0f, 108.0f, 198.0f })
@@ -1723,6 +1723,7 @@ void CityWorld::UpdateAI(float dt, float totalTime, const GameplayState& gp, int
 
         // v4.0.0: Obey synchronized 3-color OKC traffic signals (stop cleanly before the stop bar on Red/Yellow!)
         bool redLightAhead = false;
+        bool atStopBar = false;
         float fwdX = std::sin(car.yaw), fwdZ = std::cos(car.yaw);
         bool movingNS = (std::fabs(fwdZ) >= std::fabs(fwdX));
         for (const auto& sg : m_trafficSignals)
@@ -1731,20 +1732,29 @@ void CityWorld::UpdateAI(float dt, float totalTime, const GameplayState& gp, int
             float relZ = sg.pos.y - car.pos.z;
             float along = relX * fwdX + relZ * fwdZ;
             float lat   = std::fabs(relX * (-fwdZ) + relZ * fwdX);
-            if (along > 7.5f && along < 19.5f && lat < 9.5f)
+            // Stop line is >=14.5m from intersection center (behind 26m crossing lanes); begin braking up to 38m ahead!
+            if (along >= 14.5f && along < 38.0f && lat < 9.5f)
             {
                 auto phase = GameplayState::GetTrafficSignalPhase(totalTime, sg.cycleOffset);
                 bool green = movingNS ? (phase == GameplayState::SignalPhase::NSGreen)
                                       : (phase == GameplayState::SignalPhase::EWGreen);
-                if (!green) { redLightAhead = true; break; }
+                if (!green)
+                {
+                    redLightAhead = true;
+                    if (along <= 16.0f) atStopBar = true;
+                    break;
+                }
             }
         }
         float targetSpeed = (obstacleAhead || redLightAhead) ? 0.0f : car.maxSpeed;
-        float accel = obstacleAhead ? 20.0f : 5.5f;
-        if (car.currentSpeed < targetSpeed)
+        float decel = obstacleAhead ? 20.0f : (redLightAhead ? 10.5f : 5.5f);
+        float accel = 5.5f;
+        if (atStopBar)
+            car.currentSpeed = 0.0f;
+        else if (car.currentSpeed < targetSpeed)
             car.currentSpeed = std::min(targetSpeed, car.currentSpeed + accel * dt);
         else
-            car.currentSpeed = std::max(targetSpeed, car.currentSpeed - accel * dt);
+            car.currentSpeed = std::max(targetSpeed, car.currentSpeed - decel * dt);
 
         car.pos.x += std::sin(car.yaw) * car.currentSpeed * dt;
         car.pos.z += std::cos(car.yaw) * car.currentSpeed * dt;

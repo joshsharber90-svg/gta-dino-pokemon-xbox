@@ -18,6 +18,8 @@ struct PlayerInputState
     bool  holdRT = false;
     bool  holdA = false;
     bool  holdB = false;
+    bool  holdLB = false;
+    bool  holdRB = false;
 
     // Edge-triggered presses
     bool btnA = false;

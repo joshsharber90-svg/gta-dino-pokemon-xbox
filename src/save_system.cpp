@@ -12,13 +12,14 @@ static constexpr int kMinCompatSaveSchema = 240;
 bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, float timeOfDay)
 {
     mjson::Value root = mjson::Value::Obj();
-    root["version"] = mjson::Value::Str("3.5.0.0");
+    root["version"] = mjson::Value::Str("4.0.0.0");
     root["saveSchema"] = mjson::Value::Num(kSaveSchemaVersion);
     root["careerChapter"] = mjson::Value::Num(gp.careerChapter);
     root["careerStage"] = mjson::Value::Num(gp.careerStage);
     root["careerStageProgress"] = mjson::Value::Num(gp.careerStageProgress);
     root["careerActive"] = mjson::Value::Bool(gp.careerActive);
     root["careerProgress"] = mjson::Value::Num(gp.careerProgress);
+    root["endgameUnlocked"] = mjson::Value::Bool(gp.endgameUnlocked);
     root["timeOfDay"] = mjson::Value::Num(timeOfDay);
 
     mjson::Value playersArr = mjson::Value::Arr();
@@ -251,6 +252,8 @@ bool SaveSystem::Load(const std::string& savePath, GameplayState& gp, float& out
     gp.careerChapter = std::clamp(root.Get("careerChapter").AsInt(0), 0, std::max(0, static_cast<int>(gp.careerChapters.size())));
     gp.careerStage = std::max(0, root.Get("careerStage").AsInt(0));
     gp.careerStageProgress = std::max(0, root.Get("careerStageProgress").AsInt(0));
+    gp.endgameUnlocked = root.Get("endgameUnlocked").AsBool(false);
+    gp.careerStageSetupKey = -1;
     gp.careerActive = root.Get("careerActive").AsBool(false);
     gp.careerProgress = std::max(0, root.Get("careerProgress").AsInt(0));
 

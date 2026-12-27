@@ -169,6 +169,7 @@ struct WildDino
     float buckPitch = 0.0f;
     float buckRoll = 0.0f;
     float hitFlashTimer = 0.0f;
+    bool  isDevonApexBoss = false;
 };
 
 enum class PedState
@@ -1245,7 +1246,9 @@ public:
     std::vector<DestructibleHydrant> destructibleHydrants;
     std::vector<WaterGeyserParticle> waterGeysers;
     bool  endgameUnlocked = false;
+    int   careerStageSetupKey = -1;
     float worldSimTime = 0.0f;
+    void  EnsureCareerStageSetup(PlayerState& p, AudioEngine& audio);
 
     DinoFieldAbility GetDinoFieldAbility(int speciesIdx) const;
     static const char* GetFieldAbilityName(DinoFieldAbility ab);

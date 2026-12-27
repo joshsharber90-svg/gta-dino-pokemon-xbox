@@ -714,6 +714,7 @@ HRESULT Renderer::RenderFrame(
         float targetOcclT = (desLen > 0.05f) ? std::clamp(clmLen / desLen, 0.18f, 1.0f) : 1.0f;
         float occlAlpha = (targetOcclT < m_camOcclT[pi]) ? 0.58f : 0.09f; // snap in fast, ease out smoothly
         m_camOcclT[pi] += (targetOcclT - m_camOcclT[pi]) * occlAlpha;
+        m_camOcclT[pi] = std::min(m_camOcclT[pi], targetOcclT); // never ease back through a solid wall
         XMFLOAT3 rawCamPos = {
             target.x + desDx * m_camOcclT[pi],
             std::max(clampedCam.y, target.y + desDy * m_camOcclT[pi]),

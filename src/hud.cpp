@@ -528,13 +528,36 @@ void HudRenderer::DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, c
         DrawRect(ppu.x - 2.6f, ppu.y - 2.6f, 5.2f, 5.2f, pc);
     }
 
-    // Optional GTA-style Career Mission Marker (bright gold square, clamped to radar edge!)
+    // Optional GTA-style Career Mission Marker (active stage waypoint, bright gold square, clamped to radar edge!)
     if (gp.careerChapter >= 0 && gp.careerChapter < static_cast<int>(gp.careerChapters.size()))
     {
         const auto& ch = gp.careerChapters[gp.careerChapter];
-        XMFLOAT2 mp = toMap(ch.markerPos.x, ch.markerPos.z);
+        const CareerStageDef* activeSt = gp.GetActiveCareerStage();
+        XMFLOAT3 mPos = activeSt ? activeSt->markerPos : ch.markerPos;
+        XMFLOAT2 mp = toMap(mPos.x, mPos.z);
         DrawRect(mp.x - 5.5f, mp.y - 5.5f, 11, 11, { 0.12f, 0.08f, 0.02f, 0.95f });
         DrawRect(mp.x - 4.0f, mp.y - 4.0f, 8, 8, { 1.0f, 0.84f, 0.15f, 1.0f });
+    }
+
+    // v4.0.0: Pack Scent active -> pulsing gold beacons for rare eggs & cash stashes on Minimap!
+    if (p.packScentTimer > 0.0f)
+    {
+        float pulse = 0.55f + 0.45f * std::sin(gp.worldSimTime * 9.0f);
+        for (const auto& eg : gp.eggs)
+        {
+            if (eg.collected) continue;
+            XMFLOAT2 ep = toMap(eg.pos.x, eg.pos.z);
+            DrawRect(ep.x - 6.0f, ep.y - 6.0f, 12.0f, 12.0f, { 1.0f, 0.88f, 0.20f, 0.35f * pulse });
+            DrawRect(ep.x - 3.5f, ep.y - 3.5f, 7.0f, 7.0f, { 1.0f, 0.94f, 0.32f, 1.0f });
+        }
+        for (const auto& cp : gp.cashPickups)
+        {
+            if (cp.collected || !cp.isStash) continue;
+            if (!inRadar(cp.pos.x, cp.pos.z)) continue;
+            XMFLOAT2 sp = toMap(cp.pos.x, cp.pos.z);
+            DrawRect(sp.x - 4.5f, sp.y - 4.5f, 9.0f, 9.0f, { 0.25f, 0.98f, 0.55f, 0.40f * pulse });
+            DrawRect(sp.x - 2.5f, sp.y - 2.5f, 5.0f, 5.0f, { 0.40f, 1.0f, 0.65f, 1.0f });
+        }
     }
 
     // Owned dinos (lime green)
@@ -1309,7 +1332,7 @@ void HudRenderer::DrawPlayerViewportHud(
         DrawText(sx + 8.0f, sy + 5.0f, sc * 0.82f, streetLbl, { 0.92f, 0.96f, 1.0f, 1.0f });
     }
 
-    // v4.0.0: Live 5-Chapter Co-Op OKC Campaign Mission HUD Banner (auto-scaled 1P-4P, NEVER overlaps Wanted Stars!)
+    // v4.0.0: Live 5-Chapter Co-Op OKC Campaign Mission HUD Banner (strictly non-overlapping with HP/ST, Wanted Stars, Minimap & GPS across 1P-4P!)
     if (p.menu == MenuMode::None)
     {
         if (const CareerStageDef* st = gp.GetActiveCareerStage())
@@ -1317,24 +1340,68 @@ void HudRenderer::DrawPlayerViewportHud(
             float dxM = st->markerPos.x - p.pos.x, dzM = st->markerPos.z - p.pos.z;
             int distM = static_cast<int>(std::sqrt(dxM * dxM + dzM * dzM));
             bool compactSplit = (vp.w < 1020.0f);
-            float wantedReserve = (p.wantedStars > 0) ? (24.0f * std::clamp(sc * 0.65f, 0.75f, 1.25f) * 5.0f + 46.0f) : 20.0f;
-            float leftReserve = compactSplit ? 12.0f : 20.0f;
-            float availW = std::max(180.0f, vp.w - leftReserve - wantedReserve);
+            float mapSizeHud = std::clamp(std::min(vp.w, vp.h) * 0.22f, 110.0f, 190.0f);
+            float wantedBoxW = (p.wantedStars > 0) ? (24.0f * std::clamp(sc * 0.65f, 0.75f, 1.25f) * 5.0f + 18.0f) : 0.0f;
+            float leftSafe = vp.x + pad + panelW + 10.0f;
+            float rightReserve = std::max(mapSizeHud + 26.0f, (p.wantedStars > 0) ? (wantedBoxW + 26.0f) : 26.0f);
+            float rightSafe = vp.x + vp.w - rightReserve;
+            float gapW = rightSafe - leftSafe;
+            bool placeBelowHp = (gapW < 260.0f);
+            float availW = placeBelowHp ? std::max(180.0f, vp.w - pad - rightReserve) : gapW;
             const std::string& chTitle = (gp.careerChapter >= 0 && gp.careerChapter < static_cast<int>(gp.careerChapters.size()))
                 ? gp.careerChapters[gp.careerChapter].title : std::string("OKC CAMPAIGN");
             std::string mLine = compactSplit
                 ? (st->objective + " (" + std::to_string(gp.careerProgress) + "/" + std::to_string(st->targetCount) + ") " + std::to_string(distM) + "M")
                 : (chTitle + "  |  " + st->objective + " (" + std::to_string(gp.careerProgress) + "/" + std::to_string(st->targetCount) + ") " + std::to_string(distM) + "M");
-            float mSc = sc * (compactSplit ? 0.72f : 0.84f);
+            float mSc = sc * (compactSplit ? 0.70f : 0.82f);
             float estW = static_cast<float>(mLine.size()) * 6.3f * mSc + 24.0f;
             if (estW > availW && estW > 1.0f) mSc *= (availW / estW);
             float mwB = std::min(availW, static_cast<float>(mLine.size()) * 6.3f * mSc + 24.0f);
-            float mxB = (p.wantedStars > 0) ? (vp.x + leftReserve) : (vp.x + (vp.w - mwB) * 0.5f);
-            float myB = vp.y + 8.0f;
+            float mxB = placeBelowHp ? (vp.x + pad) : (leftSafe + (gapW - mwB) * 0.5f);
+            float myB = placeBelowHp ? (vp.y + pad + panelH + 10.0f) : (vp.y + 10.0f);
             float bh = compactSplit ? 22.0f : 26.0f;
             DrawRect(mxB, myB, mwB, bh, { 0.05f, 0.08f, 0.14f, 0.86f });
             DrawRect(mxB, myB, 4.0f, bh, { 1.0f, 0.84f, 0.22f, 1.0f });
             DrawText(mxB + 10.0f, myB + (compactSplit ? 5.0f : 6.0f), mSc, mLine, { 0.98f, 0.92f, 0.62f, 1.0f });
+        }
+
+        // v4.0.0: Pack Scent HUD readout (nearest rare egg / cash stash distance & compass bearing while active!)
+        if (p.packScentTimer > 0.0f)
+        {
+            float bestD = 1e9f;
+            XMFLOAT3 bestPos = p.pos;
+            std::string bestLabel = "OBJECTIVE";
+            for (const auto& eg : gp.eggs)
+            {
+                if (eg.collected) continue;
+                float d = physics::Dist2D(p.pos, eg.pos);
+                if (d < bestD) { bestD = d; bestPos = eg.pos; bestLabel = "RARE EGG"; }
+            }
+            for (const auto& cp : gp.cashPickups)
+            {
+                if (cp.collected || !cp.isStash) continue;
+                float d = physics::Dist2D(p.pos, cp.pos);
+                if (d < bestD) { bestD = d; bestPos = cp.pos; bestLabel = "CASH STASH"; }
+            }
+            std::string scentTxt = "PACK SCENT (" + std::to_string(static_cast<int>(std::ceil(p.packScentTimer))) + "S): ";
+            if (bestD < 1e8f)
+            {
+                float ang = std::atan2(bestPos.x - p.pos.x, bestPos.z - p.pos.z);
+                static const char* kDirs[8] = { "N", "NE", "E", "SE", "S", "SW", "W", "NW" };
+                int di8 = (static_cast<int>(std::floor((ang + 0.3927f) / 0.7854f)) % 8 + 8) % 8;
+                scentTxt += bestLabel + " " + std::to_string(static_cast<int>(bestD)) + "M [" + kDirs[di8] + "]";
+            }
+            else
+            {
+                scentTxt += "SCANNING OKC...";
+            }
+            float sSc = sc * (vp.w < 1020.0f ? 0.66f : 0.74f);
+            float swP = std::min(vp.w * 0.56f, static_cast<float>(scentTxt.size()) * 6.2f * sSc + 20.0f);
+            float sxP = vp.x + 14.0f;
+            float syP = vp.y + vp.h - 88.0f;
+            DrawRect(sxP, syP, swP, 20.0f, { 0.14f, 0.11f, 0.02f, 0.86f });
+            DrawRect(sxP, syP, 3.0f, 20.0f, { 1.0f, 0.88f, 0.22f, 1.0f });
+            DrawText(sxP + 8.0f, syP + 4.0f, sSc, scentTxt, { 1.0f, 0.94f, 0.55f, 1.0f });
         }
 
         // v4.0.0: Active Dino Field Ability & Evolution Stage Pill + Aerodynamic Thermal/Flare Cues
