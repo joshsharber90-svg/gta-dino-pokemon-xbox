@@ -194,6 +194,7 @@ private:
     ComPtr<ID3D11Buffer> m_shadowIB;
     uint32_t m_shadowIndexCount = 0;
     bool m_batched = false;                    // batches valid (unskinned models)
+    bool m_hasAlphaMask = false;               // any material uses alpha MASK (foliage leaf cards)
     bool m_batchesUseNodePalette = false;      // animated rigid nodes -> node matrices as bones
     bool m_anySkin = false;
     bool m_isVehicleRig = false;

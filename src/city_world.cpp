@@ -2661,7 +2661,10 @@ void CityWorld::Draw(
                 ubp.foreArmREuler = { 0.14f + kick * 0.32f, 0.0f, 0.0f };
                 bool twoHanded = p.isAiming || (p.equippedTool != ToolSlot::Pistol);
                 ubp.armLEuler     = { twoHanded ? (aimLift * 0.96f + kick * 0.45f) : 0.42f, twoHanded ? 0.46f : 0.24f, 0.0f };
-                ubp.foreArmLEuler = { twoHanded ? 0.36f : 0.32f, 0.0f, 0.0f };
+                // v3.2.0 audit polish: bend the left elbow a bit more during pistol aim so the support
+                // hand cups the grip instead of sitting low/splayed underneath.
+                const bool pistolAim = p.isAiming && p.equippedTool == ToolSlot::Pistol;
+                ubp.foreArmLEuler = { pistolAim ? 0.52f : (twoHanded ? 0.36f : 0.32f), 0.0f, 0.0f };
             }
             else if (p.isMoving && p.drivingVehicleIdx < 0 && !ridingOwned)
             {
@@ -2688,7 +2691,8 @@ void CityWorld::Draw(
             if (magIdx >= 0 && p.respawnTimer <= 0.0f)
             {
                 m_playerModel.ApplyFingerGripCurl(true, 1.0f);
-                if (p.isAiming || p.equippedTool != ToolSlot::Pistol) m_playerModel.ApplyFingerGripCurl(false, 0.85f);
+                if (p.isAiming && p.equippedTool == ToolSlot::Pistol) m_playerModel.ApplyFingerGripCurl(false, 1.0f);
+                else if (p.isAiming || p.equippedTool != ToolSlot::Pistol) m_playerModel.ApplyFingerGripCurl(false, 0.85f);
             }
 
             XMFLOAT3 saddlePos = p.pos, riderPos = p.pos;

@@ -2935,6 +2935,9 @@ void GameplayState::UpdateWorldGameplay(
             players[pi].wantedHeat = std::max(0.0f, players[pi].wantedHeat - cfg.wantedHeatDecayPerSec * dt);
     }
 
+    // v3.2.0 audit fix: foot officers dispatched by cruisers are queued here and appended only
+    // after the loop, so push_back can never reallocate policeUnits while `pu` references it.
+    std::vector<PoliceUnit> pendingOfficers;
     for (size_t i = 0; i < policeUnits.size(); )
     {
         auto& pu = policeUnits[i];
@@ -3011,7 +3014,7 @@ void GameplayState::UpdateWorldGameplay(
         {
             pu.yaw = std::atan2(dx, dz);
             // v3.2.0: Cruisers dispatch a foot officer when pulling up close to the suspect!
-            if (pu.isCruiser && !pu.dispatchedOfficer && static_cast<int>(policeUnits.size()) < cfg.policeMaxUnits * 2)
+            if (pu.isCruiser && !pu.dispatchedOfficer && static_cast<int>(policeUnits.size() + pendingOfficers.size()) < cfg.policeMaxUnits * 2)
             {
                 pu.dispatchedOfficer = true;
                 PoliceUnit foot;
@@ -3026,7 +3029,7 @@ void GameplayState::UpdateWorldGameplay(
                 foot.hp = 85.0f;
                 foot.aimTimer = 0.9f;
                 foot.burstLeft = 2;
-                policeUnits.push_back(foot);
+                pendingOfficers.push_back(foot);
             }
         }
         physics::ResolveSweptCircleVsAABBs(puOldPos, pu.pos, puRad, colliders);
@@ -3147,6 +3150,8 @@ void GameplayState::UpdateWorldGameplay(
         }
         ++i;
     }
+    if (!pendingOfficers.empty())
+        policeUnits.insert(policeUnits.end(), pendingOfficers.begin(), pendingOfficers.end());
 
     // 4b. GTA 5 Pedestrian AI (walk, panic flee, tough fight-back, KO + coin drops, ground-stride sync)
     for (auto& ped : pedestrians)
@@ -5353,6 +5358,125 @@ bool GameplayState::TryArenaPvpAttack(PlayerState& attacker, float dmg, AudioEng
     return true;
 }
 
+
+// v3.2.0 audit fix: build the aim ray from the same camera eye -> look-at target that
+// Renderer computes (renderer.cpp third-person camera), so the center-screen white dot
+// reticle and p.aimHitPoint coincide. Mirrors rightOff / lazy offset, heightBoost, camDist,
+// camera modes, first-person, mounted and driving cameras.
+void GameplayState::ComputePlayerAimRay(PlayerState& p, bool holdLT, const std::vector<AABB>& colliders, bool advanceCameraState)
+{
+    const bool mounted = (p.ridingDinoIdx >= 0 && p.ridingDinoIdx < static_cast<int>(p.dinos.size()));
+    const bool driving = (p.drivingVehicleIdx >= 0);
+    const bool aimingNow = holdLT && !driving && !p.climbing && !p.swimming;
+
+    const float fX = std::sin(p.camYaw) * std::cos(p.camPitch);
+    const float fY = -std::sin(p.camPitch);
+    const float fZ = std::cos(p.camYaw) * std::cos(p.camPitch);
+    XMFLOAT3 eye = { p.pos.x, p.pos.y + (mounted ? 2.6f : 1.65f), p.pos.z };
+    XMFLOAT3 dir = { fX, fY, fZ };
+
+    if (!p.inCutscene)
+    {
+        float rawSpeedMps = p.moveSpeed;
+        if (driving && p.drivingVehicleIdx < static_cast<int>(vehicles.size()))
+        {
+            const auto& dv = vehicles[p.drivingVehicleIdx];
+            rawSpeedMps = std::sqrt(dv.velX * dv.velX + dv.velZ * dv.velZ);
+        }
+        else if (mounted)
+        {
+            rawSpeedMps = std::max(p.moveSpeed, p.dinos[p.ridingDinoIdx].moveSpeed);
+        }
+        if (advanceCameraState)
+            p.aimCamSmoothSpeed += (rawSpeedMps - p.aimCamSmoothSpeed) * 0.14f;
+        const float spdMps = p.aimCamSmoothSpeed;
+        const float speedPullback = std::clamp(std::max(0.0f, spdMps - 2.5f) * 0.055f, 0.0f, 3.2f);
+
+        static const float kFootDist[4] = { 7.6f, 11.2f, 4.3f, 0.20f };
+        static const float kRideScale[4] = { 1.35f, 1.85f, 0.85f, 0.0f };
+        const int cm = std::clamp(p.cameraMode, 0, 3);
+        const bool isFP = (cm == 3);
+
+        float camDist = 7.4f;
+        XMFLOAT3 target = { p.pos.x, p.pos.y + 1.75f, p.pos.z };
+        XMFLOAT3 desiredCam = target;
+        if (mounted)
+        {
+            XMFLOAT3 seat = GetDinoSaddleWorldPos(p.dinos[p.ridingDinoIdx]);
+            target = { seat.x, seat.y + 1.45f, seat.z };
+            float baseRide = std::clamp(8.4f + (seat.y - p.pos.y) * 1.25f, 9.2f, 18.0f);
+            camDist = isFP ? 0.20f : (aimingNow ? baseRide * 0.60f : (baseRide * kRideScale[cm] + speedPullback * 0.85f));
+        }
+        else if (driving)
+        {
+            float baseCarDist = (cm == 0) ? 7.2f : ((cm == 1) ? 10.2f : 5.0f);
+            camDist = isFP ? 0.20f : (baseCarDist + speedPullback);
+            target = { p.pos.x, p.pos.y + 1.55f, p.pos.z };
+        }
+        else
+        {
+            camDist = isFP ? 0.20f : (aimingNow ? 3.2f : (kFootDist[cm] + speedPullback * 0.55f));
+        }
+
+        float useYaw = p.camYaw;
+        if (isFP)
+        {
+            desiredCam = { target.x, target.y + 0.14f, target.z };
+            target = {
+                desiredCam.x + std::sin(p.camYaw) * std::cos(p.camPitch) * 12.0f,
+                desiredCam.y - std::sin(p.camPitch) * 12.0f,
+                desiredCam.z + std::cos(p.camYaw) * std::cos(p.camPitch) * 12.0f
+            };
+        }
+        else
+        {
+            float rightOff = 0.0f;
+            float heightBoost = 1.05f;
+            if (driving)
+            {
+                // Driving chase yaw lags elastically; approximate with the current camera yaw.
+                heightBoost = 1.15f;
+            }
+            else if (!mounted)
+            {
+                float targetOff = aimingNow ? 0.72f : 0.52f;
+                float lateralDrift = aimingNow ? 0.0f : std::clamp((p.velX * std::cos(p.camYaw) - p.velZ * std::sin(p.camYaw)) * -0.055f, -0.32f, 0.32f);
+                if (advanceCameraState)
+                    p.aimCamLazyOffset += ((targetOff + lateralDrift) - p.aimCamLazyOffset) * (aimingNow ? 0.24f : 0.10f);
+                rightOff = p.aimCamLazyOffset;
+                heightBoost = aimingNow ? 0.34f : 0.92f;
+                if (aimingNow) camDist = 2.55f;
+            }
+            const float rxC = std::cos(useYaw);
+            const float rzC = -std::sin(useYaw);
+            target.x += rxC * rightOff;
+            target.z += rzC * rightOff;
+            desiredCam = {
+                target.x - std::sin(useYaw) * std::cos(p.camPitch) * camDist,
+                target.y + std::sin(p.camPitch) * camDist + heightBoost,
+                target.z - std::cos(useYaw) * std::cos(p.camPitch) * camDist
+            };
+        }
+
+        // Camera collision pulls the eye along the target->camera segment (direction preserved
+        // unless the eye height is floored at 0.8 m, which the clamp also applies).
+        XMFLOAT3 camPos = physics::ClampCameraAgainstAABBs(target, desiredCam, colliders);
+        XMFLOAT3 d = { target.x - camPos.x, target.y - camPos.y, target.z - camPos.z };
+        const float len = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+        if (len > 1e-4f)
+        {
+            eye = camPos;
+            dir = { d.x / len, d.y / len, d.z / len };
+        }
+    }
+
+    p.aimRayOrigin = eye;
+    p.aimRayDir = dir;
+    float hitT = 135.0f; XMFLOAT3 wHit{}, wNrm{};
+    if (physics::RaycastAABBs(eye, dir, 135.0f, colliders, hitT, wHit, wNrm)) p.aimHitPoint = wHit;
+    else p.aimHitPoint = { eye.x + dir.x * 135.0f, std::max(0.1f, eye.y + dir.y * 135.0f), eye.z + dir.z * 135.0f };
+}
+
 void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
 {
     p.attackFlash = 0.25f;
@@ -5704,6 +5828,15 @@ void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
         case ToolSlot::SniperRifle:    reach = 90.0f; dmg = 125.0f + p.level * 10.0f; break;
         default: break;
         }
+        if (magIdx >= 0)
+        {
+            // Firearm hit tests start at the camera eye (behind the player), so extend the reach by
+            // the camera-to-player distance to keep the same effective weapon range.
+            const float camBack = std::sqrt((p.pos.x - p.aimRayOrigin.x) * (p.pos.x - p.aimRayOrigin.x) +
+                                            (p.pos.y - p.aimRayOrigin.y) * (p.pos.y - p.aimRayOrigin.y) +
+                                            (p.pos.z - p.aimRayOrigin.z) * (p.pos.z - p.aimRayOrigin.z));
+            reach += std::min(camBack, 25.0f);
+        }
 
         // v3.2.0: True 3D aim-ray closest-hit raycast for firearms (fixes guns never reaching dinosaurs,
         // vehicles, buildings, or world props because an off-axis pedestrian returned early!).
@@ -5715,6 +5848,18 @@ void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
         float rLen = std::sqrt(rdx * rdx + rdy * rdy + rdz * rdz);
         if (rLen < 0.1f) { rdx = std::sin(p.camYaw); rdy = -std::sin(p.camPitch); rdz = std::cos(p.camYaw); rLen = 1.0f; }
         rdx /= rLen; rdy /= rLen; rdz /= rLen;
+        // v3.2.0 audit fix: firearms test hits along the camera aim ray itself (the line under the
+        // center-dot reticle) instead of the player-center -> aimHitPoint line, which converged on
+        // the reticle only at the far hit and drifted off it for targets in between.
+        if (magIdx >= 0)
+        {
+            const float aLen = std::sqrt(p.aimRayDir.x * p.aimRayDir.x + p.aimRayDir.y * p.aimRayDir.y + p.aimRayDir.z * p.aimRayDir.z);
+            if (aLen > 0.01f)
+            {
+                rOrig = p.aimRayOrigin;
+                rdx = p.aimRayDir.x / aLen; rdy = p.aimRayDir.y / aLen; rdz = p.aimRayDir.z / aLen;
+            }
+        }
 
         auto rayCylinderHit = [&](const XMFLOAT3& c, float rad, float height, float maxD, float& outT) -> bool {
             if (magIdx < 0)
@@ -6309,16 +6454,9 @@ void GameplayState::UpdatePlayer(
     p.camYaw += in.lookX * yawSens * dt;
     p.camPitch = std::clamp(p.camPitch - in.lookY * pitchSens * dt, -0.85f, 1.25f);
 
-    {
-        float fX = std::sin(p.camYaw) * std::cos(p.camPitch);
-        float fY = -std::sin(p.camPitch);
-        float fZ = std::cos(p.camYaw) * std::cos(p.camPitch);
-        XMFLOAT3 eye = { p.pos.x, p.pos.y + (p.ridingDinoIdx >= 0 ? 2.6f : 1.65f), p.pos.z };
-        p.aimRayOrigin = eye; p.aimRayDir = { fX, fY, fZ };
-        float hitT = 135.0f; XMFLOAT3 wHit{}, wNrm{};
-        if (physics::RaycastAABBs(eye, p.aimRayDir, 135.0f, colliders, hitT, wHit, wNrm)) p.aimHitPoint = wHit;
-        else p.aimHitPoint = { eye.x + fX * 135.0f, std::max(0.1f, eye.y + fY * 135.0f), eye.z + fZ * 135.0f };
-    }
+    // v3.2.0 audit fix: aim ray follows the rendered third-person camera (over-the-shoulder LT aim
+    // and right-offset hip camera), not the unshifted player centerline.
+    ComputePlayerAimRay(p, in.holdLT, colliders, true);
 
     // v2.4: Active Bareback Rodeo Taming Mini-Game!
     if (p.tamingWildIdx >= 0)
@@ -7750,7 +7888,12 @@ void GameplayState::UpdatePlayer(
     // GTA / CoD Action Bindings: Y = Mount/Dismount, X = Interact, RT = Attack/Tool/Roar
     if (in.btnY) HandleMountToggle(p, audio);
     if (in.btnX || (in.btnA && p.promptKind == PromptKind::GreetCelebrity)) HandleContextAction(p, audio);
-    if (in.btnRTClick) HandleToolOrAttack(p, audio);
+    if (in.btnRTClick)
+    {
+        // Re-cast from the post-movement position the camera will render this frame (no state advance).
+        ComputePlayerAimRay(p, in.holdLT, colliders, false);
+        HandleToolOrAttack(p, audio);
+    }
 }
 
 

@@ -1041,6 +1041,7 @@ void GltfModel::BuildBatches(ID3D11Device* device)
     m_shadowIB.Reset();
     m_shadowIndexCount = 0;
     m_batched = false;
+    m_hasAlphaMask = false;
     m_batchesUseNodePalette = false;
     m_opaqueBatchCount = 0;
     m_transparentBatchCount = 0;
@@ -1455,6 +1456,9 @@ void GltfModel::BuildBatches(ID3D11Device* device)
     }
 
     m_batched = !m_batches.empty();
+    // v3.2.0 audit fix: alpha-MASK foliage must cast per-material shadows (leaf cutouts + wind sway).
+    for (const auto& m : m_materials)
+        if (m.alphaCutoff > 0.01f) { m_hasAlphaMask = true; break; }
 
     // Merged batches (and the combined shadow mesh) are the only buffers drawn when
     // m_batched is true, so free the per-primitive GPU buffers instead of keeping a
@@ -1727,6 +1731,43 @@ void GltfModel::DrawBatchesOnly(
     // Shadow cascades: one combined opaque mesh -> exactly 1 DrawIndexed per model instance.
     if (shadowPass)
     {
+        // v3.2.0 audit fix: alpha-tested foliage (tree_oak / tree_pine / bush) draws per material
+        // batch so ShadowPS gets the leaf base-color texture + alphaCutoff (dappled leaf shadows)
+        // and ShadowVS gets alphaCutoff so ApplyFoliageWind sways the shadow with the leaves.
+        if (m_hasAlphaMask)
+        {
+            for (const auto& b : m_batches)
+            {
+                if (b.transparent || b.indexCount == 0 || !b.vb || !b.ib) continue;
+                const PbrMaterial* mat = (b.materialIndex >= 0 && b.materialIndex < static_cast<int>(m_materials.size()))
+                    ? &m_materials[b.materialIndex] : nullptr;
+                ObjectCB ocb = {};
+                fillCommon(ocb);
+                if (mat)
+                {
+                    ocb.baseColorFactor = mat->baseColorFactor;
+                    ocb.pbrFactors = { 0.0f, 0.7f, 0.0f, m_batchesUseNodePalette ? 1.0f : 0.0f };
+                    ocb.texFlags = { mat->baseColorSRV ? 1.0f : 0.0f, 0.0f, mat->uvScale, 0.0f };
+                    ocb.extraFlags = { 0.0f, 0.0f, mat->alphaCutoff, 0.0f };
+                    ID3D11ShaderResourceView* srv = mat->baseColorSRV ? mat->baseColorSRV.Get() : fallbackWhite;
+                    ctx->PSSetShaderResources(0, 1, &srv);
+                }
+                else
+                {
+                    ocb.baseColorFactor = tintMul;
+                    ocb.pbrFactors = { 0.0f, 0.7f, 0.0f, m_batchesUseNodePalette ? 1.0f : 0.0f };
+                    ocb.texFlags = { 0.0f, 0.0f, 1.0f, 0.0f };
+                    ocb.extraFlags = { 0.0f, 0.0f, 0.0f, 0.0f };
+                    ctx->PSSetShaderResources(0, 1, &fallbackWhite);
+                }
+                ctx->UpdateSubresource(objectCB, 0, nullptr, &ocb, 0, 0);
+                ID3D11Buffer* bvb = b.vb.Get();
+                ctx->IASetVertexBuffers(0, 1, &bvb, &stride, &offset);
+                ctx->IASetIndexBuffer(b.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
+                ctx->DrawIndexed(b.indexCount, 0, 0);
+            }
+            return;
+        }
         if (m_shadowIndexCount == 0 || !m_shadowVB || !m_shadowIB) return;
         ObjectCB ocb = {};
         fillCommon(ocb);

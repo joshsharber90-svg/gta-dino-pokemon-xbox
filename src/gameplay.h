@@ -795,6 +795,10 @@ struct PlayerState
     XMFLOAT3 aimRayOrigin = { 0, 1.7f, 0 };
     XMFLOAT3 aimRayDir    = { 0, 0, 1 };
     XMFLOAT3 aimHitPoint  = { 0, 1.7f, 20.0f };
+    // v3.2.0 audit fix: mirrors of the renderer's third-person camera smoothing state so the
+    // aim ray is cast from the same over-the-shoulder camera the player sees.
+    float aimCamLazyOffset = 0.0f;
+    float aimCamSmoothSpeed = 0.0f;
 
     // v2.4 Interactive Full-Screen Map pan/zoom & custom GPS waypoint
     float mapPanX = 0.0f;
@@ -1171,5 +1175,6 @@ private:
     void HandleMountToggle(PlayerState& p, AudioEngine& audio);
     void HandleContextAction(PlayerState& p, AudioEngine& audio);
     void HandleToolOrAttack(PlayerState& p, AudioEngine& audio);
+    void ComputePlayerAimRay(PlayerState& p, bool holdLT, const std::vector<AABB>& colliders, bool advanceCameraState);
     void UpdateLookAtPrompt(PlayerState& p, const XMFLOAT3& camPos, const XMFLOAT3& camFwd);
 };
