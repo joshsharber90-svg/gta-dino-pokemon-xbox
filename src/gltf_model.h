@@ -134,6 +134,7 @@ public:
     float GetMinY() const { return m_minY; }
     float GetHeight() const { return m_maxY - m_minY; }
     float GetRadius() const { return m_radius; }
+    XMFLOAT3 GetDriverDoorPivot() const { return m_vehPivots[5]; }
     bool IsLoaded() const { return !m_meshes.empty(); }
 
     // Draw-call statistics (for diagnostics / review)

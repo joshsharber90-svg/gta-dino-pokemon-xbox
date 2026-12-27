@@ -1303,8 +1303,9 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
 
     {
         auto& m = m_materials[static_cast<int>(StaticMatBucket::SatelliteGround)];
-        m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/grass_diff.jpg"));
-        if (!m.baseColorSRV) m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/concrete_diff.jpg"));
+        // v3.5.0 fix: reuse already-loaded Grass SRV (saves ~22.4 MB duplicate uncompressed GPU VRAM)
+        m.baseColorSRV = m_materials[static_cast<int>(StaticMatBucket::Grass)].baseColorSRV;
+        if (!m.baseColorSRV) m.baseColorSRV = m_materials[static_cast<int>(StaticMatBucket::Concrete)].baseColorSRV;
         m.baseColorFactor = { 1.0f, 1.0f, 1.0f, 1.0f };
         m.metallicFactor = 0.0f;
         m.roughnessFactor = 0.92f;
@@ -2004,17 +2005,48 @@ void CityWorld::DrawDetailedVehicle(
             ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             ctx->DrawIndexed(6, 0, 0);
         };
-        float halfL = veh ? veh->halfL : 2.25f;
-        float halfW = veh ? veh->halfW : 0.98f;
-        XMMATRIX bodyTilt = XMMatrixRotationZ(roll) * XMMatrixRotationX(pitch) * XMMatrixTranslation(0.0f, roadBounce, 0.0f) * base;
-        // Rear Oklahoma plate
-        XMMATRIX rearPlate = XMMatrixScaling(0.42f, 0.21f, 1.0f) * XMMatrixTranslation(0.0f, 0.52f, -halfL - 0.02f) * bodyTilt;
+        // Match UploadVehiclePalette suspension CG (y=0.48m) 1:1 so decals stay locked to chassis
+        XMMATRIX bodySusp = XMMatrixTranslation(0.0f, -0.48f, 0.0f)
+                          * XMMatrixRotationZ(roll)
+                          * XMMatrixRotationX(pitch)
+                          * XMMatrixTranslation(0.0f, 0.48f + roadBounce, 0.0f);
+        XMMATRIX bodyWorld = bodySusp * base;
+
+        // Per-VehicleKind measured GLB rear-bumper plate coordinates (1.5 cm outside actual rear surface)
+        struct PlateMount { float y; float z; };
+        static constexpr PlateMount kRearPlateMount[12] = {
+            { 0.52f, -2.340f }, // 0: Sedan            (car_sedan.glb rearZ=-2.325)
+            { 0.66f, -2.652f }, // 1: PickupTruck      (car_pickup.glb rearZ=-2.637)
+            { 0.54f, -2.440f }, // 2: SUV              (car_suv.glb rearZ=-2.425)
+            { 0.52f, -2.289f }, // 3: SportsCoupe      (car_concept.glb rearZ=-2.274)
+            { 0.52f, -2.196f }, // 4: MuscleCar        (car_muscle.glb rearZ=-2.181)
+            { 0.52f, -2.390f }, // 5: PoliceInterceptor(car_police.glb rearZ=-2.375)
+            { 0.52f, -2.237f }, // 6: Hatchback        (car_hatchback.glb rearZ=-2.222)
+            { 0.52f, -2.390f }, // 7: StationWagon     (car_wagon.glb rearZ=-2.375)
+            { 0.52f, -2.540f }, // 8: DeliveryVan      (car_van.glb rearZ=-2.525)
+            { 0.52f, -2.465f }, // 9: Minivan          (car_minivan.glb rearZ=-2.450)
+            { 0.52f, -2.282f }, // 10: StreetCoupe     (car_streetcoupe.glb rearZ=-2.267)
+            { 0.52f, -2.335f }, // 11: OffRoad4x4      (car_offroad.glb rearZ=-2.320)
+        };
+        const PlateMount& pm = kRearPlateMount[modelIdx];
+        XMMATRIX rearPlate = XMMatrixScaling(0.42f, 0.21f, 1.0f) * XMMatrixTranslation(0.0f, pm.y, pm.z) * bodyWorld;
         drawDecalQuad(m_plateQuadVB.Get(), rearPlate);
-        // OKC Police side badges on both cruiser doors
+
+        // OKC Police side badges hugged 1.8 cm off car_police.glb front doors (X=-0.866/+0.863, Z=[-0.275,+0.828])
         if (isPolice && m_policeSideQuadVB)
         {
-            XMMATRIX leftLivery = XMMatrixScaling(1.75f, 0.44f, 1.0f) * XMMatrixRotationY(1.570796f) * XMMatrixTranslation(-halfW - 0.02f, 0.72f, 0.05f) * bodyTilt;
-            XMMATRIX rightLivery = XMMatrixScaling(1.75f, 0.44f, 1.0f) * XMMatrixRotationY(-1.570796f) * XMMatrixTranslation(halfW + 0.02f, 0.72f, 0.05f) * bodyTilt;
+            XMMATRIX leftDoorWorld = bodyWorld;
+            if (doorOpen > 0.001f)
+            {
+                const XMFLOAT3 dh = mdl.GetDriverDoorPivot();
+                XMMATRIX doorM = XMMatrixTranslation(-dh.x, -dh.y, -dh.z)
+                               * XMMatrixRotationY(-doorOpen)
+                               * XMMatrixTranslation(dh.x, dh.y, dh.z)
+                               * bodySusp;
+                leftDoorWorld = doorM * base;
+            }
+            XMMATRIX leftLivery  = XMMatrixScaling(1.04f, 0.30f, 1.0f) * XMMatrixRotationY( 1.570796f) * XMMatrixTranslation(-0.884f, 0.66f, 0.276f) * leftDoorWorld;
+            XMMATRIX rightLivery = XMMatrixScaling(1.04f, 0.30f, 1.0f) * XMMatrixRotationY(-1.570796f) * XMMatrixTranslation( 0.881f, 0.66f, 0.276f) * bodyWorld;
             drawDecalQuad(m_policeSideQuadVB.Get(), leftLivery);
             drawDecalQuad(m_policeSideQuadVB.Get(), rightLivery);
         }

@@ -89,12 +89,14 @@ float ComputeContactSSAO(float2 uv)
         return 1.0f; // Fade out cleanly in far distance
 
     // Clamp sample coordinates strictly within the active split-screen viewport so borders never bleed
-    float2 vpMin = float2(0.001f, 0.001f);
-    float2 vpMax = float2(0.999f, 0.999f);
+    float2 vpMin   = float2(0.001f, 0.001f);
+    float2 vpMax   = float2(0.999f, 0.999f);
+    float2 vpScale = float2(1.0f, 1.0f);
     if (gSplitParams.x > 1.5f && gSplitParams.x < 2.5f)
     {
         vpMin.y = (uv.y < 0.5f) ? 0.001f : 0.501f;
         vpMax.y = (uv.y < 0.5f) ? 0.499f : 0.999f;
+        vpScale = float2(1.0f, 0.5f);
     }
     else if (gSplitParams.x >= 2.5f)
     {
@@ -102,6 +104,7 @@ float ComputeContactSSAO(float2 uv)
         vpMax.x = (uv.x < 0.5f) ? 0.499f : 0.999f;
         vpMin.y = (uv.y < 0.5f) ? 0.001f : 0.501f;
         vpMax.y = (uv.y < 0.5f) ? 0.499f : 0.999f;
+        vpScale = float2(0.5f, 0.5f);
     }
 
     // Interleaved pixel-angle jitter eliminates banding without needing a separate blur pass
@@ -110,9 +113,9 @@ float ComputeContactSSAO(float2 uv)
     float sJ = sin(angJitter);
     float cJ = cos(angJitter);
 
-    // World-space contact radius ~0.95m projected to screen pixels (clamped for crispness)
+    // World-space contact radius ~0.95m projected to viewport-proportional pixels (no 2x halos in 2P-4P)
     float radiusPx = clamp(24.0f / max(zC, 1.8f), 2.5f, 16.0f);
-    float2 radUV   = radiusPx * gTexelSize;
+    float2 radUV   = radiusPx * gTexelSize * vpScale;
 
     static const float2 kDirs[8] = {
         float2( 1.000f,  0.000f), float2(-1.000f,  0.000f),

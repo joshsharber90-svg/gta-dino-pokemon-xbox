@@ -34,18 +34,28 @@ def fft_bandpass(x, f_lo, f_hi):
         mask *= 1.0 / (1.0 + (freqs / f_hi) ** 4)
     return np.fft.irfft(X * mask, n=len(x))
 
-def loop_crossfade(x, xf_samples=2205):
+def loop_crossfade(x, xf_samples=3528):
     xf = min(xf_samples, len(x) // 6)
-    a = np.linspace(0.0, 1.0, xf)
+    # Smooth cosine (Hann) crossfade: zero derivative at boundaries -> click-free loop seam
+    a = 0.5 - 0.5 * np.cos(np.pi * (np.arange(xf) + 0.5) / xf)
     y = x[:-xf].copy()
     y[:xf] = y[:xf] * a + x[-xf:] * (1.0 - a)
-    return y
+    # Roll loop start to an interior low-slope, near-zero point so both loop wrap and playback start are click-free
+    lo, hi = xf + 64, len(y) - 64
+    d1 = np.abs(y[lo:hi] - y[lo - 1:hi - 1])
+    d2 = np.abs(y[lo + 1:hi + 1] - 2.0 * y[lo:hi] + y[lo - 1:hi - 1])
+    score = d1 + 2.0 * d2 + 0.15 * np.abs(y[lo:hi])
+    best = lo + int(np.argmin(score))
+    return np.roll(y, -best)
 
 def main():
     rng = np.random.default_rng(3500)
 
-    # 1. Multi-harmonic V8 Car Engine Loop (exact integer cycles in 2.0s @ 44.1 kHz)
-    dur = 2.0; n = int(SR * dur); t = np.arange(n) / SR
+    # 1. Multi-harmonic V8 Car Engine Loop (exact integer cycles in 2.0s + 80ms phase-locked crossfade)
+    xf_eng = int(SR * 0.08)
+    n_loop = int(SR * 2.0)
+    n = n_loop + xf_eng
+    t = np.arange(n) / SR
     f0 = 56.0
     w = TWO_PI * f0 * t
     v8 = (0.46*np.sin(w) + 0.34*np.sin(2*w + 0.35) + 0.24*np.sin(3*w + 0.72)
@@ -53,16 +63,18 @@ def main():
         + 0.05*np.sin(8*w) + 0.20*np.sin(0.5*w))
     lope = 0.85 + 0.15*np.sin(TWO_PI * 4.0 * t)
     exh = fft_bandpass(rng.uniform(-1, 1, n), 65, 580) * 0.42
-    write_wav("car_engine_loop.wav", np.tanh((v8 * lope + exh) * 1.45) * 0.82)
+    write_wav("car_engine_loop.wav", loop_crossfade(np.tanh((v8 * lope + exh) * 1.45) * 0.82, xf_eng))
 
-    # 2. Wet/Dry Resonant Tire Screech Loop
-    dur = 1.4; n = int(SR * dur); t = np.arange(n) / SR
+    # 2. Wet/Dry Resonant Tire Screech Loop (80ms cosine crossfade)
+    xf_tire = int(SR * 0.08)
+    n = int(SR * 1.4) + xf_tire
+    t = np.arange(n) / SR
     nz = rng.uniform(-1, 1, n)
     s1 = fft_bandpass(nz, 1080, 1340) * 2.8
     s2 = fft_bandpass(nz, 2150, 2550) * 1.9
     grit = fft_bandpass(nz, 420, 820) * 0.85
     mod = 0.82 + 0.18 * np.sin(TWO_PI * 5.0 * t)
-    write_wav("tire_screech_loop.wav", loop_crossfade(np.tanh((s1 + s2 + grit) * mod * 1.55) * 0.76))
+    write_wav("tire_screech_loop.wav", loop_crossfade(np.tanh((s1 + s2 + grit) * mod * 1.55) * 0.76, xf_tire))
 
     # 3. Rain & OKC City Ambience Loop (44.1 kHz crisp rainfall + distant low urban hum)
     dur = 3.0; n = int(SR * dur)
