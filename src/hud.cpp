@@ -298,10 +298,16 @@ void HudRenderer::DrawRect(float x, float y, float w, float h, const XMFLOAT4& c
 
 void HudRenderer::DrawText(float x, float y, float scale, const std::string& text, const XMFLOAT4& color)
 {
+    // v4.1.0: Boxless GTA V-style TV-readable text (>=1.24f min scale) with crisp 4-way dark outline + drop shadow!
+    float effScale = std::max(scale, 1.24f);
     float cx = x;
-    float adv = 6.5f * scale;
-    float gw = 7.0f * scale;
-    float gh = 8.0f * scale;
+    float adv = 6.5f * effScale;
+    float gw = 7.0f * effScale;
+    float gh = 8.0f * effScale;
+    bool drawOutline = (color.w > 0.12f) && ((color.x + color.y + color.z) > 0.50f);
+    XMFLOAT4 outCol = { 0.0f, 0.0f, 0.0f, std::min(0.92f, color.w * 0.92f) };
+    float o1 = std::max(1.2f, effScale * 0.85f);
+    float o2 = std::max(2.0f, effScale * 1.45f);
     for (char ch : text)
     {
         unsigned char c = static_cast<unsigned char>(ch);
@@ -312,6 +318,14 @@ void HudRenderer::DrawText(float x, float y, float scale, const std::string& tex
         float v0 = static_cast<float>((g / 16) * 8) / 64.0f;
         float u1 = u0 + 7.0f / 128.0f;
         float v1 = v0 + 8.0f / 64.0f;
+        if (drawOutline)
+        {
+            PushQuad(cx - o1, y,      cx + gw - o1, y + gh,      u0, v0, u1, v1, outCol);
+            PushQuad(cx + o1, y,      cx + gw + o1, y + gh,      u0, v0, u1, v1, outCol);
+            PushQuad(cx,      y - o1, cx + gw,      y + gh - o1, u0, v0, u1, v1, outCol);
+            PushQuad(cx,      y + o1, cx + gw,      y + gh + o1, u0, v0, u1, v1, outCol);
+            PushQuad(cx + o2, y + o2, cx + gw + o2, y + gh + o2, u0, v0, u1, v1, outCol);
+        }
         PushQuad(cx, y, cx + gw, y + gh, u0, v0, u1, v1, color);
         cx += adv;
     }
@@ -408,7 +422,7 @@ void HudRenderer::DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, c
 {
     float mapSize = std::clamp(std::min(vp.w, vp.h) * 0.22f, 110.0f, 190.0f);
     float mx = vp.x + vp.w - mapSize - 16.0f;
-    float my = vp.y + (p.wantedStars > 0 ? 52.0f : 16.0f);
+    float my = vp.y + (p.wantedStars > 0 ? 64.0f : 16.0f);
 
     // Real Oklahoma City Vector Mini-Map (aligned 1:1 with [-1150..+1150] x [-1450..+720] roadmap!)
     DrawRect(mx - 3, my - 3, mapSize + 6, mapSize + 6, { 0.06f, 0.09f, 0.14f, 0.94f });
@@ -1058,20 +1072,25 @@ void HudRenderer::DrawPlayerViewportHud(
     // v3.3.0: Sleek, compact, translucent dark-glass HUD pill (zero chunky blue box or button-hint clutter!)
     bool mounted = (p.ridingDinoIdx >= 0 && p.ridingDinoIdx < static_cast<int>(p.dinos.size()));
     bool splitMode = (activePlayers > 1 || vp.h < 600.0f);
-    float panelW = splitMode ? 236.0f : 272.0f;
-    float panelH = mounted ? (splitMode ? 104.0f : 118.0f) : (splitMode ? 80.0f : 94.0f);
+    float panelW = splitMode ? 248.0f : 292.0f;
+    float panelH = mounted ? (splitMode ? 112.0f : 126.0f) : (splitMode ? 88.0f : 102.0f);
     static const XMFLOAT4 kPAccent[4] = {
         { 0.20f, 0.92f, 0.46f, 0.95f }, { 0.26f, 0.78f, 1.00f, 0.95f },
         { 1.00f, 0.78f, 0.20f, 0.95f }, { 0.96f, 0.40f, 0.76f, 0.95f }
     };
     XMFLOAT4 accent = kPAccent[std::clamp(p.playerIndex, 0, 3)];
-    DrawRect(vp.x + pad - 1, vp.y + pad - 1, panelW + 2, panelH + 2, { 1.0f, 1.0f, 1.0f, 0.10f });
-    DrawRect(vp.x + pad, vp.y + pad, panelW, panelH, { 0.04f, 0.055f, 0.085f, 0.54f });
-    DrawRect(vp.x + pad, vp.y + pad, 3.0f, panelH, accent);
+    // v4.1.0: Boxless GTA V-style HUD — no rectangular panel box around on-screen HUD text (boxes reserved for Pause/Modal menus!)
+    (void)accent;
 
-    DrawText(vp.x + pad + 10, vp.y + pad + 5, sc * 0.84f,
-        "P" + std::to_string(p.playerIndex + 1) + " LV" + std::to_string(p.level) + "  $" + std::to_string(p.coins),
-        { 0.98f, 0.92f, 0.52f, 0.98f });
+    // v4.1.0: Crystal-clear player state (ON FOOT vs RIDING <DINO> vs DRIVING) + cash & level
+    std::string modeTag = "ON FOOT";
+    if (p.drivingVehicleIdx >= 0) modeTag = "DRIVING";
+    else if (mounted) modeTag = "RIDING " + SafeSpecies(gp, p.dinos[p.ridingDinoIdx].speciesIdx).name;
+    std::string hdr = "P" + std::to_string(p.playerIndex + 1) + " - " + modeTag + "  $" + std::to_string(p.coins);
+    float hdrSc = sc * (splitMode ? 0.66f : 0.76f);
+    float hdrEst = static_cast<float>(hdr.size()) * 6.3f * hdrSc;
+    if (hdrEst > panelW - 18.0f && hdrEst > 1.0f) hdrSc *= ((panelW - 18.0f) / hdrEst);
+    DrawText(vp.x + pad + 10, vp.y + pad + 5, hdrSc, hdr, { 0.98f, 0.92f, 0.52f, 0.98f });
 
     float barW = panelW - 52.0f;
     float hpFrac = std::clamp(p.hp / std::max(p.maxHp, 1.0f), 0.0f, 1.0f);
@@ -1101,13 +1120,15 @@ void HudRenderer::DrawPlayerViewportHud(
     DrawText(vp.x + pad + 10, nextY, sc * 0.68f,
         GameplayState::GetToolName(p.equippedTool),
         { 0.94f, 0.97f, 1.0f, 0.96f });
-    if (!p.dinos.empty())
+    if (!p.dinos.empty() && !mounted)
     {
         const auto& d = p.dinos[std::clamp(p.activeDinoIdx, 0, (int)p.dinos.size() - 1)];
         static const char* kCmdShort[4] = { "PROT", "STAY", "FLEE", "ATK" };
-        DrawText(vp.x + pad + 10, nextY + 14, sc * 0.62f,
-            SafeSpecies(gp, d.speciesIdx).name + " [" + kCmdShort[std::clamp(d.command, 0, 3)] + "]",
-            { 0.60f, 0.96f, 0.68f, 0.95f });
+        std::string compTxt = "COMPANION: " + SafeSpecies(gp, d.speciesIdx).name + " [" + kCmdShort[std::clamp(d.command, 0, 3)] + "]";
+        float cSc = sc * 0.58f;
+        float cEst = static_cast<float>(compTxt.size()) * 6.3f * cSc;
+        if (cEst > panelW - 18.0f && cEst > 1.0f) cSc *= ((panelW - 18.0f) / cEst);
+        DrawText(vp.x + pad + 10, nextY + 16, cSc, compTxt, { 0.60f, 0.96f, 0.68f, 0.95f });
     }
 
     // v2.4: Bareback Bucking / Rodeo Taming Balance Bar & Progress HUD!
@@ -1162,10 +1183,8 @@ void HudRenderer::DrawPlayerViewportHud(
     {
         float tw = std::min(vp.w - 40.0f, static_cast<float>(p.howToTipText.size()) * 6.2f * sc * 0.78f + 26.0f);
         float tx = vp.x + (vp.w - tw) * 0.5f;
-        float ty = vp.y + vp.h - 86.0f;
-        DrawRect(tx, ty, tw, 28.0f, { 0.06f, 0.18f, 0.28f, 0.90f });
-        DrawRect(tx, ty, 4.0f, 28.0f, { 0.22f, 0.90f, 1.0f, 1.0f });
-        DrawText(tx + 12.0f, ty + 7.0f, sc * 0.76f, p.howToTipText, { 0.92f, 0.98f, 1.0f, 1.0f });
+        float ty = vp.y + vp.h - ((p.toastTimer > 0.0f && !p.toastText.empty()) ? 114.0f : 86.0f);
+        DrawText(tx + 12.0f, ty + 7.0f, sc * 0.88f, p.howToTipText, { 0.92f, 0.98f, 1.0f, 1.0f });
     }
 
     // v3.2.0: Minimalist solid white center-dot reticle while aiming (with subtle recoil bloom)
@@ -1188,7 +1207,7 @@ void HudRenderer::DrawPlayerViewportHud(
             float boxW = 148.0f * std::clamp(sc * 0.62f, 0.78f, 1.25f);
             float boxH = 44.0f;
             float wx = vp.x + vp.w - 16.0f - boxW;
-            float wy = vp.y + ((p.wantedStars > 0) ? 54.0f : 14.0f);
+            float wy = vp.y + ((p.wantedStars > 0) ? 66.0f : 14.0f);
             DrawRect(wx, wy, boxW, boxH, { 0.03f, 0.05f, 0.09f, 0.72f });
             // Minimalist geometric weapon silhouette badge on left of pill
             DrawRect(wx + 10.0f, wy + 15.0f, 24.0f, 6.0f, { 0.92f, 0.95f, 1.0f, 0.95f });
@@ -1280,19 +1299,18 @@ void HudRenderer::DrawPlayerViewportHud(
         DrawText(bx + 16, by + 15, rSc, rTxt, { 1.0f, 0.90f, 0.86f, 1.0f });
     }
 
-    // Bottom toast notification (auto-scaled to fit cleanly inside narrow 4P split-screen!)
+    // v4.1.0: Clean styled bottom-center toast banner with smooth fade-out (never blocks center crosshair!)
     if (p.toastTimer > 0.0f && !p.toastText.empty())
     {
+        float tFade = std::clamp(p.toastTimer / 0.45f, 0.0f, 1.0f);
         float maxW = vp.w - 28.0f;
-        float tSc = sc * 0.88f;
+        float tSc = sc * 0.86f;
         float estW = static_cast<float>(p.toastText.size()) * 6.5f * tSc + 24.0f;
         if (estW > maxW && estW > 1.0f) tSc *= (maxW / estW);
         float tw = std::min(maxW, static_cast<float>(p.toastText.size()) * 6.5f * tSc + 24.0f);
         float tx = vp.x + (vp.w - tw) * 0.5f;
         float ty = vp.y + vp.h - 46.0f;
-        DrawRect(tx, ty, tw, 26.0f, { 0.045f, 0.065f, 0.105f, 0.78f });
-        DrawRect(tx, ty, 3.0f, 26.0f, { 0.98f, 0.84f, 0.30f, 0.95f });
-        DrawText(tx + 12, ty + 6, tSc, p.toastText, { 0.96f, 0.98f, 1.0f, 1.0f });
+        DrawText(tx + 12, ty + 6, tSc, p.toastText, { 1.0f, 0.94f, 0.56f, tFade });
     }
 
     // v2.5: Classic GTA Wanted Stars cleanly in the TOP-RIGHT corner of the player's viewport when active!
@@ -1303,9 +1321,8 @@ void HudRenderer::DrawPlayerViewportHud(
         float sx0 = vp.x + vp.w - 16.0f - boxW;
         float sy0 = vp.y + 12.0f;
         bool flashR = (static_cast<int>(p.wantedDecayTimer * 6.0f + p.animTime * 4.0f) % 2 == 0);
-        DrawRect(sx0, sy0, boxW, 32.0f, { 0.04f, 0.06f, 0.12f, 0.88f });
-        DrawRect(sx0, sy0, boxW * 0.5f, 3.0f, flashR ? XMFLOAT4{ 0.98f, 0.14f, 0.14f, 1 } : XMFLOAT4{ 0.14f, 0.45f, 1.0f, 1 });
-        DrawRect(sx0 + boxW * 0.5f, sy0, boxW * 0.5f, 3.0f, flashR ? XMFLOAT4{ 0.14f, 0.45f, 1.0f, 1 } : XMFLOAT4{ 0.98f, 0.14f, 0.14f, 1 });
+        // v4.1.0: Boxless GTA V-style floating wanted stars (clean dark star outline, no dark box!)
+        (void)flashR;
         for (int si = 0; si < 5; ++si)
         {
             bool lit = (si < p.wantedStars);
@@ -1326,10 +1343,7 @@ void HudRenderer::DrawPlayerViewportHud(
         float sw = std::min(vp.w * 0.55f, static_cast<float>(streetLbl.size()) * 6.2f * sc + 20.0f);
         float sx = vp.x + vp.w - sw - 12.0f;
         float sy = vp.y + vp.h - 34.0f;
-        DrawRect(sx - 1, sy - 1, sw + 2, 24.0f, { 1.0f, 1.0f, 1.0f, 0.14f });
-        DrawRect(sx, sy, sw, 22.0f, { 0.045f, 0.06f, 0.095f, 0.76f });
-        DrawRect(sx, sy, 3.0f, 22.0f, { 0.28f, 0.84f, 1.0f, 0.95f });
-        DrawText(sx + 8.0f, sy + 5.0f, sc * 0.82f, streetLbl, { 0.92f, 0.96f, 1.0f, 1.0f });
+        DrawText(sx + 8.0f, sy + 4.0f, sc * 0.92f, streetLbl, { 0.96f, 0.98f, 1.0f, 1.0f });
     }
 
     // v4.0.0: Live 5-Chapter Co-Op OKC Campaign Mission HUD Banner (strictly non-overlapping with HP/ST, Wanted Stars, Minimap & GPS across 1P-4P!)
@@ -1360,9 +1374,7 @@ void HudRenderer::DrawPlayerViewportHud(
             float mxB = placeBelowHp ? (vp.x + pad) : (leftSafe + (gapW - mwB) * 0.5f);
             float myB = placeBelowHp ? (vp.y + pad + panelH + 10.0f) : (vp.y + 10.0f);
             float bh = compactSplit ? 22.0f : 26.0f;
-            DrawRect(mxB, myB, mwB, bh, { 0.05f, 0.08f, 0.14f, 0.86f });
-            DrawRect(mxB, myB, 4.0f, bh, { 1.0f, 0.84f, 0.22f, 1.0f });
-            DrawText(mxB + 10.0f, myB + (compactSplit ? 5.0f : 6.0f), mSc, mLine, { 0.98f, 0.92f, 0.62f, 1.0f });
+            DrawText(mxB + 10.0f, myB + (compactSplit ? 4.0f : 5.0f), mSc, mLine, { 1.0f, 0.92f, 0.56f, 1.0f });
         }
 
         // v4.0.0: Pack Scent HUD readout (nearest rare egg / cash stash distance & compass bearing while active!)

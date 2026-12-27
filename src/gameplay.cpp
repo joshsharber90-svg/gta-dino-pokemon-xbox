@@ -364,7 +364,7 @@ void GameplayState::InitVehicles()
         { {  180, -360 }, {  360, -360 }, {  360,   90 }, {  180,   90 } }, // Bricktown corridor
         { { -360, -360 }, {  -90, -360 }, {  -90,  180 }, { -360,  180 } }, // Devon / Myriad / Scissortail loop
     };
-    int count = std::clamp(std::max(cfg.trafficCount, 72), 16, 96);
+    int count = std::clamp(std::max(cfg.trafficCount, 128), 16, 140);
     for (int i = 0; i < count; ++i)
     {
         WorldVehicle v;
@@ -440,6 +440,55 @@ void GameplayState::InitVehicles()
         v.parked = true;
         if (v.isPolice) v.tint = { 0.10f, 0.12f, 0.16f, 1.0f };
         vehicles.push_back(std::move(v));
+    }
+    // v4.1.0: Additional parked cars lining the 19 downtown/commercial asphalt parking lots & curbs
+    // (strictly >36m from initial player spawn so cars never pop in right in front of players!)
+    {
+        static const float kLotRoads[15] = {
+            -654.8f,-540.5f,-450.4f,-360.4f,-271.0f,-180.2f,-90.8f,
+            0.0f,89.4f,179.4f,269.5f,359.6f,449.0f,539.8f,653.3f
+        };
+        static const VehicleKind kLotKinds[10] = {
+            VehicleKind::Sedan, VehicleKind::SUV, VehicleKind::PickupTruck, VehicleKind::Hatchback,
+            VehicleKind::MuscleCar, VehicleKind::StreetCoupe, VehicleKind::Minivan,
+            VehicleKind::StationWagon, VehicleKind::DeliveryVan, VehicleKind::OffRoad4x4
+        };
+        int lotCarIdx = 0;
+        for (int ix = 0; ix < 14; ++ix)
+        {
+            for (int iz = 0; iz < 14; ++iz)
+            {
+                float x0 = kLotRoads[ix] + 10.2f, x1 = kLotRoads[ix + 1] - 10.2f;
+                float z0 = kLotRoads[iz] + 10.2f, z1 = kLotRoads[iz + 1] - 10.2f;
+                float bw = x1 - x0, bd = z1 - z0;
+                if (bw <= 44.0f || bd <= 44.0f) continue;
+                float cx = 0.5f * (x0 + x1), cz = 0.5f * (z0 + z1);
+                if (std::fabs(cz - 125.0f) < 28.0f || std::fabs(cz - 268.0f) < 28.0f) continue;
+                if (((ix + iz) & 1) != 0) continue;
+                if (std::hypot(cx + 140.0f, cz + 110.0f) >= 320.0f) continue;
+                float lotW = bw * 0.42f, lotD = bd * 0.36f;
+                float lx = cx + bw * 0.18f, lz = cz + bd * 0.20f;
+                for (int s = 0; s < 3; ++s)
+                {
+                    float px = lx - lotW * 0.28f + s * (lotW * 0.28f);
+                    float pz = lz + ((s & 1) ? -lotD * 0.20f : lotD * 0.20f);
+                    if (std::hypot(px - 0.0f, pz - (-190.0f)) < 36.0f) continue;
+                    WorldVehicle v;
+                    v.pos = { px, physics::GetTerrainHeight(px, pz), pz };
+                    v.yaw = (s & 1) ? 0.0f : 3.14159f;
+                    v.kind = kLotKinds[lotCarIdx % 10];
+                    v.maxHp = 135.0f;
+                    v.hp = v.maxHp;
+                    v.maxSpeed = 24.0f;
+                    v.speed = 0.0f;
+                    v.tint = kCarColors[(lotCarIdx * 3 + 1) % 10];
+                    v.parked = true;
+                    v.isPolice = false;
+                    vehicles.push_back(std::move(v));
+                    lotCarIdx++;
+                }
+            }
+        }
     }
 
     medkitPickups.clear();
@@ -2833,8 +2882,8 @@ void GameplayState::UpdateWorldGameplay(
             if (static_cast<int>(di) == pl.ridingDinoIdx) continue;
             auto& d = pl.dinos[di];
             if (d.isEgg || d.speciesIdx < 0 || d.speciesIdx >= static_cast<int>(species.size())) continue;
-            if (!species[d.speciesIdx].canFly) continue;
-            // Find highest surface directly beneath this dismounted flyer (terrain/I-40 OR building rooftop AABB!)
+            bool isFlyer = species[d.speciesIdx].canFly;
+            // v4.1.0: ALWAYS integrate downward gravity for ALL dismounted dinosaurs (ground AND flyers) so none ever float mid-air!
             float landY = physics::GetSurfaceHeight(d.pos.x, d.pos.z, d.pos.y);
             for (const auto& ab : colliders)
             {
@@ -2845,15 +2894,15 @@ void GameplayState::UpdateWorldGameplay(
                     landY = std::max(landY, ab.maxPt.y);
                 }
             }
-            if (d.pos.y > landY + 0.12f)
+            if (d.pos.y > landY + 0.08f)
             {
-                d.pos.y = std::max(landY, d.pos.y - 6.5f * dt); // Smooth controlled landing descent
+                float fallRate = isFlyer ? 6.5f : 16.5f; // Ground dinos fall smoothly under full gravity; flyers glide down
+                d.pos.y = std::max(landY, d.pos.y - fallRate * dt);
             }
             else
             {
                 d.pos.y = landY;
-                // Stay perched cleanly on rooftop/ground near owner unless owner moves >24m away in Follow mode!
-                if (physics::Dist2D(d.pos, pl.pos) < 24.0f) d.moveSpeed = 0.0f;
+                if (isFlyer && physics::Dist2D(d.pos, pl.pos) < 24.0f) d.moveSpeed = 0.0f;
             }
         }
     }
@@ -2931,11 +2980,11 @@ void GameplayState::UpdateWorldGameplay(
             v.suspHeave = std::clamp(v.suspHeave, -0.16f, 0.12f);
             // Launch off a crest: ground falling away faster than gravity pulls the car down
             float spd = std::sqrt(v.velX * v.velX + v.velZ * v.velZ);
-            if (groundVel < -1.2f && spd > 9.0f && step < -0.05f)
+            if (groundVel < -1.8f && spd > 12.0f && step < -0.08f)
             {
                 v.airborne = true;
-                v.suspAirVel = std::max(0.0f, -groundVel * 0.35f);
-                v.pos.y = v.rideGroundY - step; // previous ground
+                v.suspAirVel = std::clamp(-groundVel * 0.22f, 0.0f, 3.2f); // v4.1.0: never launch cars into sky
+                v.pos.y = v.rideGroundY - step;
             }
             else
             {
@@ -2971,26 +3020,19 @@ void GameplayState::UpdateWorldGameplay(
         }
         v.prevGroundY = gY;
 
-        // Rollover integration
+        // v4.1.0: Strong roll damping + automatic self-righting past 35 deg (0.61 rad) so cars NEVER flip wildly or stay upside down!
         if (v.rollOverVel > 0.0f || std::fabs(v.rollOver) > 0.001f)
         {
-            float rollLimit = v.rolledOver ? 3.14159f : 1.45f;
+            v.rollOverVel = std::clamp(v.rollOverVel, 0.0f, 1.6f);
             v.rollOver += v.rollOverDir * v.rollOverVel * sdt;
-            v.rollOverVel -= 2.2f * sdt; // energy lost
-            if (std::fabs(v.rollOver) > 1.2f) v.rolledOver = true;
-            if (v.rolledOver && std::fabs(v.rollOver) >= rollLimit)
+            v.rollOverVel = std::max(0.0f, v.rollOverVel - 4.8f * sdt);
+            v.rollOver = std::clamp(v.rollOver, -0.61f, 0.61f); // Max 35 deg tilt
+            v.rolledOver = false;
+            if (v.rollOverVel <= 0.05f || std::fabs(v.rollOver) >= 0.55f)
             {
-                v.rollOver = rollLimit * (v.rollOver > 0 ? 1.0f : -1.0f);
-                v.rollOverVel = 0.0f;
-            }
-            if (!v.rolledOver && v.rollOverVel <= 0.0f)
-            {
-                // Falls back onto wheels if it never passed the balance point
-                v.rollOver *= std::max(0.0f, 1.0f - 4.0f * sdt);
+                v.rollOver *= std::max(0.0f, 1.0f - 6.5f * sdt);
                 if (std::fabs(v.rollOver) < 0.01f) { v.rollOver = 0.0f; v.rollOverVel = 0.0f; }
             }
-            if (v.rolledOver && v.rollOverVel <= 0.0f && std::fabs(v.rollOver) < rollLimit)
-                v.rollOverVel = 0.0f;
         }
 
         // Steam -> smoke timers
@@ -3085,25 +3127,47 @@ void GameplayState::UpdateWorldGameplay(
             pu.aimTimer = 1.1f;
             pu.burstLeft = 2;
             static const float kRoadCoords[15] = { -720.0f, -630.0f, -540.0f, -450.0f, -360.0f, -270.0f, -180.0f, -90.0f, 0.0f, 90.0f, 180.0f, 270.0f, 360.0f, 450.0f, 540.0f };
-            float ang = static_cast<float>(existing) * 1.57f + totalTime * 0.25f;
-            float dist = 95.0f + static_cast<float>((existing * 19) % 36); // 95..130m out of immediate sight!
-            float sx = std::clamp(p.pos.x + std::cos(ang) * dist, -cfg.cityGridHalfExtent + 16.0f, cfg.cityGridHalfExtent - 16.0f);
-            float sz = std::clamp(p.pos.z + std::sin(ang) * dist, -cfg.cityGridHalfExtent + 16.0f, cfg.cityGridHalfExtent - 16.0f);
-            if ((existing & 1) == 0)
+            // v4.1.0: Grounded road-only police spawning: >=48m from ALL players, y=groundY, verified clear of buildings & vehicles
+            float sx = p.pos.x, sz = p.pos.z;
+            float spawnRad = pu.isCruiser ? 2.2f : 0.75f;
+            bool foundClear = false;
+            for (int attempt = 0; attempt < 8 && !foundClear; ++attempt)
             {
-                float bestR = kRoadCoords[0];
-                for (float r : kRoadCoords) if (std::fabs(r - sx) < std::fabs(bestR - sx)) bestR = r;
-                sx = bestR;
+                float ang = static_cast<float>(existing + attempt) * 0.7854f + totalTime * 0.25f;
+                float dist = 75.0f + static_cast<float>(((existing + attempt) * 19) % 45); // 75..120m away on road
+                float cx = std::clamp(p.pos.x + std::cos(ang) * dist, -cfg.cityGridHalfExtent + 20.0f, cfg.cityGridHalfExtent - 20.0f);
+                float cz = std::clamp(p.pos.z + std::sin(ang) * dist, -cfg.cityGridHalfExtent + 20.0f, cfg.cityGridHalfExtent - 20.0f);
+                if (((existing + attempt) & 1) == 0)
+                {
+                    float bestR = kRoadCoords[0];
+                    for (float r : kRoadCoords) if (std::fabs(r - cx) < std::fabs(bestR - cx)) bestR = r;
+                    cx = bestR + 4.0f; // Right-hand drivable road lane
+                }
+                else
+                {
+                    float bestR = kRoadCoords[0];
+                    for (float r : kRoadCoords) if (std::fabs(r - cz) < std::fabs(bestR - cz)) bestR = r;
+                    cz = bestR + 4.0f;
+                }
+                bool tooClose = false;
+                for (int opi = 0; opi < activePlayers; ++opi)
+                    if (physics::Dist2D({ cx, 0.0f, cz }, players[opi].pos) < 48.0f) { tooClose = true; break; }
+                if (tooClose) continue;
+                bool blocked = false;
+                for (const auto& ab : colliders)
+                {
+                    if (ab.maxPt.y < 1.0f) continue;
+                    if (cx + spawnRad > ab.minPt.x && cx - spawnRad < ab.maxPt.x &&
+                        cz + spawnRad > ab.minPt.z && cz - spawnRad < ab.maxPt.z)
+                    { blocked = true; break; }
+                }
+                if (!blocked) { sx = cx; sz = cz; foundClear = true; }
             }
-            else
-            {
-                float bestR = kRoadCoords[0];
-                for (float r : kRoadCoords) if (std::fabs(r - sz) < std::fabs(bestR - sz)) bestR = r;
-                sz = bestR;
-            }
-            pu.pos = { sx, 0.0f, sz };
+            float spawnGroundY = physics::GetTerrainHeight(sx, sz);
+            pu.pos = { sx, spawnGroundY, sz };
             pu.yaw = std::atan2(p.pos.x - pu.pos.x, p.pos.z - pu.pos.z);
-            physics::ResolveCircleVsAABBs(pu.pos, pu.isCruiser ? 1.85f : 0.65f, colliders);
+            physics::ResolveCircleVsAABBs(pu.pos, pu.isCruiser ? 1.95f : 0.65f, colliders);
+            pu.pos.y = physics::GetTerrainHeight(pu.pos.x, pu.pos.z);
             pu.hp = pu.isCruiser ? 150.0f : 80.0f;
             pu.sirenPhase = existing * 1.7f;
             // v3.4.0: Assign 5-star tactical role (0=Pursue, 1=FlankLeft, 2=FlankRight, 3=InterceptCutoff, 4=PitManeuver, 5=Roadblock)
@@ -3271,15 +3335,19 @@ void GameplayState::UpdateWorldGameplay(
             {
                 if (pathClear(baseYaw + off)) { steerYaw = baseYaw + off; break; }
             }
-            pu.pos.x += std::sin(steerYaw) * step;
-            pu.pos.z += std::cos(steerYaw) * step;
-            pu.yaw = steerYaw;
+            // v4.1.0: Smooth Ackermann speed-dependent turning (no instant center-pivot yaw snap!)
+            float maxTurnRate = pu.isCruiser ? std::clamp(2.2f + spd * 0.055f, 2.0f, 3.8f) : 9.0f;
+            pu.yaw += WrapAngle(steerYaw - pu.yaw) * std::min(1.0f, maxTurnRate * dt);
+            pu.pos.x += std::sin(pu.yaw) * step;
+            pu.pos.z += std::cos(pu.yaw) * step;
+            pu.pos.y = physics::GetTerrainHeight(pu.pos.x, pu.pos.z);
             pu.moveSpeed = spd;
             pu.animTime += step / 1.55f;
         }
         else
         {
-            pu.yaw = std::atan2(dx, dz);
+            float faceYaw = std::atan2(dx, dz);
+            pu.yaw += WrapAngle(faceYaw - pu.yaw) * std::min(1.0f, (pu.isCruiser ? 3.2f : 8.5f) * dt);
             // v3.2.0: Cruisers dispatch a foot officer when pulling up close to the suspect!
             if (pu.isCruiser && !pu.dispatchedOfficer && static_cast<int>(policeUnits.size() + pendingOfficers.size()) < cfg.policeMaxUnits * 2)
             {
@@ -3336,11 +3404,12 @@ void GameplayState::UpdateWorldGameplay(
                         float pushSign = (latPush >= 0.0f) ? 1.0f : -1.0f;
                         if (pu.tactic == 4 || pu.tactic == 3 || pu.tactic == 5)
                         {
-                            float pitForce = (pu.tactic == 4) ? 5.8f : 3.2f;
-                            float blend = std::min(1.0f, dt * 8.0f + 0.35f);
+                            // v4.1.0: Clamped PIT impulse & yawRate so collisions never violently flip or launch cars!
+                            float pitForce = (pu.tactic == 4) ? 3.8f : 2.1f;
+                            float blend = std::min(1.0f, dt * 6.0f + 0.22f);
                             ov.velX += ovRx * pushSign * pitForce * blend;
                             ov.velZ += ovRz * pushSign * pitForce * blend;
-                            ov.yawRate = std::clamp(ov.yawRate + pushSign * ((pu.tactic == 4) ? 2.15f : 1.10f), -4.5f, 4.5f);
+                            ov.yawRate = std::clamp(ov.yawRate + pushSign * ((pu.tactic == 4) ? 1.15f : 0.65f), -2.2f, 2.2f);
                         }
                         players[ov.driverPlayerIdx].pos = ov.pos;
                         if (relSpd > 3.5f)
@@ -3493,6 +3562,23 @@ void GameplayState::UpdateWorldGameplay(
     }
     if (!pendingOfficers.empty())
         policeUnits.insert(policeUnits.end(), pendingOfficers.begin(), pendingOfficers.end());
+
+    // v4.1.0: Single global police siren bus (hard cap = 1 voice across all 4 players, 3D distance fade from nearest cruiser)
+    {
+        bool anyPursuit = false;
+        float nearestCruiserDist = 9999.0f;
+        for (const auto& pu : policeUnits)
+        {
+            if (!pu.isCruiser || pu.isPatrolling || pu.hp <= 0.0f) continue;
+            for (int pi = 0; pi < activePlayers; ++pi)
+            {
+                if (players[pi].wantedStars <= 0) continue;
+                float d = physics::Dist2D(pu.pos, players[pi].pos);
+                if (d < nearestCruiserDist) { nearestCruiserDist = d; anyPursuit = true; }
+            }
+        }
+        audio.UpdatePoliceSiren(anyPursuit, nearestCruiserDist, nearestCruiserDist < 38.0f, dt);
+    }
 
     // 4b. GTA 5 Pedestrian AI (walk, panic flee, tough fight-back, KO + coin drops, ground-stride sync)
     for (auto& ped : pedestrians)
@@ -5618,7 +5704,7 @@ void GameplayState::HandleContextAction(PlayerState& p, AudioEngine& audio)
             nd.hp = nd.maxHp;
             p.dinos.push_back(nd);
             p.activeDinoIdx = static_cast<int>(p.dinos.size()) - 1;
-            p.toastText = "Found " + species[eg.speciesIdx].name + " Egg!";
+            p.toastText = "Collected " + species[eg.speciesIdx].name + " Egg";
             p.toastTimer = 4.0f;
             audio.Play(SfxId::EggHatch, 0.75f, 1.05f);
         }
@@ -7697,7 +7783,29 @@ void GameplayState::UpdatePlayer(
             p.pos.y = std::max(0.0f, supportY);
         }
 
-        // v2.5: WALL-CLIMBING, LEDGE MANTLING & WALL-KICK PARKOUR!
+        // v2.5 + v4.1.0: WALL-CLIMBING with strict wall-contact verification (NEVER freezes hovering mid-air off a wall!)
+        if (p.climbing && p.ridingDinoIdx < 0)
+        {
+            float probeX = p.pos.x - p.climbNormal.x * 1.15f;
+            float probeZ = p.pos.z - p.climbNormal.z * 1.15f;
+            bool wallStillPresent = false;
+            for (const auto& ab : colliders)
+            {
+                if (p.pos.y >= ab.minPt.y - 0.5f && p.pos.y <= ab.maxPt.y + 0.35f &&
+                    probeX >= ab.minPt.x - 0.45f && probeX <= ab.maxPt.x + 0.45f &&
+                    probeZ >= ab.minPt.z - 0.45f && probeZ <= ab.maxPt.z + 0.45f)
+                {
+                    wallStillPresent = true;
+                    break;
+                }
+            }
+            if (!wallStillPresent)
+            {
+                p.climbing = false;
+                p.grounded = false;
+                p.velY = std::min(p.velY, -2.5f);
+            }
+        }
         if (p.climbing && p.ridingDinoIdx < 0)
         {
             p.stamina = std::max(0.0f, p.stamina - 8.5f * dt);
@@ -8033,11 +8141,49 @@ void GameplayState::UpdatePlayer(
             }
         }
 
+        // v4.1.0: Solid horizontal separation between ridden ground dinosaurs and vehicles/police cruisers (T-Rex never swallows cars!)
+        if (riding && !p.isFlying)
+        {
+            for (auto& vv : vehicles)
+            {
+                if (vv.wrecked) continue;
+                if (std::fabs(p.pos.x - vv.pos.x) > colRad + 5.0f || std::fabs(p.pos.z - vv.pos.z) > colRad + 5.0f) continue;
+                physics::ResolveDinoChainVsOBB(p.pos, p.yaw, std::clamp(colRad * 0.85f, 0.7f, 2.4f), false, p.animTime, vv.pos, vv.yaw, vv.halfW, vv.halfL);
+            }
+            for (auto& pu : policeUnits)
+            {
+                if (!pu.isCruiser || pu.hp <= 0.0f) continue;
+                if (std::fabs(p.pos.x - pu.pos.x) > colRad + 5.0f || std::fabs(p.pos.z - pu.pos.z) > colRad + 5.0f) continue;
+                physics::ResolveDinoChainVsOBB(p.pos, p.yaw, std::clamp(colRad * 0.85f, 0.7f, 2.4f), false, p.animTime, pu.pos, pu.yaw, 1.02f, 2.38f);
+            }
+        }
+        // v4.1.0: Always push flying dinosaurs cleanly out of building walls at ANY flight speed (never clip into brick walls!)
+        if (p.isFlying)
+        {
+            for (const auto& ab : colliders)
+            {
+                if (p.pos.y >= ab.maxPt.y - 0.85f || p.pos.y + 1.2f <= ab.minPt.y) continue;
+                float cx = std::clamp(p.pos.x, ab.minPt.x, ab.maxPt.x);
+                float cz = std::clamp(p.pos.z, ab.minPt.z, ab.maxPt.z);
+                float ddx = p.pos.x - cx, ddz = p.pos.z - cz;
+                float d2 = ddx * ddx + ddz * ddz;
+                float rFly = 1.65f;
+                if (d2 < rFly * rFly)
+                {
+                    float d = std::sqrt(std::max(d2, 1e-6f));
+                    p.pos.x = cx + (ddx / d) * rFly;
+                    p.pos.z = cz + (ddz / d) * rFly;
+                }
+            }
+            if (p.pos.y < surfY + 0.65f) p.pos.y = surfY + 0.65f;
+        }
         float roofSnapY = physics::GetRoofSupportY(p.pos, colRad, p.pos.y, colliders);
         float groundSnapY = std::max(surfY, roofSnapY);
         if (!p.isFlying && !p.climbing && !p.swimming && p.drivingVehicleIdx < 0)
         {
-            if (p.grounded && p.pos.y > groundSnapY + 0.40f) p.grounded = false;
+            // v4.1.0: Tight 0.12m ledge threshold so T-Rex / players immediately drop under gravity when stepping off a ledge!
+            if (p.grounded && p.pos.y > groundSnapY + 0.12f) { p.grounded = false; p.velY = std::min(p.velY, -1.2f); }
+            if (!p.grounded && p.pos.y > groundSnapY + 0.25f && std::fabs(p.velY) < 0.05f) p.velY = -3.5f; // Anti-midair-freeze safeguard
             if (p.grounded) { p.pos.y = groundSnapY; p.velY = 0.0f; }
             else if (p.pos.y <= groundSnapY) { p.pos.y = groundSnapY; p.velY = 0.0f; p.grounded = true; }
         }

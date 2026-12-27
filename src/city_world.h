@@ -132,6 +132,7 @@ public:
     void ResetGpuResources();
 
     const std::vector<AABB>& GetColliders() const { return m_colliders; }
+    const std::vector<AABB>& GetCameraOccluders() const { return m_cameraOccluders; }
     const std::vector<BuildingDoor>& GetBuildingDoors() const { return m_buildingDoors; }
     ID3D11ShaderResourceView* GetSkySRV() const { return m_skySRV.Get(); }
     const std::vector<TrafficCar>& GetTrafficCars() const { return m_cars; }
@@ -201,6 +202,7 @@ private:
     ComPtr<ID3D11Buffer> m_plateQuadVB;
     ComPtr<ID3D11Buffer> m_policeSideQuadVB;
     std::vector<AABB> m_colliders;
+    std::vector<AABB> m_cameraOccluders;
     std::vector<BuildingDoor> m_buildingDoors;
 
     // Models

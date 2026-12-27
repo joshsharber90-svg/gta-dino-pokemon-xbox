@@ -741,6 +741,32 @@ HRESULT Renderer::RenderFrame(
             m_smoothTarget[pi].z += (target.z    - m_smoothTarget[pi].z) * alphaT;
         }
         XMFLOAT3 camPos = physics::ClampCameraAgainstAABBs(m_smoothTarget[pi], m_smoothCamPos[pi], world.GetColliders());
+        // v4.1.0: Clamp chase camera cleanly beneath elevated I-40 overpass & bridge decks (never clip into dark deck underside!)
+        const auto& camOccs = world.GetCameraOccluders();
+        if (!camOccs.empty())
+        {
+            for (const auto& deck : camOccs)
+            {
+                if (m_smoothTarget[pi].y < deck.minPt.y &&
+                    camPos.x >= deck.minPt.x - 0.6f && camPos.x <= deck.maxPt.x + 0.6f &&
+                    camPos.z >= deck.minPt.z - 0.6f && camPos.z <= deck.maxPt.z + 0.6f &&
+                    camPos.y > deck.minPt.y - 0.35f)
+                {
+                    camPos.y = deck.minPt.y - 0.35f;
+                }
+            }
+            camPos = physics::ClampCameraAgainstAABBs(m_smoothTarget[pi], camPos, camOccs);
+        }
+        // v4.1.0: Keep camera strictly above steep red-dirt cliff terrain & ground surface along sightline
+        {
+            float camGroundY = physics::GetTerrainHeight(camPos.x, camPos.z);
+            if (camPos.y < camGroundY + 0.72f) camPos.y = camGroundY + 0.72f;
+            float midX = 0.5f * (m_smoothTarget[pi].x + camPos.x);
+            float midZ = 0.5f * (m_smoothTarget[pi].z + camPos.z);
+            float midGroundY = physics::GetTerrainHeight(midX, midZ);
+            if (0.5f * (m_smoothTarget[pi].y + camPos.y) < midGroundY + 0.45f)
+                camPos.y = std::max(camPos.y, midGroundY + 0.85f);
+        }
         target = m_smoothTarget[pi];
         if (p.drivingVehicleIdx >= 0 && spdMps > 27.0f && !isFirstPerson)
         {
@@ -809,17 +835,17 @@ HRESULT Renderer::RenderFrame(
             if (dli >= FrameCB::MAX_DYN_LIGHTS) break;
             pushLight(mf.pos.x, mf.pos.y, mf.pos.z, 10.5f, 1.0f, 0.78f, 0.38f, 5.4f);
         }
-        // Active police cruiser alternating red/blue lightbars (reflect vividly across wet asphalt, buildings & cars!)
-        float sirenBoost = 1.0f + gp.weather.wetness * 0.45f + (1.0f - dayFactor) * 0.55f;
+        // v4.1.0: Realistic localized police cruiser red/blue lightbar reflections (never washes out entire grass fields!)
+        float sirenBoost = 1.0f + gp.weather.wetness * 0.25f + (1.0f - dayFactor) * 0.32f;
         for (const auto& pu : gp.policeUnits)
         {
             if (!pu.isCruiser || dli >= FrameCB::MAX_DYN_LIGHTS - 1) continue;
             float rxP = std::cos(pu.yaw) * 0.55f, rzP = -std::sin(pu.yaw) * 0.55f;
             float pulse = std::sin(pu.sirenPhase * (pu.yelpMode ? 2.4f : 1.5f));
-            float redI  = (pulse >= 0.0f ? 7.8f : 1.4f) * sirenBoost;
-            float blueI = (pulse <  0.0f ? 8.2f : 1.4f) * sirenBoost;
-            pushLight(pu.pos.x - rxP, pu.pos.y + 2.05f, pu.pos.z - rzP, 22.0f, 1.00f, 0.08f, 0.06f, redI);
-            pushLight(pu.pos.x + rxP, pu.pos.y + 2.05f, pu.pos.z + rzP, 22.0f, 0.08f, 0.34f, 1.00f, blueI);
+            float redI  = (pulse >= 0.0f ? 2.65f : 0.45f) * sirenBoost;
+            float blueI = (pulse <  0.0f ? 2.85f : 0.45f) * sirenBoost;
+            pushLight(pu.pos.x - rxP, pu.pos.y + 2.05f, pu.pos.z - rzP, 11.5f, 1.00f, 0.10f, 0.08f, redI);
+            pushLight(pu.pos.x + rxP, pu.pos.y + 2.05f, pu.pos.z + rzP, 11.5f, 0.10f, 0.36f, 1.00f, blueI);
         }
         // Nearby vehicle headlights & bright red brake lights (especially vivid in rain & at night!)
         for (const auto& v : gp.vehicles)
@@ -832,8 +858,8 @@ HRESULT Renderer::RenderFrame(
             if (v.isPolice)
             {
                 float pulse = std::sin(v.sirenPhase * 1.8f + totalTime * 9.0f);
-                pushLight(v.pos.x, v.pos.y + 2.05f, v.pos.z, 20.0f,
-                          pulse >= 0.0f ? 1.0f : 0.08f, pulse >= 0.0f ? 0.08f : 0.34f, pulse >= 0.0f ? 0.06f : 1.0f, 6.8f * sirenBoost);
+                pushLight(v.pos.x, v.pos.y + 2.05f, v.pos.z, 10.5f,
+                          pulse >= 0.0f ? 1.0f : 0.10f, pulse >= 0.0f ? 0.10f : 0.36f, pulse >= 0.0f ? 0.08f : 1.0f, 2.45f * sirenBoost);
             }
             if (v.driverPlayerIdx >= 0 || v.brakingNow || dayFactor < 0.65f || gp.weather.wetness > 0.25f)
             {

@@ -228,6 +228,7 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
     m_worldProps.clear();
     BucketBuild buckets[static_cast<int>(StaticMatBucket::Count)];
     m_colliders.clear();
+    m_cameraOccluders.clear();
     m_buildingDoors.clear();
     int okcBldSerial = 0;
     bool populateDestructibles = gp.destructibleBuildings.empty();
@@ -347,18 +348,23 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
             AddLandBox(StaticMatBucket::PaintWhite, { x + rx, 6.5f, z + 10.0f }, { 0.55f, 11.2f, 12.2f }, false);
     }
 
-    // 3. SCISSORTAIL PARK & SKYDANCE BRIDGE (-195, 140 / -195, 195)
+    // 3. SCISSORTAIL PARK & PAVILION (v4.1.0: all pavilion roofs & walkways grounded with solid columns!)
     {
         float x = gp.scissortailPos.x, z = gp.scissortailPos.z;
         AddLandBox(StaticMatBucket::Grass,      { x, 0.03f, z }, { 96.0f, 0.08f, 92.0f }, false);
         AddLandBox(StaticMatBucket::Water,      { x - 18.0f, 0.08f, z - 12.0f }, { 32.0f, 0.08f, 20.0f }, false);
         AddLandBox(StaticMatBucket::Concrete,   { x + 16.0f, 1.0f, z - 14.0f }, { 22.0f, 2.0f, 14.0f }, true);
+        // 4 grounded concrete columns supporting the Scissortail stage canopy (zero floating roof!)
+        for (float cx : { -9.5f, 9.5f })
+            for (float cz : { -5.8f, 5.8f })
+                AddLandBox(StaticMatBucket::Concrete, { x + 16.0f + cx, 4.4f, z - 14.0f + cz }, { 0.85f, 5.6f, 0.85f }, false);
         AddLandBox(StaticMatBucket::GoldAccent, { x + 16.0f, 7.5f, z - 14.0f }, { 24.0f, 0.7f, 15.0f }, false);
+        // Grounded Scissortail park promenade plaza (no floating glowing sky blocks!)
         float bx = x, bz = 195.0f;
-        AddLandBox(StaticMatBucket::Concrete,   { bx, 4.5f, bz }, { 12.0f, 0.8f, 52.0f }, false);
-        AddLandBox(StaticMatBucket::PaintWhite, { bx - 5.0f, 14.0f, bz }, { 1.4f, 20.0f, 38.0f }, false);
-        AddLandBox(StaticMatBucket::PaintWhite, { bx + 5.0f, 18.0f, bz - 4.0f }, { 1.4f, 28.0f, 30.0f }, false);
-        AddLandBox(StaticMatBucket::LampGlow,   { bx, 28.5f, bz - 4.0f }, { 12.5f, 1.2f, 4.0f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { bx, 0.25f, bz }, { 14.0f, 0.5f, 44.0f }, false);
+        AddLandBox(StaticMatBucket::PaintWhite, { bx - 6.2f, 3.2f, bz }, { 0.7f, 6.4f, 0.7f }, false);
+        AddLandBox(StaticMatBucket::PaintWhite, { bx + 6.2f, 3.2f, bz }, { 0.7f, 6.4f, 0.7f }, false);
+        AddLandBox(StaticMatBucket::PaintWhite, { bx, 6.5f, bz }, { 13.4f, 0.6f, 1.0f }, false);
     }
 
     // 4. BRICKTOWN & BRICKTOWN CANAL (272, -60)
@@ -440,8 +446,13 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
     AddLandSign({ gp.wdShopPos.x - 14.5f, 1.8f, gp.wdShopPos.z - 16.9f }, 4.0f, 1.9f, 1, 0);
     AddLandSign({ gp.arenaCenter.x, 15.0f, gp.arenaCenter.z - gp.arenaRadius - 4.0f }, 18.0f, 4.2f, 1, 1);
     AddLandSign({ gp.arenaCenter.x, 15.0f, gp.arenaCenter.z + gp.arenaRadius + 4.0f }, 18.0f, 4.2f, 0, 1);
-    AddLandSign({ gp.myriadPos.x, 4.2f, gp.myriadPos.z - 36.0f }, 10.0f, 2.6f, 1, 9);
-    AddLandSign({ gp.scissortailPos.x, 4.2f, gp.scissortailPos.z - 46.0f }, 10.0f, 2.6f, 1, 10);
+    // v4.1.0: Grounded park monument signs cleanly inside park curb (off -180 and +90 road lanes!)
+    AddLandBox(StaticMatBucket::LampPole, { gp.myriadPos.x - 3.8f, 1.8f, gp.myriadPos.z + 28.0f }, { 0.28f, 3.6f, 0.28f }, false);
+    AddLandBox(StaticMatBucket::LampPole, { gp.myriadPos.x + 3.8f, 1.8f, gp.myriadPos.z + 28.0f }, { 0.28f, 3.6f, 0.28f }, false);
+    AddLandSign({ gp.myriadPos.x, 3.4f, gp.myriadPos.z + 28.0f }, 9.2f, 2.3f, 0, 9);
+    AddLandBox(StaticMatBucket::LampPole, { gp.scissortailPos.x - 3.8f, 1.8f, gp.scissortailPos.z - 30.0f }, { 0.28f, 3.6f, 0.28f }, false);
+    AddLandBox(StaticMatBucket::LampPole, { gp.scissortailPos.x + 3.8f, 1.8f, gp.scissortailPos.z - 30.0f }, { 0.28f, 3.6f, 0.28f }, false);
+    AddLandSign({ gp.scissortailPos.x, 3.4f, gp.scissortailPos.z - 30.0f }, 9.2f, 2.3f, 1, 10);
     for (int i = -2; i <= 2; ++i)
         AddLandSign({ gp.autoAlleyPos.x + i * 26.0f, 6.8f, gp.autoAlleyPos.z - 13.6f }, 11.0f, 2.4f, 0, 31 + (i + 2));
     for (int bi = 0; bi < 3; ++bi)
@@ -560,6 +571,8 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
             float deckY = gy + 7.2f;
             AddBatchedBox(buckets, StaticMatBucket::Asphalt,    { sx, deckY - 0.35f, i40Z },         { 80.4f, 0.70f, 26.0f }, false);
             AddBatchedBox(buckets, StaticMatBucket::Concrete,   { sx, deckY - 1.10f, i40Z },         { 80.4f, 0.85f, 23.0f }, false);
+            // v4.1.0: Camera-blocking overpass deck AABB so chase camera drops cleanly below deck underside (never clips inside!)
+            m_cameraOccluders.push_back({ { sx - 40.2f, deckY - 1.58f, i40Z - 13.2f }, { sx + 40.2f, deckY + 1.10f, i40Z + 13.2f } });
             AddBatchedBox(buckets, StaticMatBucket::Concrete,   { sx, deckY + 0.55f, i40Z - 12.6f }, { 80.4f, 1.10f, 0.80f }, false);
             AddBatchedBox(buckets, StaticMatBucket::Concrete,   { sx, deckY + 0.55f, i40Z + 12.6f }, { 80.4f, 1.10f, 0.80f }, false);
             AddBatchedBox(buckets, StaticMatBucket::PaintYellow, { sx, deckY + 0.03f, i40Z },         { 76.0f, 0.04f, 0.40f }, false);
@@ -589,15 +602,19 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
             AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx, deckTop + 9.0f, i40Z },         { 0.45f, 0.45f, 27.4f }, false);
             AddBatchedBox(buckets, StaticMatBucket::Foliage,  { gx, deckTop + 7.6f, i40Z },         { 0.40f, 3.2f, 18.0f }, false);
         }
-        // ICONIC OKC SKYDANCE BRIDGE spanning over elevated I-40 at x=-120m!
+        // ICONIC OKC SKYDANCE BRIDGE spanning over elevated I-40 at x=-120m (v4.1.0: 100% grounded piers, zero floating blocks!)
         {
             float sbx = -120.0f;
             float sgy = physics::GetTerrainHeight(sbx, i40Z);
+            // Grounded concrete abutment piers from terrain up to pedestrian bridge deck (y=sgy..sgy+12.2)
+            AddBatchedBox(buckets, StaticMatBucket::Concrete, { sbx, sgy + 6.1f, i40Z - 20.5f }, { 3.2f, 12.2f, 3.2f }, true);
+            AddBatchedBox(buckets, StaticMatBucket::Concrete, { sbx, sgy + 6.1f, i40Z + 20.5f }, { 3.2f, 12.2f, 3.2f }, true);
             AddBatchedBox(buckets, StaticMatBucket::Concrete, { sbx, sgy + 12.2f, i40Z }, { 5.2f, 0.7f, 44.0f }, false);
-            // Keep the glowing Skydance pylons off the I-40 driving deck (deck half-width 13 m).
-            AddBatchedBox(buckets, StaticMatBucket::LampGlow, { sbx, sgy + 22.0f, i40Z - 20.5f }, { 1.2f, 20.0f, 2.2f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::LampGlow, { sbx, sgy + 24.0f, i40Z + 21.0f }, { 1.2f, 24.0f, 2.2f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::Concrete, { sbx, sgy + 34.0f, i40Z + 0.5f }, { 2.4f, 3.2f, 12.0f }, false);
+            m_cameraOccluders.push_back({ { sbx - 2.8f, sgy + 11.7f, i40Z - 22.0f }, { sbx + 2.8f, sgy + 12.7f, i40Z + 22.0f } });
+            // Sculpted white architectural steel arch towers anchored cleanly to the abutment piers
+            AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { sbx, sgy + 18.5f, i40Z - 20.5f }, { 1.1f, 12.6f, 1.8f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { sbx, sgy + 18.5f, i40Z + 20.5f }, { 1.1f, 12.6f, 1.8f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { sbx, sgy + 24.5f, i40Z }, { 1.0f, 1.1f, 42.4f }, false);
         }
     }
 
@@ -1268,6 +1285,224 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
         }
     }
 
+    // =========================================================================
+    // v4.1.0 GTA 6 WORLD-DENSITY PASS (0 EXTRA STATIC DRAW CALLS!)
+    // Paved city-block pads & sidewalks, asphalt parking lots with white stall
+    // lines, suburban driveways, rooftop HVACs/parapets/water towers, Oklahoma
+    // River & Bricktown Canal + bridges, and 2,400+ lush trees & shrub clusters!
+    // =========================================================================
+    {
+        static const float kOkcRoads[15] = {
+            -654.8f,-540.5f,-450.4f,-360.4f,-271.0f,-180.2f,-90.8f,
+            0.0f,89.4f,179.4f,269.5f,359.6f,449.0f,539.8f,653.3f
+        };
+        auto nearAnyRoad = [&](float px, float pz, float pad) -> bool {
+            for (int i = 0; i < 15; ++i)
+            {
+                if (std::fabs(px - kOkcRoads[i]) < pad || std::fabs(pz - kOkcRoads[i]) < pad) return true;
+            }
+            if (std::fabs(pz - 125.0f) < pad + 4.0f) return true; // I-40 corridor
+            return false;
+        };
+        auto insideAnyBuilding = [&](float px, float pz, float pad) -> bool {
+            for (const auto& b : gp.cityBuildings)
+            {
+                if (std::fabs(px - b.center.x) < (b.width * 0.5f + pad) &&
+                    std::fabs(pz - b.center.z) < (b.depth * 0.5f + pad))
+                    return true;
+            }
+            return false;
+        };
+
+        // 1) Oklahoma River (z=268, width=36m) + Bricktown Canal + Concrete Bridges
+        {
+            float riverY = physics::GetTerrainHeight(0.0f, 268.0f) - 0.18f;
+            AddBatchedBox(buckets, StaticMatBucket::Water, { 0.0f, riverY, 268.0f }, { 1420.0f, 0.35f, 34.0f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::Concrete, { 0.0f, riverY + 0.22f, 250.0f }, { 1420.0f, 0.45f, 2.6f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::Concrete, { 0.0f, riverY + 0.22f, 286.0f }, { 1420.0f, 0.45f, 2.6f }, false);
+            // Bricktown Canal running N-S east of downtown
+            float canalY = physics::GetTerrainHeight(134.0f, 10.0f) - 0.14f;
+            AddBatchedBox(buckets, StaticMatBucket::Water, { 134.0f, canalY, 10.0f }, { 12.0f, 0.30f, 175.0f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::BrickPaver, { 126.2f, canalY + 0.24f, 10.0f }, { 3.6f, 0.38f, 178.0f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::BrickPaver, { 141.8f, canalY + 0.24f, 10.0f }, { 3.6f, 0.38f, 178.0f }, false);
+            // Concrete road bridges over Oklahoma River at every N-S arterial
+            for (int i = 0; i < 15; ++i)
+            {
+                float rx = kOkcRoads[i];
+                float by = physics::GetTerrainHeight(rx, 268.0f) + 0.25f;
+                AddBatchedBox(buckets, StaticMatBucket::Asphalt, { rx, by, 268.0f }, { 16.0f, 0.45f, 40.0f }, false);
+                AddBatchedBox(buckets, StaticMatBucket::Concrete, { rx - 8.8f, by + 0.55f, 268.0f }, { 1.2f, 1.15f, 40.0f }, false);
+                AddBatchedBox(buckets, StaticMatBucket::Concrete, { rx + 8.8f, by + 0.55f, 268.0f }, { 1.2f, 1.15f, 40.0f }, false);
+            }
+        }
+
+        // 2) Paved City Blocks, Concrete Sidewalks, Asphalt Parking Lots + Painted White Stall Lines & Driveways
+        for (int ix = 0; ix < 14; ++ix)
+        {
+            for (int iz = 0; iz < 14; ++iz)
+            {
+                float x0 = kOkcRoads[ix] + 10.2f;
+                float x1 = kOkcRoads[ix + 1] - 10.2f;
+                float z0 = kOkcRoads[iz] + 10.2f;
+                float z1 = kOkcRoads[iz + 1] - 10.2f;
+                float bw = x1 - x0;
+                float bd = z1 - z0;
+                if (bw < 22.0f || bd < 22.0f) continue;
+                float cx = 0.5f * (x0 + x1);
+                float cz = 0.5f * (z0 + z1);
+                if (std::fabs(cz - 125.0f) < 28.0f) continue; // I-40
+                if (std::fabs(cz - 268.0f) < 28.0f) continue; // Oklahoma River
+                if (physics::Dist2D({ cx, 0, cz }, gp.arenaCenter) < gp.arenaRadius + 24.0f) continue;
+                // Keep Myriad Gardens (-45,45) and Scissortail Park (-195,140) lush grass parks!
+                bool isPark = (physics::Dist2D({ cx, 0, cz }, { -45.0f, 0, 45.0f }) < 58.0f) ||
+                              (physics::Dist2D({ cx, 0, cz }, { -195.0f, 0, 140.0f }) < 68.0f);
+                float gy = physics::GetTerrainHeight(cx, cz);
+
+                // Every block gets crisp concrete perimeter sidewalks (3.8m wide)
+                StaticMatBucket walkMat = (cx > 85.0f && cx < 275.0f && cz > -185.0f && cz < 95.0f)
+                    ? StaticMatBucket::BrickPaver : StaticMatBucket::Concrete;
+                AddBatchedBox(buckets, walkMat, { cx, gy + 0.08f, z0 + 1.9f }, { bw, 0.16f, 3.8f }, false);
+                AddBatchedBox(buckets, walkMat, { cx, gy + 0.08f, z1 - 1.9f }, { bw, 0.16f, 3.8f }, false);
+                AddBatchedBox(buckets, walkMat, { x0 + 1.9f, gy + 0.08f, cz }, { 3.8f, 0.16f, bd }, false);
+                AddBatchedBox(buckets, walkMat, { x1 - 1.9f, gy + 0.08f, cz }, { 3.8f, 0.16f, bd }, false);
+                if (isPark) continue;
+
+                float distCore = std::hypot(cx + 140.0f, cz + 110.0f);
+                if (distCore < 320.0f)
+                {
+                    // Downtown / Bricktown / Midtown: full paved concrete block pad + asphalt parking lot with painted white stall lines!
+                    AddBatchedBox(buckets, walkMat, { cx, gy + 0.04f, cz }, { bw - 4.0f, 0.08f, bd - 4.0f }, false);
+                    if (((ix + iz) & 1) == 0 && bw > 44.0f && bd > 44.0f)
+                    {
+                        float lotW = bw * 0.42f;
+                        float lotD = bd * 0.36f;
+                        float lx = cx + bw * 0.18f;
+                        float lz = cz + bd * 0.20f;
+                        AddBatchedBox(buckets, StaticMatBucket::Asphalt, { lx, gy + 0.09f, lz }, { lotW, 0.05f, lotD }, false);
+                        int stalls = std::min(7, std::max(3, (int)(lotW / 3.4f)));
+                        for (int s = 0; s < stalls; ++s)
+                        {
+                            float sx = lx - lotW * 0.42f + s * (lotW * 0.84f / std::max(1, stalls - 1));
+                            AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { sx, gy + 0.125f, lz - lotD * 0.22f }, { 0.16f, 0.02f, lotD * 0.36f }, false);
+                            AddBatchedBox(buckets, StaticMatBucket::PaintWhite, { sx, gy + 0.125f, lz + lotD * 0.22f }, { 0.16f, 0.02f, lotD * 0.36f }, false);
+                        }
+                    }
+                }
+                else
+                {
+                    // Suburban / Commercial outer blocks: neighborhood concrete driveways & mid-block service alleys
+                    AddBatchedBox(buckets, StaticMatBucket::Asphalt, { cx, gy + 0.05f, cz }, { bw - 8.0f, 0.06f, 5.2f }, false);
+                    for (int d = -1; d <= 1; ++d)
+                    {
+                        float dx = cx + d * (bw * 0.26f);
+                        AddBatchedBox(buckets, StaticMatBucket::Concrete, { dx, gy + 0.06f, z0 + 9.5f }, { 3.6f, 0.07f, 12.0f }, false);
+                        AddBatchedBox(buckets, StaticMatBucket::Concrete, { dx, gy + 0.06f, z1 - 9.5f }, { 3.6f, 0.07f, 12.0f }, false);
+                    }
+                }
+            }
+        }
+
+        // 3) Rooftop Parapets, HVAC Units, Stairwell Penthouses & Water Towers on flat commercial/downtown buildings
+        for (size_t bi = 0; bi < gp.cityBuildings.size(); ++bi)
+        {
+            const auto& b = gp.cityBuildings[bi];
+            if (b.height < 9.5f) continue; // skip small pitched-roof houses
+            float topY = b.center.y + b.height;
+            // Raised concrete parapet rim
+            AddBatchedBox(buckets, StaticMatBucket::Concrete, { b.center.x, topY + 0.45f, b.center.z - b.depth * 0.48f }, { b.width, 0.9f, 0.55f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::Concrete, { b.center.x, topY + 0.45f, b.center.z + b.depth * 0.48f }, { b.width, 0.9f, 0.55f }, false);
+            // Rooftop HVAC bank + stairwell penthouse
+            float hvacW = std::min(4.2f, b.width * 0.26f);
+            float hvacD = std::min(3.4f, b.depth * 0.24f);
+            AddBatchedBox(buckets, StaticMatBucket::MetalWarehouse, { b.center.x - b.width * 0.18f, topY + 0.95f, b.center.z - b.depth * 0.14f }, { hvacW, 1.9f, hvacD }, false);
+            if (b.width > 16.0f && b.depth > 16.0f)
+            {
+                AddBatchedBox(buckets, StaticMatBucket::Concrete, { b.center.x + b.width * 0.18f, topY + 1.55f, b.center.z + b.depth * 0.16f }, { b.width * 0.24f, 3.1f, b.depth * 0.22f }, false);
+            }
+        }
+
+        // 4) Dense GTA 6-Level Tree Canopies & Shrubbery Everywhere (2,400+ trees & bushes, 0 road/building overlap!)
+        uint32_t treeSeed = 0x4106C17Au;
+        auto nextRand = [&]() -> float {
+            treeSeed = treeSeed * 1664525u + 1013904223u;
+            return float((treeSeed >> 8) & 0xFFFFu) / 65535.0f;
+        };
+        auto addLushCanopyBatch = [&](float tx, float ty, float tz, float sc, bool isBush) {
+            if (isBush)
+            {
+                AddBatchedBox(buckets, StaticMatBucket::Foliage, { tx, ty + 0.85f * sc, tz }, { 2.6f * sc, 1.7f * sc, 2.5f * sc }, false);
+                AddBatchedBox(buckets, StaticMatBucket::Foliage, { tx + 0.8f * sc, ty + 0.65f * sc, tz - 0.5f * sc }, { 1.9f * sc, 1.3f * sc, 2.0f * sc }, false);
+            }
+            else
+            {
+                AddBatchedBox(buckets, StaticMatBucket::Bark, { tx, ty + 2.4f * sc, tz }, { 0.65f * sc, 4.8f * sc, 0.65f * sc }, false);
+                AddBatchedBox(buckets, StaticMatBucket::Foliage, { tx, ty + 5.6f * sc, tz }, { 5.4f * sc, 3.4f * sc, 5.2f * sc }, false);
+                AddBatchedBox(buckets, StaticMatBucket::Foliage, { tx + 0.9f * sc, ty + 7.2f * sc, tz - 0.6f * sc }, { 3.8f * sc, 2.6f * sc, 3.8f * sc }, false);
+            }
+        };
+
+        int denseTreesPlaced = 0;
+        // A. Street-lining sidewalk trees & shrubs along every OKC arterial & avenue
+        for (int r = 0; r < 15; ++r)
+        {
+            float roadPos = kOkcRoads[r];
+            for (float along = -640.0f; along <= 640.0f; along += 22.0f)
+            {
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    float tx = roadPos + side * 12.6f;
+                    float tz = along + (nextRand() - 0.5f) * 4.5f;
+                    if (!nearAnyRoad(tx, tz, 10.6f) && !insideAnyBuilding(tx, tz, 2.6f) && std::fabs(tz - 268.0f) > 20.0f)
+                    {
+                        float gy = physics::GetTerrainHeight(tx, tz);
+                        float sc = 0.85f + nextRand() * 0.55f;
+                        WorldPropKind pk = (nextRand() < 0.62f) ? WorldPropKind::TreeOak : (nextRand() < 0.82f ? WorldPropKind::TreePine : WorldPropKind::Bush);
+                        if ((denseTreesPlaced % 3) == 0) m_worldProps.push_back({ { tx, gy, tz }, nextRand() * 6.283f, sc, pk });
+                        else addLushCanopyBatch(tx, gy, tz, sc * 0.96f, pk == WorldPropKind::Bush);
+                        denseTreesPlaced++;
+                    }
+                    // Also along E-W road verges
+                    float tx2 = along + (nextRand() - 0.5f) * 4.5f;
+                    float tz2 = roadPos + side * 12.6f;
+                    if (!nearAnyRoad(tx2, tz2, 10.6f) && !insideAnyBuilding(tx2, tz2, 2.6f) && std::fabs(tz2 - 268.0f) > 20.0f)
+                    {
+                        float gy = physics::GetTerrainHeight(tx2, tz2);
+                        float sc = 0.82f + nextRand() * 0.52f;
+                        WorldPropKind pk = (nextRand() < 0.58f) ? WorldPropKind::TreeOak : (nextRand() < 0.80f ? WorldPropKind::TreePine : WorldPropKind::Bush);
+                        if ((denseTreesPlaced % 3) == 0) m_worldProps.push_back({ { tx2, gy, tz2 }, nextRand() * 6.283f, sc, pk });
+                        else addLushCanopyBatch(tx2, gy, tz2, sc * 0.96f, pk == WorldPropKind::Bush);
+                        denseTreesPlaced++;
+                    }
+                }
+            }
+        }
+
+        // B. Dense Yard, Park (Scissortail + Myriad), Block-Gap & Oklahoma Riverbank Canopies
+        for (float gx = -645.0f; gx <= 645.0f; gx += 18.5f)
+        {
+            for (float gz = -645.0f; gz <= 645.0f; gz += 18.5f)
+            {
+                float tx = gx + (nextRand() - 0.5f) * 11.0f;
+                float tz = gz + (nextRand() - 0.5f) * 11.0f;
+                if (nearAnyRoad(tx, tz, 11.8f)) continue;
+                if (insideAnyBuilding(tx, tz, 2.8f)) continue;
+                if (std::fabs(tz - 268.0f) < 19.0f) continue; // inside river water
+                if (physics::Dist2D({ tx, 0, tz }, gp.arenaCenter) < gp.arenaRadius + 16.0f) continue;
+                bool isParkOrBank = (std::fabs(tz - 268.0f) < 38.0f) ||
+                                    (physics::Dist2D({ tx, 0, tz }, { -45.0f, 0, 45.0f }) < 64.0f) ||
+                                    (physics::Dist2D({ tx, 0, tz }, { -195.0f, 0, 140.0f }) < 74.0f);
+                if (!isParkOrBank && nextRand() > 0.68f) continue;
+                float gy = physics::GetTerrainHeight(tx, tz);
+                float sc = (isParkOrBank ? 1.05f : 0.85f) + nextRand() * 0.68f;
+                bool isBush = (nextRand() < 0.34f);
+                WorldPropKind pk = isBush ? WorldPropKind::Bush : (nextRand() < 0.66f ? WorldPropKind::TreeOak : WorldPropKind::TreePine);
+                if ((denseTreesPlaced % 4) == 0) m_worldProps.push_back({ { tx, gy, tz }, nextRand() * 6.283f, sc, pk });
+                else addLushCanopyBatch(tx, gy, tz, sc * 1.02f, isBush);
+                denseTreesPlaced++;
+            }
+        }
+    }
+
     // Enclosed instanced Paycom arena: ground, walls, and stands so the battle is inside the coliseum.
     {
         float ax = GameplayState::ARENA_INST_X, az = GameplayState::ARENA_INST_Z, R = GameplayState::ARENA_INST_RADIUS;
@@ -1596,7 +1831,7 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
         { 0.96f, 0.74f, 0.74f, 1.0f }, { 0.84f, 0.84f, 0.98f, 1.0f },
         { 0.95f, 0.88f, 0.62f, 1.0f }, { 0.76f, 0.94f, 0.92f, 1.0f }
     };
-    int carCount = std::clamp(gp.cfg.trafficCount, 0, 20);
+    int carCount = std::clamp(gp.cfg.trafficCount, 0, 48);
     for (int i = 0; i < carCount; ++i)
     {
         TrafficCar c;
@@ -1642,7 +1877,7 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
         { 0.74f, 0.96f, 0.96f, 1.0f }, { 1.08f, 0.84f, 0.68f, 1.0f },
         { 0.82f, 0.82f, 0.88f, 1.0f }, { 0.98f, 0.76f, 0.94f, 1.0f }
     };
-    int pedCount = std::clamp(gp.cfg.pedestrianCount, 0, 100);
+    int pedCount = std::clamp(gp.cfg.pedestrianCount, 0, 220);
     for (int i = 0; i < pedCount; ++i)
     {
         SidewalkPedestrian ped;
@@ -2072,7 +2307,7 @@ void CityWorld::DrawDetailedVehicle(
     if (transparentPass && !shadowPass && m_contactShadowSRV)
     {
         XMMATRIX shW = XMMatrixScaling(2.45f, 5.25f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixRotationY(yaw) * XMMatrixTranslation(pos.x, pos.y + 0.03f, pos.z);
-        DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.74f });
+        DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.54f });
     }
     if (mdl.IsLoaded())
     {
@@ -2287,9 +2522,12 @@ void CityWorld::Draw(
             const GltfModel& mdl = m_worldPropModels[static_cast<int>(wp.kind)];
             if (!mdl.IsLoaded()) continue;
             bool isTree = (wp.kind == WorldPropKind::TreeOak || wp.kind == WorldPropKind::TreePine);
+            bool isBush = (wp.kind == WorldPropKind::Bush);
             float maxD = shadowPass
-                ? (isTree ? (splitN >= 2 ? 44.0f : 60.0f) : (splitN >= 2 ? 24.0f : 36.0f))
-                : (isTree ? (splitN >= 3 ? 85.0f : (splitN == 2 ? 100.0f : 115.0f)) : (splitN >= 3 ? 46.0f : (splitN == 2 ? 56.0f : 68.0f)));
+                ? (isTree ? (splitN >= 2 ? 48.0f : 72.0f) : (splitN >= 2 ? 24.0f : 36.0f))
+                : (isTree ? (splitN >= 3 ? 95.0f : (splitN == 2 ? 120.0f : 155.0f))
+                          : (isBush ? (splitN >= 3 ? 54.0f : (splitN == 2 ? 70.0f : 95.0f))
+                                    : (splitN >= 3 ? 48.0f : (splitN == 2 ? 60.0f : 78.0f))));
             if (!IsInViewCone(cc, wp.pos, maxD, 12.0f)) continue;
             XMMATRIX tilt = XMMatrixIdentity();
             if (!isTree && wp.kind != WorldPropKind::Hvac)
@@ -2372,10 +2610,10 @@ void CityWorld::Draw(
         for (const auto& eg : gp.eggs)
         {
             if (eg.collected) continue;
-            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.25f, 0.16f, 1.25f) * XMMatrixTranslation(eg.pos.x, eg.pos.y + 0.08f, eg.pos.z), m_materials[static_cast<int>(StaticMatBucket::Bark)], shadowPass);
+            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.76f, 0.12f, 0.76f) * XMMatrixTranslation(eg.pos.x, eg.pos.y + 0.06f, eg.pos.z), m_materials[static_cast<int>(StaticMatBucket::Bark)], shadowPass);
             if (m_eggModel.IsLoaded())
             {
-                XMMATRIX ew = XMMatrixScaling(0.95f, 0.95f, 0.95f) * XMMatrixTranslation(eg.pos.x, eg.pos.y + 0.12f, eg.pos.z);
+                XMMATRIX ew = XMMatrixScaling(0.52f, 0.52f, 0.52f) * XMMatrixTranslation(eg.pos.x, eg.pos.y + 0.08f, eg.pos.z);
                 m_eggModel.Draw(ctx, objectCB, boneCB, ew, fallbackWhite, shadowPass, false, { 1, 1, 1, 1 });
             }
             else
@@ -2536,7 +2774,7 @@ void CityWorld::Draw(
             static const float kBodySZ[6] = { 1.00f, 0.98f, 0.90f, 1.00f, 1.06f, 1.14f };
             int body = static_cast<int>(pedIdx) % 6;
             XMMATRIX bodyScale = XMMatrixScaling(kBodySX[body], kBodySY[body], kBodySZ[body]);
-            XMMATRIX w = ko * bodyScale * XMMatrixRotationY(ped.yaw + 3.14159f) * XMMatrixTranslation(ped.pos.x, ped.pos.y, ped.pos.z);
+            XMMATRIX w = ko * bodyScale * XMMatrixRotationY(ped.yaw) * XMMatrixTranslation(ped.pos.x, ped.pos.y, ped.pos.z);
             HumanAppearance pa = MakePedAppearance(pedIdx, { 1, 1, 1, 1 });
             if (ped.celebCustomColors)
             {
@@ -2652,7 +2890,7 @@ void CityWorld::Draw(
                     if (m_playerModel.IsLoaded())
                     {
                         m_playerModel.UpdateAnimation(m_playerWalk >= 0 ? m_playerWalk : 0, wk.animTime);
-                        XMMATRIX ww = XMMatrixScaling(1.04f, 1.00f, 1.02f) * XMMatrixRotationY(wk.yaw + 3.14159f) * XMMatrixTranslation(wk.pos.x, wk.pos.y, wk.pos.z);
+                        XMMATRIX ww = XMMatrixScaling(1.04f, 1.00f, 1.02f) * XMMatrixRotationY(wk.yaw) * XMMatrixTranslation(wk.pos.x, wk.pos.y, wk.pos.z);
                         HumanAppearance wa = MakePedAppearance(static_cast<size_t>(wi) + 7, { 1, 1, 1, 1 });
                         wa.jacket = { 0.96f, 0.46f, 0.08f, 1.0f }; // Hi-vis orange vest
                         wa.pants  = { 0.24f, 0.34f, 0.48f, 1.0f }; // Work jeans
@@ -2684,7 +2922,7 @@ void CityWorld::Draw(
                 if (m_playerModel.IsLoaded())
                 {
                     m_playerModel.UpdateAnimation(m_playerRun >= 0 ? m_playerRun : (m_playerWalk >= 0 ? m_playerWalk : 0), pu.animTime);
-                    XMMATRIX ow = XMMatrixRotationY(pu.yaw + 3.14159f) * XMMatrixTranslation(pu.pos.x, pu.pos.y, pu.pos.z);
+                    XMMATRIX ow = XMMatrixRotationY(pu.yaw) * XMMatrixTranslation(pu.pos.x, pu.pos.y, pu.pos.z);
                     HumanAppearance oa = MakePedAppearance(static_cast<size_t>(&pu - gp.policeUnits.data()) + 2, { 1, 1, 1, 1 });
                     oa.jacket = { 0.12f, 0.20f, 0.44f, 1.0f }; // Dark navy police uniform
                     oa.pants  = { 0.10f, 0.15f, 0.32f, 1.0f };
@@ -2976,6 +3214,7 @@ void CityWorld::Draw(
         float evalT = (wd.moveSpeed > 0.25f) ? wd.animTime : (anim >= 0 ? wd.animTime : 0.0f);
         if (anim < 0) anim = mdl->FindAnimation("walk");
         mdl->UpdateAnimation(anim, evalT);
+        mdl->ApplyDinoAmbientPose((gp.lastTimeOfDay * 3600.0f), static_cast<float>(&wd - gp.wildDinos.data()) * 1.37f, !gp.IsSpeciesCarnivore(wd.speciesIdx), sp.canFly, wd.moveSpeed > 0.25f, wd.moveSpeed);
         float nativeH = std::max(mdl->GetHeight(), 0.1f);
         float sc = sp.targetHeight / nativeH;
         XMFLOAT4 tint = { sp.tint.x, sp.tint.y, sp.tint.z, 1.0f };
@@ -3125,19 +3364,17 @@ void CityWorld::Draw(
                 float idleSwayX = std::sin(swayT * 1.85f) * (p.isAiming ? 0.012f : 0.022f);
                 float idleSwayY = std::cos(swayT * 1.25f) * (p.isAiming ? 0.010f : 0.018f);
                 float kick = p.weaponRecoil * 0.46f;
-                float aimLift = (p.isAiming ? (1.56f - p.camPitch * 0.65f) : 1.06f) + idleSwayX;
-                // v3.2.0: Steady two-handed handgun & rifle aiming stance pointing directly along the aim ray!
-                ubp.spineEuler = { p.forwardLean * 0.6f, 0.0f, 0.0f };
-                ubp.chestEuler = { p.isAiming ? 0.06f : p.forwardLean * 0.4f, (p.isAiming ? 0.22f : 0.08f) + idleSwayY * 0.5f, 0.0f };
-                ubp.headEuler  = { p.isAiming ? -p.camPitch * 0.45f : 0.0f, p.isAiming ? -0.18f : 0.0f, 0.0f };
-                ubp.armREuler     = { aimLift + kick, -0.05f + idleSwayY, 0.0f };
-                ubp.foreArmREuler = { 0.14f + kick * 0.32f, 0.0f, 0.0f };
+                // v4.1.0: Natural tactical rifle/pistol stance (clamped additive deltas — NEVER lifts arms into T-pose!)
+                float aimLift = std::clamp((p.isAiming ? (0.48f - p.camPitch * 0.28f) : 0.24f) + idleSwayX, -0.15f, 0.62f);
+                ubp.spineEuler = { p.forwardLean * 0.55f, 0.0f, 0.0f };
+                ubp.chestEuler = { p.isAiming ? 0.08f : p.forwardLean * 0.35f, (p.isAiming ? 0.20f : 0.06f) + idleSwayY * 0.5f, 0.0f };
+                ubp.headEuler  = { p.isAiming ? std::clamp(-p.camPitch * 0.35f, -0.35f, 0.35f) : 0.0f, p.isAiming ? -0.16f : 0.0f, 0.0f };
+                ubp.armREuler     = { aimLift + kick * 0.35f, -0.22f + idleSwayY, 0.10f };
+                ubp.foreArmREuler = { 0.48f + kick * 0.25f, 0.0f, 0.0f };
                 bool twoHanded = p.isAiming || (p.equippedTool != ToolSlot::Pistol);
-                ubp.armLEuler     = { twoHanded ? (aimLift * 0.96f + kick * 0.45f) : 0.42f, twoHanded ? 0.46f : 0.24f, 0.0f };
-                // v3.2.0 audit polish: bend the left elbow a bit more during pistol aim so the support
-                // hand cups the grip instead of sitting low/splayed underneath.
+                ubp.armLEuler     = { twoHanded ? (aimLift * 0.85f + kick * 0.22f) : 0.18f, twoHanded ? 0.34f : 0.16f, -0.08f };
                 const bool pistolAim = p.isAiming && p.equippedTool == ToolSlot::Pistol;
-                ubp.foreArmLEuler = { pistolAim ? 0.52f : (twoHanded ? 0.36f : 0.32f), 0.0f, 0.0f };
+                ubp.foreArmLEuler = { pistolAim ? 0.62f : (twoHanded ? 0.54f : 0.32f), 0.0f, 0.0f };
             }
             else if (p.isMoving && p.drivingVehicleIdx < 0 && !ridingOwned)
             {
@@ -3226,8 +3463,8 @@ void CityWorld::Draw(
             XMMATRIX downed = (p.respawnTimer > 0.0f)
                 ? (XMMatrixRotationX(1.52f * collapseFrac) * XMMatrixTranslation(0.0f, 0.11f * collapseFrac, 0.0f))
                 : XMMatrixIdentity();
-            // On-foot keeps yaw+pi (verified facing travel). Mounted rider matches dinosaur/saddle yaw.
-            float humanYaw = mounted ? p.yaw : (p.yaw + 3.14159f);
+            // v4.1.0: soldier.glb faces +Z; XMMatrixRotationY(yaw) maps +Z to (sin(yaw), 0, cos(yaw)) matching travel direction!
+            float humanYaw = p.yaw;
             XMMATRIX w = downed * bank * XMMatrixRotationY(humanYaw) * XMMatrixTranslation(riderPos.x, riderPos.y, riderPos.z);
             HumanAppearance playerApp = MakePlayerAppearance(p);
             if (!(p.cameraMode == 3 && !shadowPass))
@@ -3418,13 +3655,17 @@ void CityWorld::Draw(
             if (d.stage == 2)      { tint.x *= 1.12f; tint.y *= 1.05f; tint.z *= 0.92f; } // Alpha
             else if (d.stage >= 3) { tint.x *= 1.24f; tint.y *= 1.12f; tint.z *= 0.84f; } // Apex
             if (d.armorTier > 0)   { tint.x *= 1.06f; tint.y *= 1.03f; tint.z *= 0.97f; }
+            // v4.1.0: Idle breathing, head scan & tail sway on all ground dinosaurs so idle dinos never look frozen!
+            if (!sp.canFly)
+                mdl->ApplyDinoAmbientPose((gp.lastTimeOfDay * 3600.0f), static_cast<float>(di + pi * 7) * 1.618f, !gp.IsSpeciesCarnivore(d.speciesIdx), false, moving, d.moveSpeed);
             bool riddenHere = (static_cast<int>(di) == p.ridingDinoIdx);
-            float bankRoll = riddenHere ? p.flightRoll : 0.0f;
-            float bankPitch = riddenHere ? p.flightPitch : 0.0f;
-            if (riddenHere && !sp.canFly)
-                bankRoll = p.flightRoll;
-            float flinch = (d.hitFlashTimer > 0.0f) ? (std::sin(d.hitFlashTimer * 36.0f) * 0.14f * std::clamp(d.hitFlashTimer / 0.35f, 0.0f, 1.0f)) : 0.0f;
-            XMMATRIX bank = XMMatrixRotationZ(bankRoll + flinch) * XMMatrixRotationX(bankPitch - std::fabs(flinch) * 0.5f);
+            // v4.1.0: Strictly clamp dino roll & pitch so NO ground or flying dinosaur can ever 360-degree barrel-roll!
+            float maxRoll  = sp.canFly ? 0.52f : 0.10f;
+            float maxPitch = sp.canFly ? 0.45f : 0.10f;
+            float bankRoll  = riddenHere ? std::clamp(p.flightRoll,  -maxRoll,  maxRoll)  : 0.0f;
+            float bankPitch = riddenHere ? std::clamp(p.flightPitch, -maxPitch, maxPitch) : 0.0f;
+            float flinch = (d.hitFlashTimer > 0.0f) ? (std::sin(d.hitFlashTimer * 36.0f) * 0.10f * std::clamp(d.hitFlashTimer / 0.35f, 0.0f, 1.0f)) : 0.0f;
+            XMMATRIX bank = XMMatrixRotationZ(std::clamp(bankRoll + flinch, -maxRoll - 0.10f, maxRoll + 0.10f)) * XMMatrixRotationX(std::clamp(bankPitch - std::fabs(flinch) * 0.4f, -maxPitch - 0.08f, maxPitch + 0.08f));
             float liftY = (sp.canFly && !(riddenHere && p.isFlying) && d.pos.y <= physics::GetTerrainHeight(d.pos.x, d.pos.z) + 0.6f) ? 0.42f : 0.0f;
             if (riddenHere && sp.canFly && !p.isFlying) liftY = 0.42f;
             XMMATRIX w = XMMatrixScaling(sc, sc, sc) * bank * XMMatrixRotationY(d.yaw) * XMMatrixTranslation(d.pos.x, d.pos.y + liftY, d.pos.z);

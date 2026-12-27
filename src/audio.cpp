@@ -54,6 +54,7 @@ bool AudioEngine::Init()
     if (FAILED(m_xaudio->CreateSourceVoice(&m_engineVoice, &wf))) m_engineVoice = nullptr;
     if (FAILED(m_xaudio->CreateSourceVoice(&m_screechVoice, &wf))) m_screechVoice = nullptr;
     if (FAILED(m_xaudio->CreateSourceVoice(&m_ambienceVoice, &wf))) m_ambienceVoice = nullptr;
+    if (FAILED(m_xaudio->CreateSourceVoice(&m_sirenVoice, &wf))) m_sirenVoice = nullptr;
 
     SynthesizeAll();
     m_ready = true;
@@ -70,6 +71,7 @@ void AudioEngine::Shutdown()
     if (m_engineVoice) { m_engineVoice->Stop(0); m_engineVoice->DestroyVoice(); m_engineVoice = nullptr; }
     if (m_screechVoice) { m_screechVoice->Stop(0); m_screechVoice->DestroyVoice(); m_screechVoice = nullptr; }
     if (m_ambienceVoice) { m_ambienceVoice->Stop(0); m_ambienceVoice->DestroyVoice(); m_ambienceVoice = nullptr; }
+    if (m_sirenVoice) { m_sirenVoice->Stop(0); m_sirenVoice->DestroyVoice(); m_sirenVoice = nullptr; }
     if (m_master) { m_master->DestroyVoice(); m_master = nullptr; }
     m_xaudio.Reset();
     m_ready = false;
@@ -385,6 +387,8 @@ void AudioEngine::SubmitLoopVoices()
     submitLoop(m_engineVoice, SfxId::CarEngineLoop);
     submitLoop(m_screechVoice, SfxId::TireScreechLoop);
     submitLoop(m_ambienceVoice, SfxId::RainAmbienceLoop);
+    m_sirenYelpLoaded = false;
+    submitLoop(m_sirenVoice, SfxId::PoliceSiren);
 }
 
 void AudioEngine::UpdateVehicleAudio(bool active, float rpmNorm, float throttle, float slipIntensity, float speedMps)
@@ -436,13 +440,98 @@ void AudioEngine::UpdateAmbience(float rainIntensity, float cityActivity)
     m_ambienceVoice->SetFrequencyRatio(0.94f + 0.12f * r);
 }
 
+void AudioEngine::UpdatePoliceSiren(bool activePursuit, float nearestDistMeters, bool urgentYelp, float dt)
+{
+    float sdt = std::clamp(dt, 0.0f, 0.1f);
+    m_audioClockSec += sdt;
+    if (!m_ready || !m_sirenVoice) return;
+
+    // Hard cap: 1 single global police siren voice across all 4 players.
+    // Audible range: 0..85m, comfortable max gain 0.25, smooth fade-in (~0.65s) and fade-out (~0.45s).
+    constexpr float kMaxAudibleDist = 85.0f;
+    constexpr float kMaxSirenGain   = 0.25f;
+    float targetVol = 0.0f;
+    if (activePursuit && nearestDistMeters < kMaxAudibleDist)
+    {
+        float dNorm = std::clamp(nearestDistMeters / kMaxAudibleDist, 0.0f, 1.0f);
+        // Smooth inverse-square-like rolloff so distant cruisers fade naturally into city ambience
+        float atten = (1.0f - dNorm) * (1.0f - dNorm * 0.65f);
+        targetVol = kMaxSirenGain * atten;
+    }
+
+    // Switch seamlessly between Wail and Yelp only when volume is low or mode genuinely changed
+    bool wantYelp = activePursuit && urgentYelp && (nearestDistMeters < 38.0f);
+    if (wantYelp != m_sirenYelpLoaded && targetVol > 0.02f)
+    {
+        m_sirenYelpLoaded = wantYelp;
+        const auto& buf = m_buffers[static_cast<int>(wantYelp ? SfxId::PoliceSirenYelp : SfxId::PoliceSiren)].samples;
+        if (!buf.empty())
+        {
+            m_sirenVoice->Stop(0);
+            m_sirenVoice->FlushSourceBuffers();
+            XAUDIO2_BUFFER xb = {};
+            xb.AudioBytes = static_cast<UINT32>(buf.size() * sizeof(int16_t));
+            xb.pAudioData = reinterpret_cast<const BYTE*>(buf.data());
+            xb.LoopCount = XAUDIO2_LOOP_INFINITE;
+            if (SUCCEEDED(m_sirenVoice->SubmitSourceBuffer(&xb)))
+                m_sirenVoice->Start(0);
+        }
+    }
+
+    float fadeRate = (targetVol > m_sirenVolSmooth) ? 2.6f : 4.2f; // ~0.65s smooth fade-in, ~0.45s fade-out
+    m_sirenVolSmooth += (targetVol - m_sirenVolSmooth) * std::min(1.0f, fadeRate * sdt);
+    if (m_sirenVolSmooth < 0.0015f && targetVol <= 0.0f) m_sirenVolSmooth = 0.0f;
+
+    m_sirenVoice->SetVolume(m_sirenVolSmooth);
+    // Subtle distance pitch shift (slightly darker/lower when far away)
+    float distPitch = 1.01f - std::clamp(nearestDistMeters / kMaxAudibleDist, 0.0f, 1.0f) * 0.06f;
+    m_sirenVoice->SetFrequencyRatio(std::clamp(distPitch, 0.92f, 1.04f));
+}
+
 void AudioEngine::Play(SfxId id, float volume, float pitch)
 {
     if (!m_ready) return;
+    // v4.1.0: Police sirens are strictly driven by the single global m_sirenVoice bus (never stack one-shots!)
+    if (id == SfxId::PoliceSiren || id == SfxId::PoliceSirenYelp) return;
     int idx = static_cast<int>(id);
     if (idx < 0 || idx >= static_cast<int>(SfxId::Count)) return;
     const auto& buf = m_buffers[idx].samples;
     if (buf.empty()) return;
+
+    // v4.1.0: Per-SFX cooldowns to prevent 4P split-screen gunfire/roar/screech/crash audio overload
+    float minGap = 0.035f;
+    switch (id)
+    {
+        case SfxId::GunPistol:
+        case SfxId::GunRifle:      minGap = 0.055f; break;
+        case SfxId::GunShotgun:
+        case SfxId::GunSniper:     minGap = 0.10f;  break;
+        case SfxId::CarCrash:      minGap = 0.18f;  break;
+        case SfxId::BattleHit:     minGap = 0.08f;  break;
+        case SfxId::DinoRoar:
+        case SfxId::DinoRoarLarge:
+        case SfxId::DinoBellowHerbivore: minGap = 0.45f; break;
+        case SfxId::DinoScreechFlyer:
+        case SfxId::DinoChirpRaptor:     minGap = 0.35f; break;
+        case SfxId::DinoWingFlap:  minGap = 0.18f;  break;
+        case SfxId::Footstep:      minGap = 0.08f;  break;
+        case SfxId::DinoStomp:     minGap = 0.14f;  break;
+        default: break;
+    }
+    if ((m_audioClockSec - m_lastPlaySec[idx]) < minGap && m_lastPlaySec[idx] > 0.0f) return;
+    m_lastPlaySec[idx] = m_audioClockSec;
+
+    // Count active voices for soft-limiting headroom so 4P chaos never clips/distorts
+    int activeVoices = 0;
+    for (int k = 0; k < VOICE_POOL_SIZE; ++k)
+    {
+        if (!m_voices[k]) continue;
+        XAUDIO2_VOICE_STATE vst = {};
+        m_voices[k]->GetState(&vst);
+        if (vst.BuffersQueued > 0) ++activeVoices;
+    }
+    float polyScale = (activeVoices > 4) ? (1.0f / (1.0f + 0.14f * static_cast<float>(activeVoices - 4))) : 1.0f;
+    volume = std::clamp(volume * polyScale, 0.0f, 0.92f);
 
     // Prefer an idle voice so rapid gunfire doesn't cut off active explosions/roars.
     IXAudio2SourceVoice* v = nullptr;

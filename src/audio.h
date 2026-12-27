@@ -60,6 +60,8 @@ public:
     void Play(SfxId id, float volume = 0.7f, float pitch = 1.0f);
     void UpdateVehicleAudio(bool active, float rpmNorm, float throttle, float slipIntensity, float speedMps);
     void UpdateAmbience(float rainIntensity, float cityActivity);
+    // v4.1.0: Single global police siren bus (hard cap = 1 voice across all 4 players, 3D distance fade, max gain 0.25)
+    void UpdatePoliceSiren(bool activePursuit, float nearestDistMeters, bool urgentYelp, float dt);
 
 private:
     struct SoundBuffer
@@ -77,12 +79,17 @@ private:
     IXAudio2SourceVoice* m_engineVoice = nullptr;
     IXAudio2SourceVoice* m_screechVoice = nullptr;
     IXAudio2SourceVoice* m_ambienceVoice = nullptr;
+    IXAudio2SourceVoice* m_sirenVoice = nullptr;
+    bool m_sirenYelpLoaded = false;
     int m_nextVoice = 0;
     bool m_ready = false;
     float m_masterVolume = 1.0f;
     float m_engineVolSmooth = 0.0f;
     float m_screechVolSmooth = 0.0f;
     float m_ambienceVolSmooth = 0.0f;
+    float m_sirenVolSmooth = 0.0f;
+    float m_audioClockSec = 0.0f;
+    float m_lastPlaySec[static_cast<int>(SfxId::Count)] = {};
 
     SoundBuffer m_buffers[static_cast<int>(SfxId::Count)];
 };

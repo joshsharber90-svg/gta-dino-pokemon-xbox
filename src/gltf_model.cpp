@@ -545,7 +545,11 @@ void GltfModel::UpdateAnimation(int animIndex, float timeSec)
         {
             const float* a = &ch.values[i0 * 3];
             const float* b = &ch.values[i1 * 3];
-            node.animT = { a[0] + (b[0] - a[0]) * alpha, a[1] + (b[1] - a[1]) * alpha, a[2] + (b[2] - a[2]) * alpha };
+            float ty = a[1] + (b[1] - a[1]) * alpha;
+            // v4.1.0: Smooth out exaggerated vertical Hips hop in humanoid Run/Walk clips so running feels grounded, not jumpy
+            if (node.name == "Hips" || node.name == "mixamorig:Hips")
+                ty = node.baseT.y + (ty - node.baseT.y) * 0.38f;
+            node.animT = { a[0] + (b[0] - a[0]) * alpha, ty, a[2] + (b[2] - a[2]) * alpha };
         }
         else if (ch.path == AnimPath::Scale)
         {

@@ -343,23 +343,58 @@ float FbmClouds(float2 p)
 
 float3 SampleSkyColor(float3 dir)
 {
+    float3 d = normalize(dir);
     float dayF = saturate(gSkyParams.x);
-    float yUp = saturate(dir.y);
-    float3 rawSky = pow(max(gSkyEquirect.Sample(gLinearClamp, DirToEquirectUV(dir)).rgb, 0.0001f), 2.2f);
+    float yUp = saturate(d.y);
+    float3 rawSky = pow(max(gSkyEquirect.Sample(gLinearClamp, DirToEquirectUV(d)).rgb, 0.0001f), 2.2f);
 
-    // Rich Rayleigh atmospheric zenith-to-horizon gradient blended with equirect HDR sky
-    float3 dayZenith  = float3(0.11f, 0.27f, 0.62f);
-    float3 dayHorizon = float3(0.46f, 0.66f, 0.88f);
-    float3 physDay = lerp(dayHorizon, dayZenith, pow(yUp, 0.52f));
-    float3 dayCol = lerp(physDay, rawSky * float3(0.92f, 0.96f, 1.04f), 0.38f);
+    // v4.1.0: True Rayleigh atmospheric zenith-to-horizon gradient + warm Oklahoma horizon haze
+    float3 dayZenith  = float3(0.085f, 0.235f, 0.58f);
+    float3 dayMid     = float3(0.28f,  0.50f,  0.80f);
+    float3 dayHorizon = float3(0.68f,  0.78f,  0.89f);
+    float3 physDay = lerp(dayHorizon, lerp(dayMid, dayZenith, pow(yUp, 0.72f)), pow(yUp, 0.38f));
+    float3 sunD = normalize(gSunDir.xyz);
+    float sunCos = saturate(dot(d, sunD));
+    float mieHalo = pow(sunCos, 8.0f) * 0.38f + pow(sunCos, 96.0f) * 1.15f + smoothstep(0.9992f, 0.99985f, sunCos) * 4.5f;
+    float horizonHaze = pow(1.0f - yUp, 4.2f);
+    float3 dayCol = lerp(physDay, rawSky * float3(0.92f, 0.96f, 1.04f), 0.26f);
+    dayCol += float3(1.0f, 0.88f, 0.68f) * mieHalo * dayF;
+    dayCol = lerp(dayCol, float3(0.82f, 0.80f, 0.76f), horizonHaze * 0.32f * dayF);
 
-    float3 sunsetTint = float3(1.22f, 0.68f, 0.42f);
+    // v4.1.0: Layered procedural cumulus/cirrus clouds (dramatic GTA 6 sunlit aerial atmosphere)
+    if (d.y > 0.02f)
+    {
+        float2 cloudUV = d.xz / (d.y + 0.22f);
+        float tDrift = gCameraPos.w * 0.0045f;
+        float cBase   = FbmClouds(cloudUV * 0.42f + float2(tDrift, tDrift * 0.32f));
+        float cBillow = FbmClouds(cloudUV * 1.18f - float2(tDrift * 0.65f, -tDrift * 0.45f));
+        float cCirrus = FbmClouds(cloudUV * 2.40f + float2(tDrift * 1.1f, -tDrift * 0.2f));
+        float horizonFade = smoothstep(0.02f, 0.16f, d.y);
+        float cloudCov = smoothstep(0.40f, 0.70f, cBase * 0.66f + cBillow * 0.34f) * horizonFade;
+        float cirrusCov  = smoothstep(0.56f, 0.82f, cCirrus) * horizonFade * 0.36f;
+        float sunSilver  = pow(sunCos, 6.0f) * 0.42f + pow(sunCos, 24.0f) * 0.35f;
+        float cloudLit   = saturate(0.58f + 0.38f * sunCos + (cBillow - 0.48f) * 0.55f);
+        float3 cloudShadow = float3(0.52f, 0.60f, 0.72f);
+        float3 cloudCrest  = float3(1.12f, 1.04f, 0.94f) + float3(0.22f, 0.15f, 0.06f) * sunSilver;
+        float3 cloudDayCol = lerp(cloudShadow, cloudCrest, cloudLit);
+        dayCol = lerp(dayCol, float3(0.95f, 0.97f, 1.02f), cirrusCov);
+        dayCol = lerp(dayCol, cloudDayCol, cloudCov * 0.86f);
+    }
+
+    float3 sunsetTint = float3(1.24f, 0.66f, 0.40f);
     float sunsetWeight = saturate(gWeatherParams.x) * 0.72f;
     dayCol = lerp(dayCol, dayCol * sunsetTint, sunsetWeight);
 
-    float3 nightZenith  = float3(0.012f, 0.020f, 0.055f);
-    float3 nightHorizon = float3(0.032f, 0.048f, 0.095f);
-    float3 nightCol = lerp(nightHorizon, nightZenith, pow(yUp, 0.65f)) + rawSky * 0.04f;
+    float3 nightZenith  = float3(0.010f, 0.018f, 0.048f);
+    float3 nightHorizon = float3(0.040f, 0.052f, 0.088f);
+    float3 nightCol = lerp(nightHorizon, nightZenith, pow(yUp, 0.62f)) + rawSky * 0.035f;
+    if (d.y > 0.08f && dayF < 0.45f)
+    {
+        float2 starCell = floor((d.xz / (d.y + 0.25f)) * 145.0f);
+        float sh = Hash21(starCell);
+        float star = smoothstep(0.992f, 0.999f, sh) * smoothstep(0.08f, 0.35f, d.y) * (1.0f - dayF * 2.0f);
+        nightCol += float3(0.85f, 0.90f, 1.0f) * star * 0.85f;
+    }
     return lerp(nightCol, dayCol, dayF);
 }
 
@@ -469,14 +504,16 @@ float3 TraceInteriorRoom(float2 paneUV, float3 V, float3 wallN, float cellHash, 
     float3 blindCol = float3(0.28f, 0.29f, 0.30f) * (0.86f + 0.14f * slat);
     roomCol = lerp(roomCol, blindCol, inBlind * 0.62f);
 
-    // Room illumination (subtle daytime office depth + warm/cool glowing rooms at dusk/night)
-    float roomLit = step(0.42f, Hash21(float2(cellHash * 41.3f, cellHash2 * 17.9f)));
-    float3 warmTint = lerp(float3(1.00f, 0.82f, 0.52f), float3(0.84f, 0.91f, 1.00f), step(0.72f, cellHash));
-    float dayFill = 0.12f * (0.5f + 0.5f * roomLit) * (1.0f - inBlind * 0.45f);
-    float nightGlow = nightF * roomLit * (0.48f + 0.42f * cellHash + 0.65f * ceilFixture) * (1.0f - inBlind * 0.38f);
+    // v4.1.0: Photorealistic night skyline — ~25% of rooms lit with warm/cool variety, ~75% dark reflective glass!
+    float litRoll = Hash21(float2(cellHash * 41.3f, cellHash2 * 17.9f));
+    float roomLit = step(0.75f, litRoll);
+    float dimRoom = step(0.66f, litRoll) * (1.0f - roomLit) * 0.24f;
+    float3 warmTint = lerp(float3(1.00f, 0.78f, 0.48f), float3(0.78f, 0.88f, 1.00f), step(0.72f, cellHash2));
+    float dayFill = 0.08f * (0.4f + 0.6f * roomLit) * (1.0f - inBlind * 0.55f);
+    float nightGlow = nightF * (roomLit * (0.34f + 0.30f * cellHash + 0.32f * ceilFixture) + dimRoom) * (1.0f - inBlind * 0.48f);
 
     roomEmissive = dayFill + nightGlow;
-    roomEmissiveCol = warmTint * (0.78f + 0.42f * ceilFixture);
+    roomEmissiveCol = warmTint * (0.72f + 0.34f * ceilFixture);
     return roomCol;
 }
 
@@ -639,7 +676,11 @@ float4 MainPS(VSOutput input) : SV_TARGET
     else if ((isSatGround || isRoadSurf) && input.worldNormal.y > 0.80f)
     {
         float2 wp = input.worldPos.xz;
+        float nHuge  = ValueNoise2D(wp * 0.018f);
+        float nBlock = ValueNoise2D(wp * 0.075f + float2(7.3f, 3.1f));
         float nMacro = ValueNoise2D(wp * 0.36f);
+        // v4.1.0: Multi-scale macro variation breaks up repeating tile grids from Pteranodon altitude
+        albedo *= (0.86f + 0.22f * nHuge + 0.12f * (nBlock - 0.5f));
         float nMid   = ValueNoise2D(wp * 2.8f);
         float nFine  = ValueNoise2D(wp * 14.0f);
         float nMicro = ValueNoise2D(wp * 38.0f);
@@ -840,8 +881,9 @@ float4 MainPS(VSOutput input) : SV_TARGET
                 metallic = 0.05f;
                 roughness = 0.10f;
                 glassPaneStrength = 0.44f;
-                float interiorGlow = 0.16f + 0.42f * saturate(gSkyParams.w) * (1.0f - saturate(gSkyParams.x) * 0.55f);
-                extraEmissive = interiorGlow * (0.70f + 0.30f * sHash);
+                float shopOpen = step(0.58f, sHash);
+                float interiorGlow = 0.08f + shopOpen * 0.30f * saturate(gSkyParams.w) * (1.0f - saturate(gSkyParams.x) * 0.55f);
+                extraEmissive = interiorGlow * (0.68f + 0.32f * sHash);
                 extraEmissiveCol = lerp(float3(1.0f, 0.84f, 0.58f), float3(0.95f, 0.92f, 0.84f), sHash);
             }
         }
