@@ -198,6 +198,72 @@ inline float GetSurfaceHeight(float x, float z, float currentY)
     return gY;
 }
 
+// =========================================================================
+// v4.0.0: Articulated Knockdown Ragdoll / Spring-Collapse & Aerodynamic Flight
+// =========================================================================
+struct RagdollState
+{
+    bool  active = false;
+    bool  settled = false;
+    float pelvisY = 0.0f;
+    float torsoPitch = 0.0f;
+    float torsoRoll = 0.0f;
+    float pitchVel = 0.0f;
+    float rollVel = 0.0f;
+    float armLAngle = 0.0f;
+    float armRAngle = 0.0f;
+    float legLAngle = 0.0f;
+    float legRAngle = 0.0f;
+    float bounceCount = 0.0f;
+};
+
+void InitKnockdownRagdoll(RagdollState& rd, float impulseX, float impulseZ, float upwardVel);
+void StepKnockdownRagdoll(
+    RagdollState& rd,
+    XMFLOAT3& pos,
+    float& velX,
+    float& velY,
+    float& velZ,
+    float groundY,
+    float dt,
+    const std::vector<AABB>& colliders,
+    const SpatialHashGrid* bldGrid = nullptr);
+
+struct AerodynamicFlightInput
+{
+    XMFLOAT3 pos = { 0, 0, 0 };
+    float velX = 0.0f;
+    float velY = 0.0f;
+    float velZ = 0.0f;
+    float pitch = 0.0f;
+    float roll = 0.0f;
+    float steerX = 0.0f;
+    float throttleZ = 0.0f;
+    float groundY = 0.0f;
+    float maxClimbSpeed = 12.0f;
+    float maxAltitude = 340.0f;
+    bool  holdFlap = false;
+    bool  holdDive = false;
+    bool  sprinting = false;
+    bool  isFlying = false;
+};
+
+struct AerodynamicFlightOutput
+{
+    float velY = 0.0f;
+    float pitch = 0.0f;
+    float roll = 0.0f;
+    float speedMul = 1.0f;
+    float thermalLift = 0.0f;
+    bool  inThermal = false;
+    bool  stalling = false;
+    bool  landingFlare = false;
+    bool  touchdown = false;
+};
+
+float ComputeDowntownThermalUpdraft(float x, float z, float altitude);
+AerodynamicFlightOutput ComputeAerodynamicFlight(const AerodynamicFlightInput& in, float dt);
+
 // v2.5: Real Oklahoma City Street & District Compass Name for HUD!
 inline std::string GetOkcStreetAndDistrict(float x, float z, float y)
 {

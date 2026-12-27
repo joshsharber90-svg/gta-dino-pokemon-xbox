@@ -1,5 +1,5 @@
 {
-  "version": "3.0.0",
+  "version": "4.0.0",
   "stages": [
     {
       "name": "Infant",
@@ -11,26 +11,26 @@
     },
     {
       "name": "Juvenile",
-      "scaleMul": 0.65,
-      "hpMul": 0.85,
-      "dmgMul": 0.8,
-      "xpRequired": 450,
+      "scaleMul": 0.68,
+      "hpMul": 0.88,
+      "dmgMul": 0.85,
+      "xpRequired": 400,
       "rideable": false
     },
     {
-      "name": "Adult",
-      "scaleMul": 1,
-      "hpMul": 1.25,
-      "dmgMul": 1.2,
-      "xpRequired": 1600,
+      "name": "Alpha",
+      "scaleMul": 1.04,
+      "hpMul": 1.35,
+      "dmgMul": 1.3,
+      "xpRequired": 1500,
       "rideable": true
     },
     {
       "name": "Apex",
-      "scaleMul": 1.18,
-      "hpMul": 1.75,
-      "dmgMul": 1.65,
-      "xpRequired": 4800,
+      "scaleMul": 1.24,
+      "hpMul": 1.85,
+      "dmgMul": 1.75,
+      "xpRequired": 4500,
       "rideable": true
     }
   ],

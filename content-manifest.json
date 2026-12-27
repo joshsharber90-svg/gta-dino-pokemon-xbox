@@ -148,9 +148,9 @@
     {
       "path": "data/dinosaurs.json",
       "version": "3.3.0",
-      "sha256": "1c6312f310021fb0b04101ab2fdd387d9e06f4a0434c212299573560b95372cc",
-      "size": 9532,
-      "bytes": 9532
+      "sha256": "585823ae6267f3988fd70ef4cf4f99f74c7146a6d2cfddd5da0213f3d7c4866d",
+      "size": 9536,
+      "bytes": 9536
     },
     {
       "path": "data/game_config.json",
@@ -169,9 +169,9 @@
     {
       "path": "data/quests.json",
       "version": "3.3.0",
-      "sha256": "ed8241c645d28b2fb6a72beea0c42a51f04e97b4221a7e6d2da44e91306fd1d0",
-      "size": 9405,
-      "bytes": 9405
+      "sha256": "35fabc50e4aab72a13412fe068b21dfdcc7855edd063ceb69afbfa5306d5420c",
+      "size": 8804,
+      "bytes": 8804
     },
     {
       "path": "data/shops.json",

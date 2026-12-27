@@ -96,7 +96,8 @@ private:
     XMFLOAT3 m_smoothCamPos[4] = {};
     XMFLOAT3 m_smoothTarget[4] = {};
     bool     m_camInit[4] = {};
-    float    m_smoothFov[4] = { 56.0f, 56.0f, 56.0f, 56.0f };
+    float    m_smoothFov[4] = { 62.0f, 62.0f, 62.0f, 62.0f };
+    float    m_camOcclT[4] = { 1.0f, 1.0f, 1.0f, 1.0f }; // v4.0.0: asymmetric spring-damped occlusion pull-in
     float    m_smoothSpeed[4] = {};
     float    m_chaseYaw[4] = {};
     bool     m_chaseYawInit[4] = {};

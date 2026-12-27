@@ -1140,6 +1140,104 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
         addOkcSignPost(-75.8f, -14.2f, 1.5708f, 3, 1, 1.95f, 0.72f, 3.65f); // SE 83RD ST (WD Distributing)
         addOkcSignPost( 75.8f, -75.8f, 0.0f,    3, 0, 1.35f, 1.35f, 3.85f); // US-77 OKLAHOMA Shield
 
+        // v4.0.0: Synchronized 3-Color OKC Traffic Signals at 12 major intersections (galvanized mast-arm poles at ±13.5m curb corners, 6.2m arm clearance!)
+        m_trafficSignals.clear();
+        struct SigSeed { float x, z, off; };
+        static const SigSeed kOkcTrafficIntersections[12] = {
+            {    0.0f,    0.0f, 0.0f }, // Broadway & Reno
+            {  -90.0f,    0.0f, 4.5f }, // Robinson & Reno
+            {   90.0f,    0.0f, 9.0f }, // Oklahoma & Reno (Bricktown)
+            {  -90.0f,  -90.0f, 2.0f }, // Robinson & Sheridan
+            {    0.0f,  -90.0f, 6.5f }, // Broadway & Sheridan
+            {   90.0f,  -90.0f, 11.0f }, // Oklahoma & Sheridan
+            { -360.0f, -180.0f, 3.0f }, // Walker & Main
+            { -450.0f, -360.0f, 7.5f }, // Classen & NW 6th (Devon Tower)
+            {    0.0f, -540.0f, 1.5f }, // Broadway & NW 16th (Auto Alley)
+            {   90.0f,  540.0f, 5.0f }, // Oklahoma & SE 83rd (WD Distributing)
+            { -360.0f,  180.0f, 8.0f }, // Walker & I-40 Service (Scissortail Park)
+            {  180.0f,  -90.0f, 12.5f } // Walnut & Sheridan (Bricktown Canal)
+        };
+        for (const auto& sg : kOkcTrafficIntersections)
+        {
+            m_trafficSignals.push_back({ { sg.x, sg.z }, sg.off });
+            float gy = physics::GetTerrainHeight(sg.x, sg.z);
+            const float armY = gy + 6.2f; // >5.5m vertical clearance for trucks & tall dinos
+            // Two diagonal curb-mounted mast-arm poles covering N-S and E-W traffic cleanly
+            const float px1 = sg.x + 13.5f, pz1 = sg.z + 13.5f;
+            const float px2 = sg.x - 13.5f, pz2 = sg.z - 13.5f;
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { px1, gy + 3.25f, pz1 }, { 0.24f, 6.5f, 0.24f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { px2, gy + 3.25f, pz2 }, { 0.24f, 6.5f, 0.24f }, false);
+            // Horizontal cantilevered mast-arms (E-W and N-S)
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { sg.x + 7.2f, armY, pz1 }, { 12.6f, 0.18f, 0.18f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { px1, armY, sg.z + 7.2f }, { 0.18f, 0.18f, 12.6f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { sg.x - 7.2f, armY, pz2 }, { 12.6f, 0.18f, 0.18f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { px2, armY, sg.z - 7.2f }, { 0.18f, 0.18f, 12.6f }, false);
+            // Signal housing boxes (3-lens vertical housings)
+            AddBatchedBox(buckets, StaticMatBucket::DarkBronzeTower, { sg.x + 4.5f, armY - 0.55f, pz1 }, { 0.42f, 1.15f, 0.36f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::DarkBronzeTower, { px1, armY - 0.55f, sg.z + 4.5f }, { 0.36f, 1.15f, 0.42f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::DarkBronzeTower, { sg.x - 4.5f, armY - 0.55f, pz2 }, { 0.42f, 1.15f, 0.36f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::DarkBronzeTower, { px2, armY - 0.55f, sg.z - 4.5f }, { 0.36f, 1.15f, 0.42f }, false);
+        }
+
+        // v4.0.0: Overhead Green OKC Highway Gantries (I-40, I-35, Bricktown, SE 83rd St, US-77 Auto Alley, Devon Tower)
+        // Strict 6.6m bottom clearance (>5.5m requirement) with steel curb truss towers at ±11.5m from road centerline!
+        auto addOverheadGantry = [&](float gx, float gz, bool spansNSRoad, int signCol, int signRow) {
+            float gy = physics::GetTerrainHeight(gx, gz);
+            const float kClearanceH = 6.6f; // Bottom of sign/truss beam (6.6m > 5.5m)
+            const float kTrussH = 1.15f;
+            const float kTowerH = kClearanceH + kTrussH + 0.6f;
+            const float kHalfSpan = 11.5f;
+            if (spansNSRoad)
+            {
+                AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx - kHalfSpan, gy + kTowerH * 0.5f, gz }, { 0.48f, kTowerH, 0.48f }, false);
+                AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx + kHalfSpan, gy + kTowerH * 0.5f, gz }, { 0.48f, kTowerH, 0.48f }, false);
+                AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx, gy + kClearanceH + kTrussH * 0.5f, gz }, { kHalfSpan * 2.0f + 0.5f, 0.32f, 0.42f }, false);
+                AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx, gy + kClearanceH + kTrussH + 0.35f, gz }, { kHalfSpan * 2.0f + 0.5f, 0.22f, 0.38f }, false);
+            }
+            else
+            {
+                AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx, gy + kTowerH * 0.5f, gz - kHalfSpan }, { 0.48f, kTowerH, 0.48f }, false);
+                AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx, gy + kTowerH * 0.5f, gz + kHalfSpan }, { 0.48f, kTowerH, 0.48f }, false);
+                AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx, gy + kClearanceH + kTrussH * 0.5f, gz }, { 0.42f, 0.32f, kHalfSpan * 2.0f + 0.5f }, false);
+                AddBatchedBox(buckets, StaticMatBucket::LampPole, { gx, gy + kClearanceH + kTrussH + 0.35f, gz }, { 0.38f, 0.22f, kHalfSpan * 2.0f + 0.5f }, false);
+            }
+            // Double-sided reflective green OKC highway sign panel mounted on the overhead truss
+            auto& b = buckets[static_cast<int>(StaticMatBucket::OkcSign)];
+            float u0 = signCol * 0.25f + 0.008f, u1 = (signCol + 1) * 0.25f - 0.008f;
+            float v0 = signRow * 0.50f + 0.015f, v1 = (signRow + 1) * 0.50f - 0.015f;
+            float hw = 4.6f, hh = 1.05f;
+            float sy = gy + kClearanceH + hh + 0.05f;
+            float yaw = spansNSRoad ? 0.0f : 1.5708f;
+            float c = std::cos(yaw), sn = std::sin(yaw);
+            for (int side = 0; side < 2; ++side)
+            {
+                float nz = (side == 0) ? 0.28f : -0.28f;
+                float sgn = (side == 0) ? 1.0f : -1.0f;
+                uint32_t base = static_cast<uint32_t>(b.verts.size());
+                XMFLOAT3 local[4] = {
+                    { -hw * sgn,  hh, nz }, {  hw * sgn,  hh, nz },
+                    {  hw * sgn, -hh, nz }, { -hw * sgn, -hh, nz }
+                };
+                XMFLOAT2 uvs[4] = { {u0, v0}, {u1, v0}, {u1, v1}, {u0, v1} };
+                XMFLOAT3 wn = { -sn * sgn, 0.0f, c * sgn };
+                for (int k = 0; k < 4; ++k)
+                {
+                    PbrVertex v = {};
+                    v.pos = { gx + local[k].x * c - local[k].z * sn, sy + local[k].y, gz + local[k].x * sn + local[k].z * c };
+                    v.normal = wn; v.uv = uvs[k]; v.tangent = { c * sgn, 0.0f, sn * sgn, 1.0f };
+                    b.verts.push_back(v);
+                }
+                b.indices.push_back(base+0); b.indices.push_back(base+1); b.indices.push_back(base+2);
+                b.indices.push_back(base+0); b.indices.push_back(base+2); b.indices.push_back(base+3);
+            }
+        };
+        addOverheadGantry(  45.0f,  180.0f, false, 1, 0); // I-40 CROSSTOWN / BRICKTOWN
+        addOverheadGantry(  90.0f,  495.0f, true,  3, 1); // I-35 SOUTH / SE 83RD ST (WD Distributing)
+        addOverheadGantry(-225.0f,  180.0f, false, 1, 1); // I-40 WEST / SCISSORTAIL & DOWNTOWN
+        addOverheadGantry(   0.0f, -495.0f, true,  3, 0); // US-77 / AUTO ALLEY
+        addOverheadGantry( 225.0f,  -90.0f, false, 2, 1); // BRICKTOWN / E SHERIDAN AVE
+        addOverheadGantry(-450.0f, -405.0f, true,  0, 1); // DEVON TOWER / CLASSEN BLVD
+
         // Authentic Oklahoma red-clay soil shoulders & park beds along outer road verges
         for (float rx : { -198.0f, -108.0f, 108.0f, 198.0f })
         {
@@ -1574,7 +1672,7 @@ GltfModel* CityWorld::GetSpeciesModel(const GameplayState& gp, int speciesIdx)
     return (it != m_dinoModels.end()) ? it->second.get() : nullptr;
 }
 
-void CityWorld::UpdateAI(float dt, float /*totalTime*/, const GameplayState& gp, int activePlayers)
+void CityWorld::UpdateAI(float dt, float totalTime, const GameplayState& gp, int activePlayers)
 {
     // 1. Traffic Cars with forward collision avoidance (STOP cleanly for players, dinos, and other cars!)
     for (size_t ci = 0; ci < m_cars.size(); ++ci)
@@ -1623,7 +1721,25 @@ void CityWorld::UpdateAI(float dt, float /*totalTime*/, const GameplayState& gp,
                 obstacleAhead = true;
         }
 
-        float targetSpeed = obstacleAhead ? 0.0f : car.maxSpeed;
+        // v4.0.0: Obey synchronized 3-color OKC traffic signals (stop cleanly before the stop bar on Red/Yellow!)
+        bool redLightAhead = false;
+        float fwdX = std::sin(car.yaw), fwdZ = std::cos(car.yaw);
+        bool movingNS = (std::fabs(fwdZ) >= std::fabs(fwdX));
+        for (const auto& sg : m_trafficSignals)
+        {
+            float relX = sg.pos.x - car.pos.x;
+            float relZ = sg.pos.y - car.pos.z;
+            float along = relX * fwdX + relZ * fwdZ;
+            float lat   = std::fabs(relX * (-fwdZ) + relZ * fwdX);
+            if (along > 7.5f && along < 19.5f && lat < 9.5f)
+            {
+                auto phase = GameplayState::GetTrafficSignalPhase(totalTime, sg.cycleOffset);
+                bool green = movingNS ? (phase == GameplayState::SignalPhase::NSGreen)
+                                      : (phase == GameplayState::SignalPhase::EWGreen);
+                if (!green) { redLightAhead = true; break; }
+            }
+        }
+        float targetSpeed = (obstacleAhead || redLightAhead) ? 0.0f : car.maxSpeed;
         float accel = obstacleAhead ? 20.0f : 5.5f;
         if (car.currentSpeed < targetSpeed)
             car.currentSpeed = std::min(targetSpeed, car.currentSpeed + accel * dt);
@@ -2183,6 +2299,65 @@ void CityWorld::Draw(
             mdl.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, false, { 1.0f, 1.0f, 1.0f, 1.0f }, nullptr, 0, useAlphaMask);
         }
 
+        // v4.0.0: Synchronized 3-Color Traffic Signal Emissive Lenses (Red / Yellow / Green)
+        if (!shadowPass)
+        {
+            for (const auto& sg : m_trafficSignals)
+            {
+                XMFLOAT3 sgPos = { sg.pos.x, physics::GetTerrainHeight(sg.pos.x, sg.pos.y), sg.pos.y };
+                if (!IsInViewCone(cc, sgPos, splitN >= 3 ? 85.0f : 125.0f, 16.0f)) continue;
+                auto phase = GameplayState::GetTrafficSignalPhase(gp.worldSimTime, sg.cycleOffset);
+                float armY = sgPos.y + 6.2f;
+                auto drawSignalLens = [&](float lx, float lz, bool isNS) {
+                    int activeIdx = 0; // 0=Red(top), 1=Yellow(mid), 2=Green(bot)
+                    if (isNS)
+                        activeIdx = (phase == GameplayState::SignalPhase::NSGreen) ? 2 : ((phase == GameplayState::SignalPhase::NSYellow) ? 1 : 0);
+                    else
+                        activeIdx = (phase == GameplayState::SignalPhase::EWGreen) ? 2 : ((phase == GameplayState::SignalPhase::EWYellow) ? 1 : 0);
+                    PbrMaterial lensMat = m_materials[static_cast<int>(StaticMatBucket::LampGlow)];
+                    lensMat.baseColorFactor = (activeIdx == 2) ? XMFLOAT4{ 0.12f, 0.96f, 0.36f, 1.0f }
+                                            : ((activeIdx == 1) ? XMFLOAT4{ 1.0f, 0.82f, 0.12f, 1.0f }
+                                                                : XMFLOAT4{ 1.0f, 0.14f, 0.12f, 1.0f });
+                    lensMat.emissiveFactor = { lensMat.baseColorFactor.x * 2.2f, lensMat.baseColorFactor.y * 2.2f, lensMat.baseColorFactor.z * 2.2f };
+                    float ly = armY - 0.28f - static_cast<float>(activeIdx) * 0.28f;
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.46f, 0.22f, 0.46f) * XMMatrixTranslation(lx, ly, lz), lensMat, false);
+                };
+                drawSignalLens(sg.pos.x + 4.5f, sg.pos.y + 13.5f, true);
+                drawSignalLens(sg.pos.x - 4.5f, sg.pos.y - 13.5f, true);
+                drawSignalLens(sg.pos.x + 13.5f, sg.pos.y + 4.5f, false);
+                drawSignalLens(sg.pos.x - 13.5f, sg.pos.y - 4.5f, false);
+            }
+        }
+
+        // v4.0.0: Destructible OKC Fire Hydrants & Pressurized Water Geyser Particle Columns!
+        {
+            const GltfModel& hydMdl = m_worldPropModels[static_cast<int>(WorldPropKind::Hydrant)];
+            for (const auto& dh : gp.destructibleHydrants)
+            {
+                if (!IsInViewCone(cc, dh.pos, splitN >= 3 ? 52.0f : 78.0f, 10.0f)) continue;
+                XMMATRIX hw = dh.broken
+                    ? (XMMatrixRotationX(1.42f) * XMMatrixRotationY(dh.knockedYaw) * XMMatrixTranslation(dh.knockedPos.x, dh.knockedPos.y + 0.16f, dh.knockedPos.z))
+                    : XMMatrixTranslation(dh.pos.x, dh.pos.y, dh.pos.z);
+                if (hydMdl.IsLoaded())
+                    hydMdl.Draw(ctx, objectCB, boneCB, hw, fallbackWhite, shadowPass, false, { 1.0f, 1.0f, 1.0f, 1.0f });
+                else
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.36f, 0.82f, 0.36f) * XMMatrixTranslation(0, 0.41f, 0) * hw, m_materials[static_cast<int>(StaticMatBucket::RedAccent)], shadowPass);
+            }
+            if (!shadowPass && !gp.waterGeysers.empty())
+            {
+                PbrMaterial geyserMat = m_materials[static_cast<int>(StaticMatBucket::Water)];
+                geyserMat.baseColorFactor = { 0.72f, 0.92f, 1.0f, 0.85f };
+                geyserMat.emissiveFactor  = { 0.18f, 0.32f, 0.42f };
+                for (const auto& wp : gp.waterGeysers)
+                {
+                    if (!IsInViewCone(cc, wp.pos, 75.0f, 12.0f)) continue;
+                    float frac = std::clamp(wp.life / std::max(wp.maxLife, 0.01f), 0.0f, 1.0f);
+                    float s = wp.size * (0.65f + 0.65f * (1.0f - frac));
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(s, s * 1.45f, s) * XMMatrixTranslation(wp.pos.x, wp.pos.y, wp.pos.z), geyserMat, false);
+                }
+            }
+        }
+
         // Hidden Realistic Speckled Dinosaur Egg Nests (dino_egg.glb in twig nest ring!)
         for (const auto& eg : gp.eggs)
         {
@@ -2308,6 +2483,13 @@ void CityWorld::Draw(
                     np.armREuler = { -0.65f, 0.0f, 0.35f }; np.armLEuler = { -0.65f, 0.0f, -0.35f };
                     np.headEuler = { -0.10f, 0.45f * std::sin((gp.lastTimeOfDay * 3600.0f) * 6.0f + seed), 0.0f };
                 }
+                else if (ped.state == PedState::RecordPhone)
+                {
+                    // v4.0.0: Holding up smartphone to film nearby dinosaur!
+                    np.headEuler = { -0.12f, 0.0f, 0.0f };
+                    np.armREuler = { 1.18f, -0.15f, 0.08f };
+                    np.foreArmREuler = { 0.85f, 0.0f, 0.0f };
+                }
                 else if (rMode == 0) // Checking phone
                 {
                     np.headEuler = { 0.32f * env, 0.08f * env, 0.0f };
@@ -2328,7 +2510,16 @@ void CityWorld::Draw(
                 m_playerModel.ApplyUpperBodyPose(np);
             }
             float fallP = (ped.state == PedState::KnockedOut) ? 1.52f : ((ped.state == PedState::KnockedDown) ? ped.knockPitch : 0.0f);
-            XMMATRIX ko = (fallP > 0.01f) ? (XMMatrixRotationX(fallP) * XMMatrixTranslation(0, 0.24f * (fallP / 1.52f), 0)) : XMMatrixIdentity();
+            float fallR = (ped.state == PedState::KnockedDown && ped.ragdoll.active) ? ped.ragdoll.torsoRoll : 0.0f;
+            float pelvY = (ped.state == PedState::KnockedDown && ped.ragdoll.active) ? ped.ragdoll.pelvisY : (0.24f * (fallP / 1.52f));
+            if (ped.state == PedState::KnockedDown && ped.ragdoll.active)
+            {
+                UpperBodyPose rdp; rdp.active = true;
+                rdp.armLEuler = { ped.ragdoll.armLAngle, 0.0f, -0.45f };
+                rdp.armREuler = { ped.ragdoll.armRAngle, 0.0f,  0.45f };
+                m_playerModel.ApplyUpperBodyPose(rdp);
+            }
+            XMMATRIX ko = (fallP > 0.01f) ? (XMMatrixRotationZ(fallR) * XMMatrixRotationX(fallP) * XMMatrixTranslation(0, pelvY, 0)) : XMMatrixIdentity();
             // Realistic body-type proportions on the artist-made human, kept within ~1.60-1.98 m.
             static const float kBodySX[6] = { 1.00f, 0.98f, 0.90f, 1.00f, 1.12f, 1.16f };
             static const float kBodySY[6] = { 1.00f, 1.10f, 0.94f, 0.92f, 1.02f, 0.98f };
@@ -3213,7 +3404,10 @@ void CityWorld::Draw(
             float nativeH = std::max(mdl->GetHeight(), 0.1f);
             float sc = gp.GetDinoEffectiveHeight(d) / nativeH;
             XMFLOAT4 tint = { sp.tint.x, sp.tint.y, sp.tint.z, 1.0f };
-            if (d.armorTier > 0) { tint.x *= 1.08f; tint.y *= 1.04f; tint.z *= 0.96f; }
+            // v4.0.0: Evolution Stage visual progression (Juvenile -> Alpha warm bronze -> Apex golden crest sheen!)
+            if (d.stage == 2)      { tint.x *= 1.12f; tint.y *= 1.05f; tint.z *= 0.92f; } // Alpha
+            else if (d.stage >= 3) { tint.x *= 1.24f; tint.y *= 1.12f; tint.z *= 0.84f; } // Apex
+            if (d.armorTier > 0)   { tint.x *= 1.06f; tint.y *= 1.03f; tint.z *= 0.97f; }
             bool riddenHere = (static_cast<int>(di) == p.ridingDinoIdx);
             float bankRoll = riddenHere ? p.flightRoll : 0.0f;
             float bankPitch = riddenHere ? p.flightPitch : 0.0f;

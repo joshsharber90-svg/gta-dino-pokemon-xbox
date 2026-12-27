@@ -1,277 +1,221 @@
 {
-  "version": "3.0.0",
+  "version": "4.0.0",
   "careerChapters": [
     {
       "chapter": 1,
-      "id": "ch1",
-      "title": "Ch 1: Breakout in Bricktown",
-      "objective": "Meet Maya Vance in Bricktown, care for your dino, and gather supplies",
-      "targetType": "care_dino",
-      "targetCount": 2,
-      "rewardCoins": 220,
-      "rewardXp": 300,
-      "waypointX": 255,
-      "waypointZ": -60,
-      "speaker": "MAYA VANCE",
-      "stages": [
-        {
-          "objective": "Travel to Bricktown Canal & meet Maya Vance at the crisis camp",
-          "targetType": "reach",
-          "targetCount": 1,
-          "waypointX": 255,
-          "waypointZ": -60,
-          "speaker": "MAYA VANCE",
-          "dialogue": "Bio-cargo train derailed by Bricktown Canal! Get down here ASAP."
-        },
-        {
-          "objective": "Open Dino Care (D-Pad Down) & Feed or Pet your dinosaur twice",
-          "targetType": "care_dino",
-          "targetCount": 2,
-          "waypointX": 255,
-          "waypointZ": -60,
-          "speaker": "MAYA VANCE",
-          "dialogue": "Your hatchling is rattled. Bond with it in Dino Care (D-Pad Down) before we move!"
-        },
-        {
-          "objective": "Harvest 3 timber or stone nodes with your Axe/Pickaxe to fortify camp",
-          "targetType": "gather",
-          "targetCount": 3,
-          "waypointX": 215,
-          "waypointZ": -15,
-          "speaker": "MAYA VANCE",
-          "dialogue": "Good! Now grab 3 timber or ore bundles nearby so we can brace the canal barricades."
-        }
-      ]
-    },
-    {
-      "chapter": 2,
-      "id": "ch2",
-      "title": "Ch 2: Supply Run to 807 SE 83rd St",
-      "objective": "Boost a ride from Auto Alley & deliver parts to WD Distributing",
-      "targetType": "visit_wd",
+      "id": "ch1_shop_floor_breakout",
+      "title": "Ch 1: Shop Floor Breakout",
+      "landmark": "WD Distributing / SE 83rd St",
+      "objective": "Rescue the hatchling Raptor at WD Distributing, fend off Syndicate scouts & escape 2-star patrol",
+      "targetType": "escape_police",
       "targetCount": 1,
-      "rewardCoins": 340,
-      "rewardXp": 450,
+      "rewardCoins": 350,
+      "rewardXp": 400,
       "waypointX": 60,
       "waypointZ": 562.5,
       "speaker": "RAY DAWSON",
       "stages": [
         {
-          "objective": "Head to Automobile Alley Motors to inspect fast vehicles",
+          "objective": "Reach the overturned cryo-truck at WD Distributing (SE 83rd St)",
           "targetType": "reach",
-          "targetCount": 1,
-          "waypointX": 15,
-          "waypointZ": -595,
-          "speaker": "RAY DAWSON",
-          "dialogue": "Need heavy parts down at 807 SE 83rd St. Swing by Auto Alley and grab a fast ride!"
-        },
-        {
-          "objective": "Drive or ride south down I-35 to WD Distributing (807 SE 83rd St)",
-          "targetType": "visit_wd",
           "targetCount": 1,
           "waypointX": 60,
           "waypointZ": 562.5,
           "speaker": "RAY DAWSON",
-          "dialogue": "I'm waiting by the bay doors at WD Distributing (807 SE 83rd St). Bring it on in!"
+          "dialogue": "A rogue cryo-truck just flipped outside WD Distributing on SE 83rd St! Get down here — there's a live hatchling Raptor!"
         },
         {
-          "objective": "Gear up: visit any Shop and buy a weapon or tool upgrade",
-          "targetType": "buy_weapon",
+          "objective": "Open Dino Care (D-Pad Down) & bond with your rescued hatchling twice",
+          "targetType": "care_dino",
+          "targetCount": 2,
+          "waypointX": 90,
+          "waypointZ": 540,
+          "speaker": "MAYA VANCE",
+          "dialogue": "Syndicate scouts are closing in on SE 83rd. Calm your hatchling in Dino Care so it trusts you before we roll out!"
+        },
+        {
+          "objective": "Shake the 2-star patrol & reach your Home Garage",
+          "targetType": "escape_police",
           "targetCount": 1,
-          "waypointX": 36,
-          "waypointZ": -82.5,
+          "waypointX": 202.5,
+          "waypointZ": -187.5,
           "speaker": "RAY DAWSON",
-          "dialogue": "Syndicate scouts are watching the highway. Hit City Armory and arm up!"
+          "dialogue": "OKC PD thinks we caused the wreck! Floor it north off I-35 and lose that 2-star heat before pulling into the garage."
+        }
+      ]
+    },
+    {
+      "chapter": 2,
+      "id": "ch2_canal_stampede",
+      "title": "Ch 2: Canal Stampede",
+      "landmark": "Bricktown & Canal",
+      "objective": "Track wild Triceratops & Spinosaurus along Bricktown Canal, tame a heavyweight mount & smash the Syndicate blockade",
+      "targetType": "field_ability",
+      "targetCount": 1,
+      "rewardCoins": 500,
+      "rewardXp": 600,
+      "waypointX": 360,
+      "waypointZ": -90,
+      "speaker": "MAYA VANCE",
+      "stages": [
+        {
+          "objective": "Track wild Triceratops & Spinosaurus along Bricktown Canal",
+          "targetType": "reach",
+          "targetCount": 1,
+          "waypointX": 360,
+          "waypointZ": -90,
+          "speaker": "MAYA VANCE",
+          "dialogue": "Wild Triceratops and a Spinosaurus just broke loose along Bricktown Canal! Tourists and news choppers are everywhere!"
+        },
+        {
+          "objective": "Tame a wild dinosaur along the Bricktown Canal corridor",
+          "targetType": "tame_dino",
+          "targetCount": 1,
+          "waypointX": 408,
+          "waypointZ": -90,
+          "speaker": "MAYA VANCE",
+          "dialogue": "Weaken or lasso a heavyweight mount with your Taming Rope (LB/RB + LT) — we need its muscle for the blockade!"
+        },
+        {
+          "objective": "Trigger your dino Field Ability (X mounted / LB+RB) to smash the Syndicate blockade",
+          "targetType": "field_ability",
+          "targetCount": 1,
+          "waypointX": 270,
+          "waypointZ": -90,
+          "speaker": "RAY DAWSON",
+          "dialogue": "Helix-OKC set up a transport blockade on Sheridan Ave! Unleash your dinosaur's Field Ability and punch right through!"
         }
       ]
     },
     {
       "chapter": 3,
-      "id": "ch3",
-      "title": "Ch 3: Wild Pack on Sheridan",
-      "objective": "Track, lasso, and bareback-tame a wild OKC dinosaur",
-      "targetType": "tame_dino",
+      "id": "ch3_park_under_siege",
+      "title": "Ch 3: Park Under Siege",
+      "landmark": "Scissortail Park & Myriad Gardens",
+      "objective": "Defend the Scissortail Park sanctuary in 1-4P co-op waves & take down the Syndicate cargo drone by air",
+      "targetType": "sky_patrol",
       "targetCount": 1,
-      "rewardCoins": 460,
-      "rewardXp": 580,
-      "waypointX": -285,
-      "waypointZ": -150,
+      "rewardCoins": 650,
+      "rewardXp": 800,
+      "waypointX": -292.5,
+      "waypointZ": 210,
       "speaker": "MAYA VANCE",
       "stages": [
         {
-          "objective": "Scout Myriad Botanical Gardens where the wild pack was spotted",
+          "objective": "Rally at Scissortail Park sanctuary to protect the herbivore herd",
           "targetType": "reach",
           "targetCount": 1,
-          "waypointX": -285,
-          "waypointZ": -150,
+          "waypointX": -292.5,
+          "waypointZ": 210,
           "speaker": "MAYA VANCE",
-          "dialogue": "Wild dinosaurs are tearing through Myriad Gardens. Head over and track them!"
+          "dialogue": "Syndicate raiders are swarming Scissortail Park! Rally your co-op squad at the lawn before they tranquilize the herd."
         },
         {
-          "objective": "Lasso (DINO ROPE) or leap onto [Y] a wild dinosaur to bareback tame it",
-          "targetType": "tame_dino",
-          "targetCount": 1,
-          "waypointX": -285,
-          "waypointZ": -150,
-          "speaker": "MAYA VANCE",
-          "dialogue": "Rodeo-tame one with [Y] or lasso it with Dino Rope so we can bring it under control!"
+          "objective": "Repel 3 Syndicate raiders & hostile threats defending the park",
+          "targetType": "defeat_enemy",
+          "targetCount": 3,
+          "waypointX": -292.5,
+          "waypointZ": 210,
+          "speaker": "RAY DAWSON",
+          "dialogue": "Hold the sanctuary perimeter! Use your dinos and weapons together to clear out those Syndicate strike waves!"
         },
         {
-          "objective": "Ride your tamed dinosaur back to Scissortail Park rally point",
-          "targetType": "reach",
+          "objective": "Take flight on a Pteranodon over Myriad Gardens to intercept the Syndicate cargo drone",
+          "targetType": "sky_patrol",
           "targetCount": 1,
-          "waypointX": -195,
-          "waypointZ": 140,
+          "waypointX": -457.5,
+          "waypointZ": -232.5,
           "speaker": "MAYA VANCE",
-          "dialogue": "Incredible riding! Bring your new dino south to Scissortail Park to regroup."
+          "dialogue": "Their cargo drone is lifting off above Myriad Gardens! Mount a Pteranodon, catch the downtown updrafts, and bring it down!"
         }
       ]
     },
     {
       "chapter": 4,
-      "id": "ch4",
-      "title": "Ch 4: Framed by the Syndicate",
-      "objective": "Survive Viper Crane's setup & shake an OKC Police pursuit",
+      "id": "ch4_auto_alley_heist",
+      "title": "Ch 4: Auto Alley Heist",
+      "landmark": "Auto Alley & Midtown",
+      "objective": "Steal the Syndicate armored Muscle Car & DNA stabilizer, survive a 4-star rain chase & lose the police chopper",
       "targetType": "escape_police",
       "targetCount": 1,
-      "rewardCoins": 620,
-      "rewardXp": 760,
-      "waypointX": 36,
-      "waypointZ": -82.5,
-      "speaker": "VIPER CRANE",
+      "rewardCoins": 850,
+      "rewardXp": 1000,
+      "waypointX": 0,
+      "waypointZ": -540,
+      "speaker": "RAY DAWSON",
       "stages": [
         {
-          "objective": "Investigate Viper Crane's tip near City Armory downtown",
-          "targetType": "reach",
+          "objective": "Infiltrate Auto Alley (Broadway) & steal the Syndicate armored Muscle Car",
+          "targetType": "steal_car",
           "targetCount": 1,
-          "waypointX": 36,
-          "waypointZ": -82.5,
-          "speaker": "VIPER CRANE",
-          "dialogue": "Funny how the cops think YOU derailed that train. Meet me near City Armory..."
+          "waypointX": 0,
+          "waypointZ": -540,
+          "speaker": "RAY DAWSON",
+          "dialogue": "Viper Crane stashed an armored Muscle Car and the DNA stabilizer on Broadway in Auto Alley. Boost it before his crew moves it!"
         },
         {
-          "objective": "Break out & escape an active OKC Police Wanted pursuit cleanly",
+          "objective": "Blast south through Midtown on rain-slicked streets under heavy pursuit",
+          "targetType": "reach",
+          "targetCount": 1,
+          "waypointX": -90,
+          "waypointZ": -360,
+          "speaker": "MAYA VANCE",
+          "dialogue": "Alarm tripped — 4-star pursuit! Watch for PIT maneuvers and roadblocks on Robinson Ave and thread through Midtown!"
+        },
+        {
+          "objective": "Break the police chopper searchlight & shake the pursuit at the Downtown Parking Deck",
           "targetType": "escape_police",
           "targetCount": 1,
-          "waypointX": -40,
-          "waypointZ": -210,
-          "speaker": "MAYA VANCE",
-          "dialogue": "It's a trap! Lose the OKC Police — use fast cars, alleys, or rooftop parkour!"
-        },
-        {
-          "objective": "Lay low and regroup with Ray at Bricktown Canal",
-          "targetType": "reach",
-          "targetCount": 1,
-          "waypointX": 255,
-          "waypointZ": -60,
+          "waypointX": -180,
+          "waypointZ": -270,
           "speaker": "RAY DAWSON",
-          "dialogue": "Heat's off! Slip back to Bricktown Canal so we can plan our counter-strike."
+          "dialogue": "Chopper's overhead! Duck between the downtown towers to break line-of-sight and cool that heat down!"
         }
       ]
     },
     {
       "chapter": 5,
-      "id": "ch5",
-      "title": "Ch 5: Skies Over Devon Tower",
-      "objective": "Scale downtown rooftops & scout OKC from Devon Tower",
-      "targetType": "ride_dino",
-      "targetCount": 1,
-      "rewardCoins": 780,
-      "rewardXp": 960,
-      "waypointX": -412.5,
-      "waypointZ": -457.5,
-      "speaker": "RAY DAWSON",
-      "stages": [
-        {
-          "objective": "Mount a dinosaur [Y] to prepare for the Devon Tower recon run",
-          "targetType": "ride_dino",
-          "targetCount": 1,
-          "waypointX": -195,
-          "waypointZ": 140,
-          "speaker": "RAY DAWSON",
-          "dialogue": "Viper Crane's moving his champion to Paycom Center. Mount up and head for Devon Tower!"
-        },
-        {
-          "objective": "Use wall-climbing [A] or a flying dino to reach a downtown rooftop (>8m high)",
-          "targetType": "climb_roof",
-          "targetCount": 1,
-          "waypointX": -160,
-          "waypointZ": -210,
-          "speaker": "RAY DAWSON",
-          "dialogue": "Get high ground! Climb a building wall with [A] or soar up to spot the convoy."
-        },
-        {
-          "objective": "Reach Devon Energy Center plaza to lock onto Viper's signal",
-          "targetType": "reach",
-          "targetCount": 1,
-          "waypointX": -412.5,
-          "waypointZ": -457.5,
-          "speaker": "MAYA VANCE",
-          "dialogue": "Signal locked — Viper Crane is waiting inside Paycom Center Coliseum!"
-        }
-      ]
-    },
-    {
-      "chapter": 6,
-      "id": "ch6",
-      "title": "Ch 6: Showdown at Paycom Center",
-      "objective": "Storm Paycom Center Coliseum & defeat Viper Crane's Champion!",
+      "id": "ch5_apex_over_devon",
+      "title": "Ch 5: Apex Over Devon",
+      "landmark": "Downtown OKC / Devon Tower",
+      "objective": "Lead a ground + air co-op assault on Devon Tower to shut down Helix-OKC and tame or defeat the Apex T-Rex",
       "targetType": "arena_win",
       "targetCount": 1,
-      "rewardCoins": 1800,
-      "rewardXp": 1800,
-      "waypointX": -45,
-      "waypointZ": 45,
-      "speaker": "VIPER CRANE",
+      "rewardCoins": 1500,
+      "rewardXp": 2000,
+      "waypointX": -412.5,
+      "waypointZ": -457.5,
+      "speaker": "MAYA VANCE",
       "stages": [
         {
-          "objective": "Rally at Paycom Center entrance with your strongest dinosaur",
-          "targetType": "reach",
+          "objective": "Mount your evolved dinosaur & converge on the Devon Tower perimeter",
+          "targetType": "ride_dino",
           "targetCount": 1,
-          "waypointX": -45,
-          "waypointZ": 45,
-          "speaker": "VIPER CRANE",
-          "dialogue": "Step inside Paycom Center Coliseum — let's see if your pack survives my Champion!"
+          "waypointX": -360,
+          "waypointZ": -450,
+          "speaker": "MAYA VANCE",
+          "dialogue": "This is it — Helix-OKC's rooftop lab at Devon Tower is powering up an Apex T-Rex! Bring your strongest ground and air dinos!"
         },
         {
-          "objective": "Win a Battle Arena match inside Paycom Center Coliseum",
+          "objective": "Unleash 2 Dino Field Abilities at Devon Tower Plaza to shut down the Helix-OKC generators",
+          "targetType": "field_ability",
+          "targetCount": 2,
+          "waypointX": -412.5,
+          "waypointZ": -457.5,
+          "speaker": "RAY DAWSON",
+          "dialogue": "Hit those Helix-OKC containment pylons around Devon Plaza with your dino Field Abilities — tear their shield down!"
+        },
+        {
+          "objective": "Defeat or tame the Apex T-Rex showdown to save OKC & unlock Free-Roam Endgame",
           "targetType": "arena_win",
           "targetCount": 1,
-          "waypointX": -45,
-          "waypointZ": 45,
-          "speaker": "MAYA VANCE",
-          "dialogue": "This is it! Take down Viper Crane's challengers and save Oklahoma City!"
+          "waypointX": -360,
+          "waypointZ": -360,
+          "speaker": "VICTOR 'VIPER' CRANE",
+          "dialogue": "You made it to Devon Tower, rookie — now face the Apex Tyrant of Oklahoma City!"
         }
       ]
     }
   ],
-  "sideQuests": [
-    {
-      "id": "sq_gather",
-      "title": "Bricktown Timber & Stone",
-      "objective": "Harvest 4 trees or rocks with Axe/Pickaxe",
-      "targetType": "gather",
-      "targetCount": 4,
-      "rewardCoins": 120,
-      "rewardXp": 180
-    },
-    {
-      "id": "sq_armory",
-      "title": "Armory Loadout",
-      "objective": "Visit City Armory and buy any firearm",
-      "targetType": "buy_weapon",
-      "targetCount": 1,
-      "rewardCoins": 140,
-      "rewardXp": 200
-    },
-    {
-      "id": "sq_hunt",
-      "title": "Calm a Wild Predator",
-      "objective": "Calm or tame a wild predator in OKC",
-      "targetType": "predator_handle",
-      "targetCount": 1,
-      "rewardCoins": 220,
-      "rewardXp": 300
-    }
-  ]
+  "quests": []
 }

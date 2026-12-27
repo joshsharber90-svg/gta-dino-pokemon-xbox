@@ -219,6 +219,12 @@ private:
     int m_playerRun = -1;
     int m_playerRide = -1;
 
+    struct TrafficSignalIntersection
+    {
+        XMFLOAT2 pos = { 0, 0 };
+        float    cycleOffset = 0.0f;
+    };
+    std::vector<TrafficSignalIntersection> m_trafficSignals;
     std::vector<TrafficCar> m_cars;
     std::vector<SidewalkPedestrian> m_peds;
 };

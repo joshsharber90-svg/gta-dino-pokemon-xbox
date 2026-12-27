@@ -1138,34 +1138,44 @@ void GameplayState::InitNewGame(int activePlayers)
     cashPickups.push_back({ { 152.0f,  0.4f, 128.0f },  95, false, true }); // Bricktown stash
     cashPickups.push_back({ { wdShopPos.x + 14.0f, 0.4f, wdShopPos.z + 18.0f }, 150, false, true }); // 807 SE 83rd St (WD Distributing) stash!
 
-    // Fewer, well-spaced wild dinosaurs across the 3x expanded 720m city (predators roam outer districts & chase players!)
+    // v4.0.0: Wild Dinosaur Biome Territories across real Oklahoma City districts!
     wildDinos.clear();
-    struct WildSeed { int sp; float x, z, rad, ph; };
+    struct WildSeed { int sp; float x, z, rad, ph; DinoBiome biome; };
     std::vector<WildSeed> seeds = {
-        {  2,   10.0f,   -8.0f, 10.0f, 1.3f }, // Triceratops (calm herbivore in Central Park)
-        {  1,    6.0f,  112.0f, 16.0f, 0.0f }, // T-Rex (predator in Downtown North!)
-        {  3,  112.0f,  -12.0f, 18.0f, 2.4f }, // Velociraptor (predator in Midtown East!)
-        {  6,  -48.0f, -130.0f, 18.0f, 2.1f }, // Spinosaurus (predator in South Industrial!)
-        {  4,  140.0f,  140.0f, 16.0f, 3.8f }, // Stegosaurus (calm herbivore in NE Park)
-        {  8, -140.0f,  140.0f, 16.0f, 5.1f }, // Parasaurolophus (calm herbivore in NW Meadow)
-        {  9, -220.0f, -180.0f, 18.0f, 0.7f }, // Dilophosaurus (agile predator in SW Midtown!)
-        { 10,  260.0f, -210.0f, 20.0f, 1.9f }, // Carnotaurus (charging predator in Bricktown East!)
-        { 11, -310.0f,  120.0f, 15.0f, 3.1f }, // Pachycephalosaurus (herbivore in West Paseo)
-        { 12,  290.0f,  240.0f, 20.0f, 4.2f }, // Allosaurus (apex predator in NE OKC!)
-        { 13, -180.0f,  320.0f, 18.0f, 5.5f }, // Diplodocus (giant sauropod in South OKC Park)
-        { 14,  180.0f, -340.0f, 22.0f, 2.8f }  // Quetzalcoatlus (giant apex flyer near Auto Alley!)
+        // Biome 1: Auto Alley / Industrial SE 83rd (Raptors & Dilophosaurs)
+        {  3,   24.0f, -595.0f, 18.0f, 0.4f, DinoBiome::AutoAlleyIndustrial }, // Velociraptor (Auto Alley)
+        {  9,  -28.0f, -520.0f, 16.0f, 1.7f, DinoBiome::AutoAlleyIndustrial }, // Dilophosaurus (Midtown / Auto Alley)
+        {  3,   82.0f,  535.0f, 18.0f, 2.9f, DinoBiome::AutoAlleyIndustrial }, // Velociraptor (SE 83rd / WD Distributing)
+        {  9,  128.0f,  550.0f, 16.0f, 4.1f, DinoBiome::AutoAlleyIndustrial }, // Dilophosaurus (South Industrial)
+        // Biome 2: Scissortail Park (Triceratops, Ankylosaurs & peaceful herbivores)
+        {  2, -290.0f,  205.0f, 18.0f, 0.9f, DinoBiome::ScissortailPark },     // Triceratops (Scissortail Great Lawn)
+        {  7, -330.0f,  228.0f, 15.0f, 2.2f, DinoBiome::ScissortailPark },     // Ankylosaurus (Scissortail West)
+        {  4, -252.0f,  240.0f, 16.0f, 3.6f, DinoBiome::ScissortailPark },     // Stegosaurus (Scissortail South)
+        {  8, -310.0f,  160.0f, 16.0f, 5.0f, DinoBiome::ScissortailPark },     // Parasaurolophus (Scissortail North)
+        // Biome 3: Downtown OKC / Devon Tower Skyline (Pteranodons, Quetzalcoatlus & Apex T-Rex)
+        {  5, -405.0f, -445.0f, 26.0f, 0.5f, DinoBiome::DowntownDevonAir },    // Pteranodon (Devon Tower thermals)
+        { 14, -230.0f, -380.0f, 28.0f, 2.1f, DinoBiome::DowntownDevonAir },    // Quetzalcoatlus (BOK Park Plaza air)
+        {  5, -455.0f, -235.0f, 24.0f, 3.9f, DinoBiome::DowntownDevonAir },    // Pteranodon (Myriad Gardens sky)
+        {  1, -365.0f, -420.0f, 18.0f, 1.2f, DinoBiome::DowntownDevonAir },    // Apex T-Rex (Downtown Devon Perimeter)
+        // Biome 4: Bricktown Canal / Oklahoma River (Spinosaurus & Carnotaurus)
+        {  6,  385.0f,  -85.0f, 18.0f, 0.8f, DinoBiome::BricktownCanalRiver }, // Spinosaurus (Bricktown Canal)
+        { 10,  310.0f,  -95.0f, 18.0f, 2.5f, DinoBiome::BricktownCanalRiver }, // Carnotaurus (Bricktown Sheridan)
+        {  6,  140.0f,  248.0f, 20.0f, 4.3f, DinoBiome::BricktownCanalRiver }, // Spinosaurus (Oklahoma River)
+        { 13, -180.0f,  265.0f, 18.0f, 5.4f, DinoBiome::BricktownCanalRiver }  // Diplodocus (Oklahoma River Meadow)
     };
     for (const auto& s : seeds)
     {
         WildDino wd;
+        wd.biome = s.biome;
         wd.speciesIdx = s.sp % static_cast<int>(species.size());
         wd.home = { s.x, s.z };
-        wd.pos = { s.x + s.rad, 0.0f, s.z };
+        wd.pos = { s.x + s.rad, physics::GetTerrainHeight(s.x + s.rad, s.z), s.z };
         wd.orbitRadius = s.rad;
         wd.phase = s.ph;
         wd.hp = species[wd.speciesIdx].baseHp;
         wildDinos.push_back(wd);
     }
+    InitDestructibleHydrants();
 
     // v2.5: 21 well-spaced hidden dinosaur egg nests across OKC (half of v2.4)
     // Fisher-Yates shuffled 15-species bag guarantees ALL 15 species appear at least once!
@@ -1476,6 +1486,8 @@ void GameplayState::TriggerRpgExplosion(const XMFLOAT3& pos, const XMFLOAT3& nor
             SpawnBloodBurst(ped.pos, 6);
             ped.velY = 3.8f + 3.2f * falloff;
             ped.knockPitch = 1.50f;
+            physics::InitKnockdownRagdoll(ped.ragdoll, ped.velX, ped.velZ, ped.velY);
+            if (owner) owner->cameraTrauma = std::min(1.0f, owner->cameraTrauma + 0.65f);
             if (ped.hp <= 0.0f)
             {
                 ped.state = PedState::KnockedOut;
@@ -1777,6 +1789,14 @@ const char* GameplayState::GetCareerHowToTip(const std::string& targetType)
         return "HOW TO: Buy a firearm at City Armory [X], then break sightlines from OKC Police!";
     if (targetType == "ride_dino")
         return "HOW TO: Walk up to a grown dino & press [Y] to Ride ([LS] Sprint, [RS] Camera)!";
+    if (targetType == "field_ability")
+        return "HOW TO: Press [X] while riding a dino (or [LB+RB] together) to unleash its Field Ability!";
+    if (targetType == "sky_patrol")
+        return "HOW TO: Mount a Pteranodon [Y], hold [A] to climb into downtown thermals & fly to the marker!";
+    if (targetType == "steal_car")
+        return "HOW TO: Approach a car in Auto Alley & press [Y] to boost it!";
+    if (targetType == "defeat_enemy")
+        return "HOW TO: Use weapons [RT] or dino attacks to repel Syndicate threats in the park!";
     if (targetType == "arena_win")
         return "HOW TO: Ride your best dino into Paycom Center & fight with [RT] (stay mounted!)";
     return "";
@@ -1870,28 +1890,24 @@ void GameplayState::StartMissionCutscene(PlayerState& p, int chapterIdx, bool is
         switch (chapterIdx)
         {
         case 0:
-            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Bio-cargo train derailed by Bricktown Canal! Prehistoric specimens are loose downtown.", { 6.5f, 3.8f, 8.5f }, focus });
-            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "That orphaned baby Brachiosaurus bonded with you. Open Dino Care (D-Pad Down) to feed & pet it!", { -5.5f, 2.8f, 7.0f }, focus });
+            p.cutsceneBeats.push_back({ "RAY DAWSON", "WD DISTRIBUTING - 807 SE 83RD ST", "A Helix-OKC cryo-truck just flipped outside the WD Distributing shop floor on SE 83rd St!", { 6.5f, 3.8f, 8.5f }, wdShopPos });
+            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Rescue that hatchling Raptor, bond with it in Dino Care (D-Pad Down), and lose the 2-star patrol back to your garage!", { -5.5f, 3.0f, 7.2f }, focus });
             break;
         case 1:
-            p.cutsceneBeats.push_back({ "RAY DAWSON", "SHOP FOREMAN - WD DISTRIBUTING", "Hey, Ray Dawson down at 807 SE 83rd St! Got heavy containment gear and shop supplies ready for you.", { 7.5f, 4.2f, 9.0f }, focus });
-            p.cutsceneBeats.push_back({ "RAY DAWSON", "SHOP FOREMAN - WD DISTRIBUTING", "Head south to South OKC and pull into the WD Distributing service yard.", { -6.0f, 3.4f, 8.0f }, wdShopPos });
+            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Wild Triceratops and Spinosaurus are stampeding right along Bricktown Canal!", { 7.5f, 4.2f, 9.0f }, bricktownPos });
+            p.cutsceneBeats.push_back({ "RAY DAWSON", "WD DISTRIBUTING - SE 83RD ST", "Tame a heavyweight mount and unleash its Field Ability (X mounted / LB+RB) to smash the Syndicate blockade!", { -6.0f, 3.4f, 8.0f }, focus });
             break;
         case 2:
-            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Rogue wild dinosaurs are stampeding near Devon Tower and Myriad Botanical Gardens!", { 7.0f, 4.5f, 9.5f }, devonTowerPos });
-            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Equip your Taming Rope (LB/RB), aim with LT, and lasso one before it wrecks Sheridan Ave!", { -5.5f, 3.0f, 7.5f }, focus });
+            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Syndicate raiders are hitting the herbivore sanctuary at Scissortail Park & Myriad Gardens!", { 7.2f, 4.5f, 9.5f }, scissortailPos });
+            p.cutsceneBeats.push_back({ "RAY DAWSON", "WD DISTRIBUTING - SE 83RD ST", "Hold the park waves with your co-op squad, then ride a Pteranodon into the downtown thermals to down their cargo drone!", { -5.8f, 3.6f, 8.0f }, myriadPos });
             break;
         case 3:
-            p.cutsceneBeats.push_back({ "VICTOR 'VIPER' CRANE", "RED RIVER SYNDICATE LEADER", "Nice dinosaur, rookie. Too bad my crew just pinned the Bricktown heist on you with OKC PD.", { 6.0f, 3.5f, 8.0f }, focus });
-            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Viper Crane's smuggling ring set you up! Gear up at City Armory and shake the police pursuit!", { -6.5f, 3.6f, 8.0f }, autoAlleyPos });
-            break;
-        case 4:
-            p.cutsceneBeats.push_back({ "RAY DAWSON", "SHOP FOREMAN - WD DISTRIBUTING", "We traced Crane's signal straight across the skyline from Scissortail Park to Devon Tower.", { 8.0f, 5.5f, 10.5f }, devonTowerPos });
-            p.cutsceneBeats.push_back({ "RAY DAWSON", "SHOP FOREMAN - WD DISTRIBUTING", "Mount your dinosaur (Y) and scout the Devon Tower perimeter before Crane locks down Paycom!", { -6.0f, 4.0f, 8.5f }, focus });
+            p.cutsceneBeats.push_back({ "RAY DAWSON", "WD DISTRIBUTING - SE 83RD ST", "Viper Crane parked an armored Muscle Car carrying the DNA stabilizer on Broadway in Auto Alley.", { 6.5f, 3.5f, 8.2f }, autoAlleyPos });
+            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Boost the car, survive the 4-star rain-slicked pursuit through Midtown, and lose the police chopper downtown!", { -6.2f, 3.6f, 8.0f }, focus });
             break;
         default:
-            p.cutsceneBeats.push_back({ "VICTOR 'VIPER' CRANE", "RED RIVER SYNDICATE LEADER", "Welcome to Paycom Center! Let's see if your dinosaur survives my Syndicate Champions!", { 9.0f, 5.5f, 11.0f }, arenaCenter });
-            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Stay mounted until your dino can't fight anymore - win this ring and Oklahoma City is ours!", { -6.0f, 3.5f, 8.5f }, focus });
+            p.cutsceneBeats.push_back({ "VICTOR 'VIPER' CRANE", "HELIX-OKC SYNDICATE", "Welcome to Devon Tower, rookie. My rooftop lab just awakened the Apex T-Rex of Oklahoma City!", { 9.0f, 6.0f, 11.5f }, devonTowerPos });
+            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Bring your ground & air dino squad! Shut down the Devon Plaza generators and defeat or tame the Apex Tyrant!", { -6.5f, 4.0f, 8.5f }, focus });
             break;
         }
     }
@@ -1900,34 +1916,23 @@ void GameplayState::StartMissionCutscene(PlayerState& p, int chapterIdx, bool is
         switch (chapterIdx)
         {
         case 0:
-            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Great work! Your Brachiosaurus trusts you now. Ray Dawson at 807 SE 83rd St just radioed in.", { 5.5f, 3.0f, 7.5f }, focus });
+            p.cutsceneBeats.push_back({ "RAY DAWSON", "WD DISTRIBUTING - SE 83RD ST", "Clean escape! Your Raptor is safe in the garage. Maya just spotted a stampede down at Bricktown Canal!", { 5.8f, 3.1f, 7.6f }, focus });
             break;
         case 1:
-            p.cutsceneBeats.push_back({ "RAY DAWSON", "SHOP FOREMAN - WD DISTRIBUTING", "Welcome to WD Distributing! Grab the heavy containment kit - Maya needs you back downtown.", { 6.5f, 3.2f, 8.0f }, wdShopPos });
+            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Blockade smashed! Bricktown is clear — head west to Scissortail Park before Syndicate raiders overrun the herd!", { 6.5f, 3.4f, 8.0f }, bricktownPos });
             break;
         case 2:
-            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Incredible lasso work! That wild dino is officially part of your pack.", { 6.0f, 3.4f, 8.0f }, focus });
+            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Cargo drone is down and Scissortail Park is safe! Ray tracked Crane's armored Muscle Car to Auto Alley.", { 6.5f, 3.6f, 8.2f }, scissortailPos });
             break;
         case 3:
-            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Clean getaway! OKC PD dropped the warrant - now we take the fight to Viper Crane.", { 6.5f, 3.4f, 8.0f }, focus });
-            break;
-        case 4:
-            p.cutsceneBeats.push_back({ "RAY DAWSON", "SHOP FOREMAN - WD DISTRIBUTING", "Devon Tower recon complete! Viper Crane is waiting inside Paycom Center. Finish this!", { 7.5f, 4.5f, 9.5f }, arenaCenter });
+            p.cutsceneBeats.push_back({ "RAY DAWSON", "WD DISTRIBUTING - SE 83RD ST", "We've got the DNA stabilizer and shook the chopper! One last push: Devon Tower!", { 6.5f, 3.4f, 8.0f }, devonTowerPos });
             break;
         default:
-            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "You did it! Viper Crane's Syndicate is finished - you are the Champion of Oklahoma City!", { 8.5f, 5.0f, 10.5f }, arenaCenter });
-            p.cutsceneBeats.push_back({ "RAY DAWSON", "SHOP FOREMAN - WD DISTRIBUTING", "From Bricktown to 807 SE 83rd St to Paycom Center - OKC is proud of you, legend!", { -7.0f, 4.0f, 9.0f }, focus });
+            p.cutsceneBeats.push_back({ "MAYA VANCE", "OKC CRISIS COORDINATOR", "Helix-OKC is shut down and the Apex T-Rex bows to your squad! Oklahoma City is yours — Free-Roam Endgame unlocked!", { 8.5f, 4.8f, 10.5f }, devonTowerPos });
             break;
         }
     }
-    audio.Play(SfxId::UiClick, 0.65f, 1.05f);
-}
-
-int GameplayState::ScaleDinoGrowthXp(int xpGain) const
-{
-    // Dinosaur growth is XP-driven; cfg.agingRate (game_config.json, Wi-Fi tunable) scales every dino XP gain.
-    if (xpGain <= 0) return xpGain;
-    return std::max(1, static_cast<int>(std::lround(static_cast<float>(xpGain) * cfg.agingRate * cfg.xpMultiplier)));
+    audio.Play(SfxId::UiClick, 0.7f, 1.0f);
 }
 
 void GameplayState::AwardDinoXp(PlayerState& p, OwnedDino& d, int xpGain, AudioEngine& audio)
@@ -2293,6 +2298,12 @@ void GameplayState::AdvanceCareer(PlayerState& p, const std::string& targetType,
         careerStage = 0;
         careerActive = false;
         careerProgress = 0;
+        if (careerChapter >= static_cast<int>(careerChapters.size()))
+        {
+            endgameUnlocked = true;
+            p.toastText = "OKC SAVED! FREE-ROAM ENDGAME UNLOCKED (+1500C)";
+            p.toastTimer = 6.5f;
+        }
         StartMissionCutscene(p, finishedCh, true, audio);
     }
 }
@@ -2304,6 +2315,7 @@ void GameplayState::UpdateWorldGameplay(
     const std::vector<AABB>& colliders,
     AudioEngine& audio)
 {
+    worldSimTime = totalTime;
     // v3.4.0: 8m Spatial Hash Grid broadphase (<0.15ms rebuild per tick; eliminates O(N^2) tangling!)
     if (!bldGridBuilt || buildingMeshDirty)
         RebuildBuildingGrid(colliders);
@@ -2318,6 +2330,9 @@ void GameplayState::UpdateWorldGameplay(
     {
         vehGrid.InsertPoint(static_cast<int>(vi), vehicles[vi].pos.x, vehicles[vi].pos.z, std::max(vehicles[vi].halfW, vehicles[vi].halfL) + 0.5f);
     }
+
+    // v4.0.0: Destructible OKC fire hydrants with pressurized water geyser columns!
+    UpdateDestructibleHydrants(dt, activePlayers, audio);
 
     // v3.4.0: Breakable median bushes — shatter into green leafy debris on vehicle impact with ZERO car snagging!
     for (auto& bush : breakableBushes)
@@ -3414,24 +3429,44 @@ void GameplayState::UpdateWorldGameplay(
         }
         if (ped.state == PedState::KnockedDown)
         {
-            // v3.2.0: Explosion blast knockdown — fly outward, hit ground, slide flat, then get up and flee!
-            ped.pos.x += ped.velX * dt;
-            ped.pos.z += ped.velZ * dt;
-            float kd = std::max(0.0f, 1.0f - 4.2f * dt);
-            ped.velX *= kd; ped.velZ *= kd;
+            // v4.0.0: Articulated multi-body knockdown ragdoll / spring-collapse with exact ground settling & zero NaNs!
+            if (!ped.ragdoll.active)
+                physics::InitKnockdownRagdoll(ped.ragdoll, ped.velX, ped.velZ, ped.velY);
             float gndY = HumanSupportY(ped.pos, 0.45f, colliders);
-            ped.velY -= 16.5f * dt;
-            ped.pos.y += ped.velY * dt;
-            if (ped.pos.y <= gndY) { ped.pos.y = gndY; ped.velY = 0.0f; }
-            physics::ResolveCircleVsAABBs(ped.pos, 0.55f, colliders);
+            physics::StepKnockdownRagdoll(ped.ragdoll, ped.pos, ped.velX, ped.velY, ped.velZ, gndY, dt, colliders, &bldGrid);
             ped.moveSpeed = 0.0f;
             ped.knockdownTimer -= dt;
-            ped.knockPitch = (ped.knockdownTimer > 0.6f) ? 1.52f : (1.52f * std::max(0.0f, ped.knockdownTimer / 0.6f));
+            ped.knockPitch = (ped.knockdownTimer > 0.65f) ? ped.ragdoll.torsoPitch : (ped.ragdoll.torsoPitch * std::max(0.0f, ped.knockdownTimer / 0.65f));
             if (ped.knockdownTimer <= 0.0f)
             {
                 ped.knockPitch = 0.0f;
+                ped.ragdoll.active = false;
+                ped.ragdoll.settled = false;
                 ped.state = PedState::Flee;
                 ped.stateTimer = 12.0f;
+            }
+            continue;
+        }
+        if (ped.state == PedState::RecordPhone)
+        {
+            // v4.0.0: Living pedestrian reaction — pause & record nearby dinosaur on smartphone (flee instantly on danger!)
+            ped.moveSpeed = 0.0f;
+            ped.phoneRecordTimer -= dt;
+            bool dangerNear = false;
+            for (int pi = 0; pi < activePlayers; ++pi)
+            {
+                if (players[pi].wantedStars >= 2 && physics::Dist2D(ped.pos, players[pi].pos) < 28.0f)
+                    dangerNear = true;
+            }
+            if (dangerNear)
+            {
+                ped.state = PedState::Flee;
+                ped.stateTimer = 10.0f;
+                ped.targetPlayerIdx = 0;
+            }
+            else if (ped.phoneRecordTimer <= 0.0f)
+            {
+                ped.state = PedState::Walk;
             }
             continue;
         }
@@ -3442,6 +3477,34 @@ void GameplayState::UpdateWorldGameplay(
         ped.velX *= damp;
         ped.velZ *= damp;
 
+        if (ped.state == PedState::Walk && !ped.isCelebrity && ped.phoneRecordTimer <= -6.0f)
+        {
+            // v4.0.0: Curious OKC pedestrians pull out phones to record nearby tamed or peaceful dinosaurs!
+            bool sawDino = false;
+            XMFLOAT3 dinoPos = { 0, 0, 0 };
+            for (int pi = 0; pi < activePlayers && !sawDino; ++pi)
+            {
+                if (players[pi].wantedStars >= 2) continue;
+                for (const auto& od : players[pi].dinos)
+                {
+                    if (!od.isEgg && !od.knockedOut && physics::Dist2D(ped.pos, od.pos) < 13.5f)
+                    {
+                        sawDino = true; dinoPos = od.pos; break;
+                    }
+                }
+            }
+            if (sawDino)
+            {
+                ped.state = PedState::RecordPhone;
+                ped.phoneRecordTimer = 4.5f;
+                ped.yaw = std::atan2(dinoPos.x - ped.pos.x, dinoPos.z - ped.pos.z);
+                continue;
+            }
+        }
+        else if (ped.state == PedState::Walk && ped.phoneRecordTimer > -8.0f)
+        {
+            ped.phoneRecordTimer -= dt;
+        }
         if (ped.state == PedState::Flee)
         {
             ped.stateTimer -= dt;
@@ -6754,8 +6817,24 @@ void GameplayState::UpdatePlayer(
             }
         }
     };
-    if (in.btnLB) { cycleTool(-1); audio.Play(SfxId::UiClick, 0.45f, 0.95f); }
-    if (in.btnRB) { cycleTool(+1); audio.Play(SfxId::UiClick, 0.45f, 1.05f); }
+    // v4.0.0: Decay Dino Field Ability cooldowns, Pack Scent & quadratic camera trauma
+    if (p.fieldAbilityCooldown > 0.0f)    p.fieldAbilityCooldown = std::max(0.0f, p.fieldAbilityCooldown - dt);
+    if (p.fieldAbilityActiveTimer > 0.0f) p.fieldAbilityActiveTimer = std::max(0.0f, p.fieldAbilityActiveTimer - dt);
+    if (p.packScentTimer > 0.0f)          p.packScentTimer = std::max(0.0f, p.packScentTimer - dt);
+    if (p.cameraTrauma > 0.0f)            p.cameraTrauma = std::max(0.0f, p.cameraTrauma - 1.35f * dt);
+    p.steerLookAhead += (std::clamp(in.moveX * 0.95f, -0.95f, 0.95f) - p.steerLookAhead) * std::min(1.0f, 5.0f * dt);
+
+    // Trigger active Dino Field Ability via [LB+RB] together OR [X] while mounted on a dino (when not interacting with a prompt)
+    bool trigFieldAbility = ((in.btnLB && in.btnRB) || (in.btnX && p.ridingDinoIdx >= 0 && p.activePrompt == PromptKind::None));
+    if (trigFieldAbility && !p.dinos.empty())
+    {
+        TriggerDinoFieldAbility(p, lastActivePlayers, colliders, audio);
+    }
+    else
+    {
+        if (in.btnLB) { cycleTool(-1); audio.Play(SfxId::UiClick, 0.45f, 0.95f); }
+        if (in.btnRB) { cycleTool(+1); audio.Play(SfxId::UiClick, 0.45f, 1.05f); }
+    }
 
     // RS click: 4-mode camera perspective cycle (WIDE / FAR / CLOSE / FIRST-PERSON)
     if (in.btnRS)
@@ -7349,43 +7428,61 @@ void GameplayState::UpdatePlayer(
 
     if (ridingFlyer)
     {
-        // Full 3D Pteranodon Flight: A = Flap/Climb, B = Descend/Dive, LS = Aerial Boost!
-        if (in.holdA)
+        // v4.0.0: Full Aerodynamic Pteranodon / Quetzalcoatlus Flight (lift/drag/stall, banking, Devon Tower thermals, auto talon flare!)
+        if (in.holdA) { p.isFlying = true; p.grounded = false; }
+        physics::AerodynamicFlightInput afi;
+        afi.pos = p.pos;
+        afi.velX = p.velX;
+        afi.velY = p.velY;
+        afi.velZ = p.velZ;
+        afi.pitch = p.flightPitch;
+        afi.roll = p.flightRoll;
+        afi.steerX = p.isMoving ? in.moveX : 0.0f;
+        afi.throttleZ = in.moveZ;
+        afi.groundY = supportY;
+        afi.maxClimbSpeed = cfg.flightClimbSpeed;
+        afi.maxAltitude = cfg.flightMaxAltitude;
+        afi.holdFlap = in.holdA;
+        afi.holdDive = in.holdB;
+        afi.sprinting = in.sprinting;
+        afi.isFlying = p.isFlying;
+
+        physics::AerodynamicFlightOutput afo = physics::ComputeAerodynamicFlight(afi, dt);
+        p.velY = afo.velY;
+        p.flightPitch = afo.pitch;
+        p.flightRoll = afo.roll;
+        p.inThermalUpdraft = afo.inThermal;
+        p.landingFlareActive = afo.landingFlare;
+        if (afo.speedMul != 1.0f && p.isFlying)
         {
-            p.isFlying = true;
-            p.grounded = false;
-            p.velY = std::min(cfg.flightClimbSpeed, p.velY + 28.0f * dt);
-            p.flightPitch = std::clamp(p.flightPitch - 1.6f * dt, -0.35f, 0.35f);
+            p.velX *= (1.0f + (afo.speedMul - 1.0f) * std::min(1.0f, 3.0f * dt));
+            p.velZ *= (1.0f + (afo.speedMul - 1.0f) * std::min(1.0f, 3.0f * dt));
         }
-        else if (in.holdB)
-        {
-            p.velY = std::max(-cfg.flightClimbSpeed * 1.25f, p.velY - 32.0f * dt);
-            p.flightPitch = std::clamp(p.flightPitch + 1.8f * dt, -0.35f, 0.42f);
-        }
-        else if (p.isFlying)
-        {
-            float targetGlide = in.sprinting ? 0.0f : -1.1f;
-            p.velY += (targetGlide - p.velY) * std::min(1.0f, 4.0f * dt);
-            p.flightPitch *= std::max(0.0f, 1.0f - 5.0f * dt);
-        }
+
         p.pos.y += p.velY * dt;
         if (p.pos.y > cfg.flightMaxAltitude) { p.pos.y = cfg.flightMaxAltitude; p.velY = std::min(0.0f, p.velY); }
-        // v3.3.0: Clean rooftop & ground landing cushion (zero vibration/spasm between flying and grounded!)
-        if (p.pos.y <= supportY + 0.18f && !in.holdA && p.velY <= 1.2f)
+        if (afo.touchdown || (p.pos.y <= supportY + 0.18f && !in.holdA && p.velY <= 1.2f))
         {
             p.pos.y = supportY;
             p.velY = 0.0f;
             p.isFlying = false;
             p.grounded = true;
+            p.inThermalUpdraft = false;
+            p.landingFlareActive = false;
             p.flightPitch *= 0.5f;
             p.flightRoll  *= 0.5f;
         }
-        // Bank into turns on the ground and in flight; pitch follows climbs/dives while airborne.
-        float targetRoll = std::clamp(-in.moveX * (p.isFlying ? 0.56f : 0.38f), -0.56f, 0.56f);
-        if (!p.isMoving) targetRoll = 0.0f;
-        p.flightRoll += (targetRoll - p.flightRoll) * std::min(1.0f, 5.5f * dt);
         if (!p.isFlying)
             p.flightPitch += (0.0f - p.flightPitch) * std::min(1.0f, 4.0f * dt);
+        // Chapter 3 aerial sky_patrol objective check over Myriad Gardens / Downtown skyline
+        if (p.isFlying && p.pos.y > supportY + 12.0f)
+        {
+            if (const CareerStageDef* st = GetActiveCareerStage())
+            {
+                if (st->targetType == "sky_patrol" && physics::Dist2D(p.pos, st->markerPos) < 42.0f)
+                    AdvanceCareer(p, "sky_patrol", 1, audio);
+            }
+        }
         if (p.isFlying)
         {
             bool climbingOrBoosting = in.holdA || in.sprinting || (p.velY > 1.2f);
@@ -8813,7 +8910,8 @@ void GameplayState::UpdatePlayerGpsRoute(PlayerState& p, float dt)
     if (!hasGoal && careerChapter >= 0 && careerChapter < static_cast<int>(careerChapters.size()))
     {
         hasGoal = true;
-        goalPos = careerChapters[careerChapter].markerPos;
+        const CareerStageDef* actSt = GetActiveCareerStage();
+        goalPos = actSt ? actSt->markerPos : careerChapters[careerChapter].markerPos;
     }
     if (!hasGoal)
     {
@@ -8909,5 +9007,307 @@ void GameplayState::UpdatePlayerGpsRoute(PlayerState& p, float dt)
         float dGoal = physics::Dist2D(p.pos, goalPos);
         int distFt = std::max(10, (static_cast<int>(dGoal * 3.28084f) / 10) * 10);
         p.gpsTurnText = (dGoal < 18.0f) ? "Arrived at Destination" : ("Head Straight " + std::to_string(distFt) + " ft");
+    }
+}
+
+// =========================================================================
+// v4.0.0: Dinosaur Active Field Abilities, Traffic Signal Cycle & Destructible Hydrants
+// =========================================================================
+DinoFieldAbility GameplayState::GetDinoFieldAbility(int speciesIdx) const
+{
+    if (speciesIdx < 0 || speciesIdx >= static_cast<int>(species.size())) return DinoFieldAbility::None;
+    const auto& sp = species[speciesIdx];
+    if (sp.canFly) return DinoFieldAbility::AirLiftSwoop;
+    if (sp.id == "trex" || sp.id == "spinosaurus" || sp.id == "allosaurus" || sp.id == "carnotaurus")
+        return DinoFieldAbility::ApexRoar;
+    if (sp.id == "triceratops" || sp.id == "ankylosaurus" || sp.id == "stegosaurus" || sp.id == "pachycephalosaurus" || sp.id == "brachiosaurus" || sp.id == "diplodocus")
+        return DinoFieldAbility::BatteringCharge;
+    return DinoFieldAbility::PackScent;
+}
+
+const char* GameplayState::GetFieldAbilityName(DinoFieldAbility ab)
+{
+    switch (ab)
+    {
+    case DinoFieldAbility::ApexRoar:        return "APEX ROAR";
+    case DinoFieldAbility::BatteringCharge: return "BATTERING CHARGE";
+    case DinoFieldAbility::AirLiftSwoop:    return "AIR-LIFT / DIVE SWOOP";
+    case DinoFieldAbility::PackScent:       return "PACK SCENT";
+    default:                                return "NONE";
+    }
+}
+
+void GameplayState::TriggerDinoFieldAbility(PlayerState& p, int activePlayers, const std::vector<AABB>& colliders, AudioEngine& audio)
+{
+    if (p.dinos.empty() || p.fieldAbilityCooldown > 0.0f) return;
+    int di = (p.ridingDinoIdx >= 0 && p.ridingDinoIdx < static_cast<int>(p.dinos.size()))
+        ? p.ridingDinoIdx
+        : std::clamp(p.activeDinoIdx, 0, static_cast<int>(p.dinos.size()) - 1);
+    OwnedDino& d = p.dinos[di];
+    if (d.isEgg || d.knockedOut) return;
+
+    DinoFieldAbility ab = GetDinoFieldAbility(d.speciesIdx);
+    if (ab == DinoFieldAbility::None) return;
+
+    p.activeFieldAbility = ab;
+    p.fieldAbilityActiveTimer = 2.2f;
+    float evoCdMul = (d.stage >= 3) ? 0.78f : ((d.stage == 2) ? 0.88f : 1.0f);
+    p.fieldAbilityMaxCooldown = 8.0f * evoCdMul;
+    p.fieldAbilityCooldown = p.fieldAbilityMaxCooldown;
+    XMFLOAT3 origin = (p.ridingDinoIdx == di) ? p.pos : d.pos;
+    float evoPower = (d.stage >= 3) ? 1.45f : ((d.stage == 2) ? 1.22f : 1.0f);
+
+    if (ab == DinoFieldAbility::ApexRoar)
+    {
+        // Radial shockwave scattering police, barricades & peds + quadratic camera trauma!
+        const float roarR = 22.0f * evoPower;
+        p.cameraTrauma = std::min(1.0f, p.cameraTrauma + 0.82f);
+        p.cameraShakeTimer = std::max(p.cameraShakeTimer, 0.55f);
+        audio.Play(SfxId::DinoRoar, 1.0f, species[d.speciesIdx].roarPitch * 0.88f);
+        SpawnDustBurst(origin, { 0, 1, 0 }, 18);
+        for (auto& ped : pedestrians)
+        {
+            if (ped.state == PedState::KnockedOut) continue;
+            float dist = physics::Dist2D(ped.pos, origin);
+            if (dist < roarR && dist > 0.1f)
+            {
+                float nx = (ped.pos.x - origin.x) / dist;
+                float nz = (ped.pos.z - origin.z) / dist;
+                float imp = (1.0f - dist / roarR) * 14.0f * evoPower;
+                ped.velX += nx * imp;
+                ped.velZ += nz * imp;
+                ped.velY = 3.2f;
+                ped.state = PedState::KnockedDown;
+                ped.knockdownTimer = 3.0f;
+                physics::InitKnockdownRagdoll(ped.ragdoll, ped.velX, ped.velZ, ped.velY);
+            }
+        }
+        for (auto& v : vehicles)
+        {
+            float dist = physics::Dist2D(v.pos, origin);
+            if (dist < roarR && dist > 0.1f && v.driverPlayerIdx < 0)
+            {
+                float nx = (v.pos.x - origin.x) / dist;
+                float nz = (v.pos.z - origin.z) / dist;
+                float shove = (1.0f - dist / roarR) * 11.0f * evoPower;
+                v.velX += nx * shove;
+                v.velZ += nz * shove;
+            }
+        }
+        for (auto& pu : policeUnits)
+        {
+            if (pu.hp <= 0.0f) continue;
+            float dist = physics::Dist2D(pu.pos, origin);
+            if (dist < roarR)
+            {
+                pu.hp -= 45.0f * evoPower;
+                if (pu.hp <= 0.0f) AdvanceCareer(p, "defeat_enemy", 1, audio);
+            }
+        }
+        p.toastText = "APEX ROAR! SHOCKWAVE UNLEASHED";
+        p.toastTimer = 2.6f;
+    }
+    else if (ab == DinoFieldAbility::BatteringCharge)
+    {
+        // High-impulse forward ram smashing destructible hydrants, bushes & roadblocks!
+        float dirX = std::sin(p.yaw), dirZ = std::cos(p.yaw);
+        p.velX += dirX * 22.0f * evoPower;
+        p.velZ += dirZ * 22.0f * evoPower;
+        p.cameraTrauma = std::min(1.0f, p.cameraTrauma + 0.58f);
+        audio.Play(SfxId::DinoRoar, 0.9f, species[d.speciesIdx].roarPitch);
+        SpawnImpactSparks(origin, { dirX, 0.4f, dirZ }, 14, { 1.0f, 0.78f, 0.35f, 1.0f });
+        for (auto& h : destructibleHydrants)
+        {
+            if (!h.broken && physics::Dist2D(h.pos, origin) < 12.0f)
+            {
+                h.broken = true;
+                h.geyserTimer = 18.0f;
+                h.respawnTimer = 60.0f;
+                h.knockedPos = h.pos;
+                h.knockedVel = { dirX * 11.0f, 5.5f, dirZ * 11.0f };
+                h.knockedYaw = p.yaw;
+            }
+        }
+        for (auto& pu : policeUnits)
+        {
+            if (pu.hp <= 0.0f) continue;
+            if (physics::Dist2D(pu.pos, origin) < 12.0f)
+            {
+                pu.hp -= 75.0f * evoPower;
+                if (pu.hp <= 0.0f) AdvanceCareer(p, "defeat_enemy", 1, audio);
+            }
+        }
+        p.toastText = "BATTERING CHARGE! BARRICADE SMASH";
+        p.toastTimer = 2.6f;
+    }
+    else if (ab == DinoFieldAbility::AirLiftSwoop)
+    {
+        // Co-op teammate aerial rescue OR high-speed aerodynamic dive swoop!
+        bool rescued = false;
+        for (int oi = 0; oi < activePlayers; ++oi)
+        {
+            if (oi == p.playerIndex) continue;
+            if (physics::Dist2D(players[oi].pos, origin) < 20.0f)
+            {
+                players[oi].pos = { origin.x + 2.2f, origin.y + 0.5f, origin.z };
+                players[oi].velY = 6.0f;
+                players[oi].toastText = "AIR-LIFT RESCUED BY P" + std::to_string(p.playerIndex + 1) + "!";
+                players[oi].toastTimer = 2.8f;
+                rescued = true;
+                break;
+            }
+        }
+        if (rescued)
+        {
+            p.toastText = "AIR-LIFT RESCUE COMPLETE!";
+        }
+        else
+        {
+            float dirX = std::sin(p.yaw), dirZ = std::cos(p.yaw);
+            p.velX += dirX * 26.0f;
+            p.velZ += dirZ * 26.0f;
+            p.velY = std::min(p.velY, -4.0f);
+            p.cameraTrauma = std::min(1.0f, p.cameraTrauma + 0.45f);
+            p.toastText = "AERIAL DIVE SWOOP!";
+        }
+        p.toastTimer = 2.6f;
+        audio.Play(SfxId::DinoWingFlap, 0.95f, 1.05f);
+    }
+    else if (ab == DinoFieldAbility::PackScent)
+    {
+        p.packScentTimer = 15.0f;
+        p.toastText = "PACK SCENT ACTIVE: EGGS & STASHES HIGHLIGHTED (15S)";
+        p.toastTimer = 3.2f;
+        audio.Play(SfxId::DinoRoar, 0.72f, 1.35f);
+    }
+
+    AwardDinoXp(p, d, 35, audio);
+    AdvanceCareer(p, "field_ability", 1, audio);
+    (void)colliders;
+}
+
+GameplayState::SignalPhase GameplayState::GetTrafficSignalPhase(float simTime, float cycleOffset)
+{
+    float t = std::fmod(std::max(0.0f, simTime + cycleOffset), 18.0f);
+    if (t < 7.0f)  return SignalPhase::NSGreen;
+    if (t < 9.0f)  return SignalPhase::NSYellow;
+    if (t < 16.0f) return SignalPhase::EWGreen;
+    return SignalPhase::EWYellow;
+}
+
+void GameplayState::InitDestructibleHydrants()
+{
+    destructibleHydrants.clear();
+    waterGeysers.clear();
+    // Verified sidewalk curb corners along OKC intersections (clear of road lanes & buildings)
+    static const XMFLOAT2 kHydrantSpots[16] = {
+        {  14.0f,   14.0f }, { -14.0f,  -14.0f }, {  104.0f,   14.0f }, { -76.0f,   14.0f },
+        {  14.0f,  -76.0f }, { -76.0f,  -76.0f }, {  104.0f,  -76.0f }, { 194.0f,  -76.0f },
+        { -346.0f, -166.0f }, { -436.0f, -346.0f }, {  14.0f, -526.0f }, { 104.0f,  554.0f },
+        { -346.0f,  194.0f }, { 284.0f,  -76.0f }, { -166.0f, -256.0f }, { -76.0f, -346.0f }
+    };
+    for (const auto& pt : kHydrantSpots)
+    {
+        DestructibleHydrant dh;
+        dh.pos = { pt.x, physics::GetTerrainHeight(pt.x, pt.y), pt.y };
+        dh.knockedPos = dh.pos;
+        destructibleHydrants.push_back(dh);
+    }
+}
+
+void GameplayState::UpdateDestructibleHydrants(float dt, int activePlayers, AudioEngine& audio)
+{
+    static uint32_t hRng = 0x51A7F31Bu;
+    auto rf = [&]() { hRng = hRng * 1664525u + 1013904223u; return static_cast<float>((hRng >> 8) & 0xFFFFu) / 65535.0f; };
+
+    for (auto& h : destructibleHydrants)
+    {
+        if (h.broken)
+        {
+            if (h.geyserTimer > 0.0f)
+            {
+                h.geyserTimer = std::max(0.0f, h.geyserTimer - dt);
+                // Emit pressurized water geyser column particles
+                for (int k = 0; k < 2 && waterGeysers.size() < 180; ++k)
+                {
+                    WaterGeyserParticle wp;
+                    wp.pos = { h.pos.x + (rf() - 0.5f) * 0.22f, h.pos.y + 0.35f, h.pos.z + (rf() - 0.5f) * 0.22f };
+                    wp.vel = { (rf() - 0.5f) * 2.4f, 9.5f + rf() * 4.5f, (rf() - 0.5f) * 2.4f };
+                    wp.maxLife = 0.72f + rf() * 0.35f;
+                    wp.life = wp.maxLife;
+                    wp.size = 0.22f + rf() * 0.26f;
+                    waterGeysers.push_back(wp);
+                }
+            }
+            // Physics tumble for snapped cast-iron hydrant cap
+            float gY = physics::GetTerrainHeight(h.knockedPos.x, h.knockedPos.z);
+            h.knockedPos.x += h.knockedVel.x * dt;
+            h.knockedPos.z += h.knockedVel.z * dt;
+            h.knockedVel.y -= 16.0f * dt;
+            h.knockedPos.y += h.knockedVel.y * dt;
+            if (h.knockedPos.y <= gY) { h.knockedPos.y = gY; h.knockedVel.y = 0.0f; h.knockedVel.x *= 0.85f; h.knockedVel.z *= 0.85f; }
+            h.respawnTimer -= dt;
+            if (h.respawnTimer <= 0.0f) { h.broken = false; h.geyserTimer = 0.0f; h.knockedPos = h.pos; }
+            continue;
+        }
+
+        // Check vehicle or heavy dinosaur impact
+        bool hit = false;
+        XMFLOAT3 hitVel = { 0, 5.5f, 0 };
+        for (const auto& v : vehicles)
+        {
+            float spd = std::sqrt(v.velX * v.velX + v.velZ * v.velZ);
+            if (spd < 4.0f && std::fabs(v.speed) < 4.0f) continue;
+            if (physics::Dist2D(v.pos, h.pos) < std::max(v.halfW, 1.0f) + 0.75f)
+            {
+                hit = true;
+                hitVel = { v.velX * 0.65f, 5.8f, v.velZ * 0.65f };
+                if (v.driverPlayerIdx >= 0 && v.driverPlayerIdx < MAX_LOCAL_PLAYERS)
+                    players[v.driverPlayerIdx].cameraTrauma = std::min(1.0f, players[v.driverPlayerIdx].cameraTrauma + 0.35f);
+                break;
+            }
+        }
+        if (!hit)
+        {
+            for (int pi = 0; pi < activePlayers && !hit; ++pi)
+            {
+                if (players[pi].ridingDinoIdx >= 0 && players[pi].moveSpeed > 5.0f && physics::Dist2D(players[pi].pos, h.pos) < 1.85f)
+                {
+                    hit = true;
+                    hitVel = { players[pi].velX * 0.7f, 6.2f, players[pi].velZ * 0.7f };
+                    players[pi].cameraTrauma = std::min(1.0f, players[pi].cameraTrauma + 0.32f);
+                }
+            }
+        }
+        if (hit)
+        {
+            h.broken = true;
+            h.geyserTimer = 18.0f;
+            h.respawnTimer = 60.0f;
+            h.knockedPos = h.pos;
+            h.knockedVel = hitVel;
+            h.knockedYaw = std::atan2(hitVel.x, hitVel.z);
+            audio.Play(SfxId::CarCrash, 0.72f, 1.25f);
+            SpawnImpactSparks(h.pos, { 0, 1, 0 }, 8, { 0.75f, 0.92f, 1.0f, 1.0f });
+        }
+    }
+
+    // Step water geyser particles
+    for (size_t i = 0; i < waterGeysers.size(); )
+    {
+        auto& wp = waterGeysers[i];
+        wp.life -= dt;
+        if (wp.life <= 0.0f)
+        {
+            waterGeysers[i] = waterGeysers.back();
+            waterGeysers.pop_back();
+            continue;
+        }
+        wp.vel.y -= 13.5f * dt;
+        wp.pos.x += wp.vel.x * dt;
+        wp.pos.y += wp.vel.y * dt;
+        wp.pos.z += wp.vel.z * dt;
+        wp.size += 0.45f * dt;
+        ++i;
     }
 }

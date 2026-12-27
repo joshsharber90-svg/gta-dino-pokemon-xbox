@@ -1309,20 +1309,68 @@ void HudRenderer::DrawPlayerViewportHud(
         DrawText(sx + 8.0f, sy + 5.0f, sc * 0.82f, streetLbl, { 0.92f, 0.96f, 1.0f, 1.0f });
     }
 
-    // v2.5: Live Multi-Stage Career Mission HUD Banner (top-center)
+    // v4.0.0: Live 5-Chapter Co-Op OKC Campaign Mission HUD Banner (auto-scaled 1P-4P, NEVER overlaps Wanted Stars!)
     if (p.menu == MenuMode::None)
     {
         if (const CareerStageDef* st = gp.GetActiveCareerStage())
         {
             float dxM = st->markerPos.x - p.pos.x, dzM = st->markerPos.z - p.pos.z;
             int distM = static_cast<int>(std::sqrt(dxM * dxM + dzM * dzM));
-            std::string mLine = st->objective + " (" + std::to_string(gp.careerStageProgress) + "/" + std::to_string(st->targetCount) + ") " + std::to_string(distM) + "M";
-            float mwB = std::min(vp.w - 30.0f, static_cast<float>(mLine.size()) * 6.4f * sc + 24.0f);
-            float mxB = vp.x + (vp.w - mwB) * 0.5f;
+            bool compactSplit = (vp.w < 1020.0f);
+            float wantedReserve = (p.wantedStars > 0) ? (24.0f * std::clamp(sc * 0.65f, 0.75f, 1.25f) * 5.0f + 46.0f) : 20.0f;
+            float leftReserve = compactSplit ? 12.0f : 20.0f;
+            float availW = std::max(180.0f, vp.w - leftReserve - wantedReserve);
+            const std::string& chTitle = (gp.careerChapter >= 0 && gp.careerChapter < static_cast<int>(gp.careerChapters.size()))
+                ? gp.careerChapters[gp.careerChapter].title : std::string("OKC CAMPAIGN");
+            std::string mLine = compactSplit
+                ? (st->objective + " (" + std::to_string(gp.careerProgress) + "/" + std::to_string(st->targetCount) + ") " + std::to_string(distM) + "M")
+                : (chTitle + "  |  " + st->objective + " (" + std::to_string(gp.careerProgress) + "/" + std::to_string(st->targetCount) + ") " + std::to_string(distM) + "M");
+            float mSc = sc * (compactSplit ? 0.72f : 0.84f);
+            float estW = static_cast<float>(mLine.size()) * 6.3f * mSc + 24.0f;
+            if (estW > availW && estW > 1.0f) mSc *= (availW / estW);
+            float mwB = std::min(availW, static_cast<float>(mLine.size()) * 6.3f * mSc + 24.0f);
+            float mxB = (p.wantedStars > 0) ? (vp.x + leftReserve) : (vp.x + (vp.w - mwB) * 0.5f);
             float myB = vp.y + 8.0f;
-            DrawRect(mxB, myB, mwB, 26.0f, { 0.05f, 0.08f, 0.14f, 0.84f });
-            DrawRect(mxB, myB, 4.0f, 26.0f, { 1.0f, 0.84f, 0.22f, 1.0f });
-            DrawText(mxB + 10.0f, myB + 6.0f, sc * 0.88f, mLine, { 0.98f, 0.92f, 0.62f, 1.0f });
+            float bh = compactSplit ? 22.0f : 26.0f;
+            DrawRect(mxB, myB, mwB, bh, { 0.05f, 0.08f, 0.14f, 0.86f });
+            DrawRect(mxB, myB, 4.0f, bh, { 1.0f, 0.84f, 0.22f, 1.0f });
+            DrawText(mxB + 10.0f, myB + (compactSplit ? 5.0f : 6.0f), mSc, mLine, { 0.98f, 0.92f, 0.62f, 1.0f });
+        }
+
+        // v4.0.0: Active Dino Field Ability & Evolution Stage Pill + Aerodynamic Thermal/Flare Cues
+        if (!p.dinos.empty() && p.drivingVehicleIdx < 0)
+        {
+            int di = (p.ridingDinoIdx >= 0 && p.ridingDinoIdx < static_cast<int>(p.dinos.size()))
+                ? p.ridingDinoIdx : std::clamp(p.activeDinoIdx, 0, static_cast<int>(p.dinos.size()) - 1);
+            const OwnedDino& ad = p.dinos[di];
+            if (!ad.isEgg && !ad.knockedOut)
+            {
+                DinoFieldAbility ab = gp.GetDinoFieldAbility(ad.speciesIdx);
+                const char* stgName = (ad.stage >= 0 && ad.stage < static_cast<int>(gp.stages.size()))
+                    ? gp.stages[ad.stage].name.c_str() : "JUVENILE";
+                std::string abTxt = std::string("[X/LB+RB] ") + GameplayState::GetFieldAbilityName(ab) + "  |  " + stgName;
+                if (p.fieldAbilityCooldown > 0.05f)
+                    abTxt += " (" + std::to_string(static_cast<int>(std::ceil(p.fieldAbilityCooldown))) + "S)";
+                else
+                    abTxt += " READY";
+                float aSc = sc * (vp.w < 1020.0f ? 0.68f : 0.78f);
+                float aw = std::min(vp.w * 0.56f, static_cast<float>(abTxt.size()) * 6.2f * aSc + 20.0f);
+                float ax = vp.x + 14.0f;
+                float ay = vp.y + vp.h - 62.0f;
+                bool ready = (p.fieldAbilityCooldown <= 0.05f);
+                DrawRect(ax, ay, aw, 22.0f, { 0.05f, 0.09f, 0.14f, 0.82f });
+                DrawRect(ax, ay, 3.0f, 22.0f, ready ? XMFLOAT4{ 0.22f, 0.96f, 0.55f, 1.0f } : XMFLOAT4{ 0.95f, 0.55f, 0.18f, 1.0f });
+                DrawText(ax + 8.0f, ay + 5.0f, aSc, abTxt, ready ? XMFLOAT4{ 0.85f, 1.0f, 0.90f, 1.0f } : XMFLOAT4{ 0.95f, 0.82f, 0.65f, 1.0f });
+            }
+            if (p.isFlying && (p.inThermalUpdraft || p.landingFlareActive))
+            {
+                const char* flCue = p.inThermalUpdraft ? "DEVON THERMAL UPDRAFT (+LIFT)" : "AUTO TALON LANDING FLARE";
+                float fw = 220.0f * std::clamp(sc * 0.85f, 0.7f, 1.1f);
+                float fx = vp.x + (vp.w - fw) * 0.5f;
+                float fy = vp.y + vp.h - 104.0f;
+                DrawRect(fx, fy, fw, 20.0f, { 0.05f, 0.14f, 0.22f, 0.84f });
+                DrawText(fx + 10.0f, fy + 4.0f, sc * 0.74f, flCue, { 0.55f, 0.95f, 1.0f, 1.0f });
+            }
         }
         if (p.climbing)
         {

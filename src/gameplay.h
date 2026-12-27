@@ -126,8 +126,26 @@ struct CareerChapterDef
     std::vector<CareerStageDef> stages;
 };
 
+enum class DinoBiome
+{
+    AutoAlleyIndustrial = 0, // Raptors & Dilophosaurs (Auto Alley / SE 83rd St)
+    ScissortailPark,         // Triceratops & Ankylosaurs (Scissortail Park)
+    DowntownDevonAir,        // Pteranodons & Quetzalcoatlus (Downtown / Devon Tower)
+    BricktownCanalRiver      // Spinosaurus & Carnotaurus (Bricktown Canal / OK River)
+};
+
+enum class DinoFieldAbility
+{
+    None = 0,
+    ApexRoar,         // T-Rex / Large Predators: radial shockwave scattering police & barricades
+    BatteringCharge,  // Triceratops / Heavy Herbivores: high-impulse forward ram smashing props
+    AirLiftSwoop,     // Pteranodon / Quetzalcoatlus: co-op teammate air-lift or dive strike
+    PackScent         // Velociraptor / Agile Predators: highlights rare eggs/crates/objectives
+};
+
 struct WildDino
 {
+    DinoBiome biome = DinoBiome::ScissortailPark;
     int speciesIdx = 0;
     XMFLOAT3 pos = { 0, 0, 0 };
     XMFLOAT2 home = { 0, 0 };
@@ -159,7 +177,8 @@ enum class PedState
     Flee,
     Fight,
     KnockedDown,
-    KnockedOut
+    KnockedOut,
+    RecordPhone
 };
 
 struct Pedestrian
@@ -184,6 +203,8 @@ struct Pedestrian
     float velY = 0.0f;
     float knockdownTimer = 0.0f;
     float knockPitch = 0.0f;
+    physics::RagdollState ragdoll;
+    float phoneRecordTimer = 0.0f;
     float gaitStride = 1.38f;
     float gaitHipSway = 0.06f;
     float gaitPosture = 0.0f;
@@ -750,6 +771,15 @@ struct PlayerState
     float reloadDuration = 1.5f;
     int   reloadWeaponIdx = -1;
     float cameraShakeTimer = 0.0f;
+    float cameraTrauma = 0.0f;          // v4.0.0: quadratic-decay Perlin/sinusoidal impact trauma (0..1)
+    float steerLookAhead = 0.0f;        // v4.0.0: subtle dynamic steering look-ahead offset
+    float fieldAbilityCooldown = 0.0f;  // v4.0.0: active dino Field Ability cooldown
+    float fieldAbilityMaxCooldown = 8.0f;
+    float fieldAbilityActiveTimer = 0.0f;
+    DinoFieldAbility activeFieldAbility = DinoFieldAbility::None;
+    float packScentTimer = 0.0f;        // v4.0.0: Velociraptor Pack Scent beacon highlight timer
+    bool  inThermalUpdraft = false;     // v4.0.0: Devon Tower / Downtown aerodynamic thermal updraft
+    bool  landingFlareActive = false;   // v4.0.0: Automatic landing talon flare active
     float recoilVelX = 0.0f;
     float recoilVelZ = 0.0f;
     int   wantedStars = 0;       // 0..5 GTA Wanted Level
@@ -1191,6 +1221,38 @@ public:
     physics::SpatialHashGrid pedGrid;
     physics::SpatialHashGrid vehGrid;
     std::vector<BreakableBush> breakableBushes;
+
+    // v4.0.0: Living OKC City (synchronized 3-color traffic signals, destructible hydrants + water geysers, endgame)
+    enum class SignalPhase { NSGreen = 0, NSYellow, EWGreen, EWYellow };
+    struct DestructibleHydrant
+    {
+        XMFLOAT3 pos = { 0, 0, 0 };
+        bool     broken = false;
+        float    geyserTimer = 0.0f;
+        float    respawnTimer = 0.0f;
+        float    knockedYaw = 0.0f;
+        XMFLOAT3 knockedPos = { 0, 0, 0 };
+        XMFLOAT3 knockedVel = { 0, 0, 0 };
+    };
+    struct WaterGeyserParticle
+    {
+        XMFLOAT3 pos = { 0, 0, 0 };
+        XMFLOAT3 vel = { 0, 0, 0 };
+        float    life = 0.0f;
+        float    maxLife = 0.9f;
+        float    size = 0.35f;
+    };
+    std::vector<DestructibleHydrant> destructibleHydrants;
+    std::vector<WaterGeyserParticle> waterGeysers;
+    bool  endgameUnlocked = false;
+    float worldSimTime = 0.0f;
+
+    DinoFieldAbility GetDinoFieldAbility(int speciesIdx) const;
+    static const char* GetFieldAbilityName(DinoFieldAbility ab);
+    void TriggerDinoFieldAbility(PlayerState& p, int activePlayers, const std::vector<AABB>& colliders, AudioEngine& audio);
+    static SignalPhase GetTrafficSignalPhase(float simTime, float cycleOffset = 0.0f);
+    void InitDestructibleHydrants();
+    void UpdateDestructibleHydrants(float dt, int activePlayers, AudioEngine& audio);
 
     void RebuildBuildingGrid(const std::vector<AABB>& colliders);
     void TriggerCrashPanic(const XMFLOAT3& pos, float radius);

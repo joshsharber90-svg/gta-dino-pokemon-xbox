@@ -591,7 +591,8 @@ HRESULT Renderer::RenderFrame(
         }
         m_smoothSpeed[pi] += (rawSpeedMps - m_smoothSpeed[pi]) * 0.14f;
         float spdMps = m_smoothSpeed[pi];
-        float speedFovDeg = 56.0f + std::clamp(spdMps * 0.42f, 0.0f, 26.0f);
+        // v4.0.0: Dynamic Chase Camera speed FOV kick (62 deg idle -> 76 deg top speed)
+        float speedFovDeg = 62.0f + std::clamp(spdMps * 0.42f, 0.0f, 14.0f);
         float speedPullback = std::clamp(std::max(0.0f, spdMps - 2.5f) * 0.055f, 0.0f, 3.2f);
         bool aimingNow = pin.holdLT && (p.drivingVehicleIdx < 0) && !p.climbing && !p.swimming;
         float aimFovDeg = (p.equippedTool == ToolSlot::SniperRifle) ? 24.0f : gp.cfg.aimFov;
@@ -691,10 +692,12 @@ HRESULT Renderer::RenderFrame(
                     target.y = p.pos.y + 1.15f - 0.55f * downEase;
                     rightOff *= (1.0f - downEase);
                 }
+                // v4.0.0: Subtle steering look-ahead into corners so upcoming OKC intersections/alleys appear early!
+                float lookAheadLat = (p.drivingVehicleIdx >= 0 || mounted) ? (p.steerLookAhead * std::clamp(spdMps * 0.10f, 0.0f, 1.45f)) : 0.0f;
                 float rxC = std::cos(useYaw);
                 float rzC = -std::sin(useYaw);
-                target.x += rxC * rightOff;
-                target.z += rzC * rightOff;
+                target.x += rxC * (rightOff + lookAheadLat);
+                target.z += rzC * (rightOff + lookAheadLat);
                 desiredCam = {
                     target.x - std::sin(useYaw) * std::cos(p.camPitch) * camDist,
                     target.y + std::sin(p.camPitch) * camDist + heightBoost,
@@ -702,7 +705,20 @@ HRESULT Renderer::RenderFrame(
                 };
             }
         }
-        XMFLOAT3 rawCamPos = physics::ClampCameraAgainstAABBs(target, desiredCam, world.GetColliders());
+        // v4.0.0: Asymmetric spring-damped occlusion pull-in (snap IN fast ~0.04s on wall hit, ease OUT smoothly ~0.35s!)
+        XMFLOAT3 clampedCam = physics::ClampCameraAgainstAABBs(target, desiredCam, world.GetColliders());
+        float desDx = desiredCam.x - target.x, desDy = desiredCam.y - target.y, desDz = desiredCam.z - target.z;
+        float clmDx = clampedCam.x - target.x, clmDy = clampedCam.y - target.y, clmDz = clampedCam.z - target.z;
+        float desLen = std::sqrt(desDx * desDx + desDy * desDy + desDz * desDz);
+        float clmLen = std::sqrt(clmDx * clmDx + clmDy * clmDy + clmDz * clmDz);
+        float targetOcclT = (desLen > 0.05f) ? std::clamp(clmLen / desLen, 0.18f, 1.0f) : 1.0f;
+        float occlAlpha = (targetOcclT < m_camOcclT[pi]) ? 0.58f : 0.09f; // snap in fast, ease out smoothly
+        m_camOcclT[pi] += (targetOcclT - m_camOcclT[pi]) * occlAlpha;
+        XMFLOAT3 rawCamPos = {
+            target.x + desDx * m_camOcclT[pi],
+            std::max(clampedCam.y, target.y + desDy * m_camOcclT[pi]),
+            target.z + desDz * m_camOcclT[pi]
+        };
         // v2.5: Smooth spring-damped third-person camera follow (instant snap on >18m teleports/cutscenes/FP)
         bool isFirstPerson = (!p.inCutscene && std::clamp(p.cameraMode, 0, 3) == 3);
         float dxC = rawCamPos.x - m_smoothCamPos[pi].x, dyC = rawCamPos.y - m_smoothCamPos[pi].y, dzC = rawCamPos.z - m_smoothCamPos[pi].z;
@@ -731,16 +747,23 @@ HRESULT Renderer::RenderFrame(
             camPos.x += std::sin(totalTime * 53.0f) * vib;
             camPos.y += std::cos(totalTime * 67.0f) * vib * 0.75f;
         }
-        if (p.cameraShakeTimer > 0.0f)
+        // v4.0.0: Quadratic-decay Perlin/sinusoidal impact trauma shake (translational + camera roll!)
+        float rollShake = 0.0f;
+        float traumaSq = p.cameraTrauma * p.cameraTrauma;
+        if (p.cameraShakeTimer > 0.0f || traumaSq > 0.001f)
         {
-            float amp = p.cameraShakeTimer * 0.85f;
-            float sx = std::sin(totalTime * 52.0f + pi * 1.7f) * amp;
-            float sy = std::cos(totalTime * 61.0f + pi * 2.3f) * amp * 0.7f;
+            float amp = p.cameraShakeTimer * 0.85f + traumaSq * 0.68f;
+            float p1 = std::sin(totalTime * 47.0f + pi * 1.7f) * 0.65f + std::sin(totalTime * 89.0f + pi * 3.1f) * 0.35f;
+            float p2 = std::cos(totalTime * 53.0f + pi * 2.3f) * 0.65f + std::cos(totalTime * 97.0f + pi * 4.7f) * 0.35f;
+            float sx = p1 * amp;
+            float sy = p2 * amp * 0.72f;
             camPos.x += sx; camPos.y += sy;
-            target.x += sx * 0.4f; target.y += sy * 0.4f;
+            target.x += sx * 0.42f; target.y += sy * 0.42f;
+            rollShake = (std::sin(totalTime * 41.0f + pi * 2.9f) * 0.055f) * traumaSq;
         }
 
-        XMMATRIX view = XMMatrixLookAtLH(XMLoadFloat3(&camPos), XMLoadFloat3(&target), XMVectorSet(0, 1, 0, 0));
+        XMVECTOR camUp = XMVectorSet(std::sin(rollShake), std::cos(rollShake), 0.0f, 0.0f);
+        XMMATRIX view = XMMatrixLookAtLH(XMLoadFloat3(&camPos), XMLoadFloat3(&target), camUp);
         float aspect = vr.w / std::max(vr.h, 1.0f);
         XMMATRIX proj = XMMatrixPerspectiveFovLH(fov, aspect, 0.15f, 3600.0f);
         XMMATRIX viewProj = view * proj;

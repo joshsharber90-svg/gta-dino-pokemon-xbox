@@ -837,4 +837,213 @@ namespace physics
         return fallback;
     }
 
+
+    // =========================================================================
+    // v4.0.0: Articulated Knockdown Ragdoll / Spring-Collapse Solver
+    // =========================================================================
+    void InitKnockdownRagdoll(RagdollState& rd, float impulseX, float impulseZ, float upwardVel)
+    {
+        float spd = std::sqrt(impulseX * impulseX + impulseZ * impulseZ);
+        if (!std::isfinite(spd)) spd = 4.0f;
+        rd.active = true;
+        rd.settled = false;
+        rd.pelvisY = 0.88f;
+        rd.torsoPitch = 0.25f;
+        rd.torsoRoll = std::clamp((impulseX - impulseZ) * 0.04f, -0.35f, 0.35f);
+        rd.pitchVel = std::clamp(3.6f + spd * 0.35f + upwardVel * 0.25f, 3.0f, 11.5f);
+        rd.rollVel = std::clamp((impulseX * 0.22f - impulseZ * 0.18f), -5.5f, 5.5f);
+        rd.armLAngle = -0.85f;
+        rd.armRAngle =  0.95f;
+        rd.legLAngle =  0.42f;
+        rd.legRAngle = -0.38f;
+        rd.bounceCount = 0.0f;
+    }
+
+    void StepKnockdownRagdoll(
+        RagdollState& rd,
+        XMFLOAT3& pos,
+        float& velX,
+        float& velY,
+        float& velZ,
+        float groundY,
+        float dt,
+        const std::vector<AABB>& colliders,
+        const SpatialHashGrid* bldGrid)
+    {
+        if (!std::isfinite(dt) || dt <= 0.0f) return;
+        float stepDt = std::min(dt, 0.05f);
+        if (!std::isfinite(pos.x) || !std::isfinite(pos.y) || !std::isfinite(pos.z))
+        {
+            pos = { 0.0f, groundY, 0.0f };
+            velX = velY = velZ = 0.0f;
+            rd.settled = true;
+            return;
+        }
+        if (!std::isfinite(velX)) velX = 0.0f;
+        if (!std::isfinite(velY)) velY = 0.0f;
+        if (!std::isfinite(velZ)) velZ = 0.0f;
+
+        // Horizontal integration + ground-contact friction
+        pos.x += velX * stepDt;
+        pos.z += velZ * stepDt;
+        bool onGround = (pos.y <= groundY + 0.06f);
+        float linDamp = std::max(0.0f, 1.0f - (onGround ? 5.8f : 1.15f) * stepDt);
+        velX *= linDamp;
+        velZ *= linDamp;
+
+        // Vertical gravity + damped multi-body bounce onto exact ground height
+        velY -= 17.5f * stepDt;
+        pos.y += velY * stepDt;
+        if (pos.y <= groundY)
+        {
+            pos.y = groundY;
+            if (velY < -2.4f && rd.bounceCount < 2.0f)
+            {
+                velY = -velY * 0.24f;
+                rd.bounceCount += 1.0f;
+                rd.pitchVel *= 0.55f;
+                rd.rollVel  *= 0.50f;
+            }
+            else
+            {
+                velY = 0.0f;
+            }
+        }
+
+        // Building clearance via spatial grid (zero wall clipping!)
+        ResolveCircleVsAABBsGrid(pos, 0.52f, colliders, bldGrid);
+
+        // Articulated spring-collapse of torso pitch/roll & limbs toward resting supine pose
+        const float targetPitch = 1.52f;
+        float pitchErr = targetPitch - rd.torsoPitch;
+        rd.pitchVel += (pitchErr * 28.0f - rd.pitchVel * 7.2f) * stepDt;
+        rd.torsoPitch = std::clamp(rd.torsoPitch + rd.pitchVel * stepDt, 0.0f, 1.62f);
+
+        float rollTarget = std::clamp(rd.torsoRoll, -0.45f, 0.45f) * (onGround ? 0.65f : 1.0f);
+        rd.rollVel += ((rollTarget - rd.torsoRoll) * 18.0f - rd.rollVel * 6.5f) * stepDt;
+        rd.torsoRoll = std::clamp(rd.torsoRoll + rd.rollVel * stepDt, -0.75f, 0.75f);
+
+        float targetPelvis = onGround ? 0.19f : 0.55f;
+        rd.pelvisY += (targetPelvis - rd.pelvisY) * std::min(1.0f, 9.0f * stepDt);
+
+        // Limbs splay naturally during tumble and relax onto the pavement
+        float hSpd = std::sqrt(velX * velX + velZ * velZ);
+        float splay = std::clamp(hSpd * 0.12f, 0.0f, 0.75f);
+        rd.armLAngle += ((-0.95f - splay * 0.45f) - rd.armLAngle) * std::min(1.0f, 7.0f * stepDt);
+        rd.armRAngle += (( 1.05f + splay * 0.45f) - rd.armRAngle) * std::min(1.0f, 7.0f * stepDt);
+        rd.legLAngle += (( 0.28f + splay * 0.25f) - rd.legLAngle) * std::min(1.0f, 7.0f * stepDt);
+        rd.legRAngle += ((-0.22f - splay * 0.25f) - rd.legRAngle) * std::min(1.0f, 7.0f * stepDt);
+
+        if (onGround && hSpd < 0.25f && std::fabs(rd.pitchVel) < 0.25f)
+            rd.settled = true;
+    }
+
+    // =========================================================================
+    // v4.0.0: Aerodynamic Pteranodon / Quetzalcoatlus Flight & Downtown Thermals
+    // =========================================================================
+    float ComputeDowntownThermalUpdraft(float x, float z, float altitude)
+    {
+        if (altitude < 4.0f || altitude > 260.0f) return 0.0f;
+        struct ThermalCol { float tx, tz, rad, strength; };
+        static const ThermalCol kThermals[4] = {
+            { -412.5f, -457.5f, 78.0f, 4.8f }, // Devon Energy Center (main skyline updraft)
+            { -217.5f, -375.0f, 58.0f, 3.6f }, // BOK Park Plaza
+            {  -30.0f, -570.0f, 58.0f, 3.4f }, // BancFirst Tower
+            { -457.5f, -232.5f, 52.0f, 3.0f }  // Myriad Gardens Crystal Bridge warm pocket
+        };
+        float bestLift = 0.0f;
+        for (const auto& tc : kThermals)
+        {
+            float dx = x - tc.tx, dz = z - tc.tz;
+            float d2 = dx * dx + dz * dz;
+            float r2 = tc.rad * tc.rad;
+            if (d2 < r2)
+            {
+                float radial = 1.0f - (d2 / r2);
+                float altEnv = std::clamp((altitude - 4.0f) / 16.0f, 0.0f, 1.0f) *
+                               std::clamp((260.0f - altitude) / 45.0f, 0.0f, 1.0f);
+                bestLift = std::max(bestLift, tc.strength * radial * radial * altEnv);
+            }
+        }
+        return bestLift;
+    }
+
+    AerodynamicFlightOutput ComputeAerodynamicFlight(const AerodynamicFlightInput& in, float dt)
+    {
+        AerodynamicFlightOutput out;
+        float stepDt = std::clamp(dt, 0.001f, 0.05f);
+        float airspeed = std::sqrt(in.velX * in.velX + in.velZ * in.velZ);
+        float agl = std::max(0.0f, in.pos.y - in.groundY);
+
+        out.velY = in.velY;
+        out.pitch = in.pitch;
+        out.roll = in.roll;
+
+        // Downtown thermal updraft around Devon Tower & skyline
+        out.thermalLift = ComputeDowntownThermalUpdraft(in.pos.x, in.pos.z, agl);
+        out.inThermal = (out.thermalLift > 0.65f) && in.isFlying;
+
+        // Aerodynamic lift & quadratic drag model
+        const float kStallSpeed = 6.5f;
+        const float kCruiseSpeed = 16.5f;
+        float normSpd = std::clamp(airspeed / kCruiseSpeed, 0.0f, 1.8f);
+        float aeroLift = 5.4f * normSpd * std::cos(in.roll * 0.85f); // banking slightly trades lift for turn rate
+        float aeroDragSink = 0.65f + 0.35f * normSpd * normSpd;
+
+        if (in.holdFlap)
+        {
+            out.velY = std::min(in.maxClimbSpeed, out.velY + (26.0f + out.thermalLift * 0.8f) * stepDt);
+            out.pitch = std::clamp(out.pitch - 1.55f * stepDt, -0.38f, 0.42f);
+            out.speedMul = 1.04f;
+        }
+        else if (in.holdDive)
+        {
+            out.velY = std::max(-in.maxClimbSpeed * 1.35f, out.velY - 30.0f * stepDt);
+            out.pitch = std::clamp(out.pitch + 1.85f * stepDt, -0.38f, 0.46f);
+            out.speedMul = 1.28f; // Diving converts altitude into airspeed!
+        }
+        else if (in.isFlying)
+        {
+            // Stall envelope: below stallSpeed without flapping, nose drops gently & gains airspeed
+            if (airspeed < kStallSpeed && agl > 4.5f)
+            {
+                out.stalling = true;
+                float stallSink = -3.8f + out.thermalLift;
+                out.velY += (stallSink - out.velY) * std::min(1.0f, 3.2f * stepDt);
+                out.pitch += (0.24f - out.pitch) * std::min(1.0f, 3.5f * stepDt);
+                out.speedMul = 1.08f;
+            }
+            else
+            {
+                float netVert = (aeroLift - 5.1f) - aeroDragSink * (in.sprinting ? 0.35f : 0.75f) + out.thermalLift;
+                float targetVy = std::clamp(netVert, -4.5f, in.maxClimbSpeed * 0.65f);
+                out.velY += (targetVy - out.velY) * std::min(1.0f, 3.8f * stepDt);
+                float targetPitch = std::clamp(-out.velY * 0.032f, -0.26f, 0.28f);
+                out.pitch += (targetPitch - out.pitch) * std::min(1.0f, 4.2f * stepDt);
+                out.speedMul = 1.0f + std::clamp(out.thermalLift * 0.03f, 0.0f, 0.14f);
+            }
+        }
+
+        // Automatic landing talon flare when approaching flat rooftops or streets at low speed
+        if (in.isFlying && !in.holdFlap && agl < 3.6f && agl > 0.18f && airspeed < 12.5f && out.velY <= 0.4f)
+        {
+            out.landingFlare = true;
+            float flareTargetVy = std::max(-1.65f, -agl * 0.75f);
+            out.velY += (flareTargetVy - out.velY) * std::min(1.0f, 7.5f * stepDt);
+            out.pitch += (-0.18f - out.pitch) * std::min(1.0f, 6.5f * stepDt); // Nose-up talon flare!
+            out.speedMul *= 0.84f;
+        }
+
+        // Coordinated banking roll proportional to steering & airspeed
+        float bankGain = in.isFlying ? (0.46f + 0.18f * std::clamp(normSpd, 0.0f, 1.0f)) : 0.36f;
+        float targetRoll = std::clamp(-in.steerX * bankGain, -0.62f, 0.62f);
+        if (std::fabs(in.steerX) < 0.04f) targetRoll = 0.0f;
+        out.roll += (targetRoll - out.roll) * std::min(1.0f, 5.8f * stepDt);
+
+        if (in.pos.y + out.velY * stepDt <= in.groundY + 0.18f && !in.holdFlap && out.velY <= 1.2f)
+            out.touchdown = true;
+
+        return out;
+    }
+
 }
