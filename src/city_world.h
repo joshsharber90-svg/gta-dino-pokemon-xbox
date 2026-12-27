@@ -31,6 +31,7 @@ enum class StaticMatBucket
     Limestone,
     ResidentialSiding,
     DarkBronzeTower,
+    BrickPaver,
     Count
 };
 
@@ -63,6 +64,9 @@ enum class WorldPropKind
     Hydrant,
     Trashcan,
     Hvac,
+    PlanterBox,
+    PottedPlant,
+    CafeSet,
     Count
 };
 
@@ -159,7 +163,7 @@ private:
     ) const;
 
     GltfModel* GetSpeciesModel(const GameplayState& gp, int speciesIdx);
-    void DrawHeldWeapon(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11ShaderResourceView* fallbackWhite, const XMMATRIX& handWorld, ToolSlot tool, bool shadowPass) const;
+    void DrawHeldWeapon(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11Buffer* boneCB, ID3D11ShaderResourceView* fallbackWhite, const XMMATRIX& handWorld, ToolSlot tool, bool shadowPass) const;
     void DrawTexturedQuad(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11ShaderResourceView* texSRV, ID3D11ShaderResourceView* fallbackWhite, const XMMATRIX& world, const XMFLOAT4& color, float emissiveBoost = 0.0f) const;
     void DrawDetailedVehicle(ID3D11DeviceContext* ctx, ID3D11Buffer* objectCB, ID3D11Buffer* boneCB, ID3D11Buffer* carDamageCB, ID3D11ShaderResourceView* fallbackWhite, const XMFLOAT3& pos, float yaw, float wheelSpin, const XMFLOAT4& bodyColor, bool isPolice, float sirenPhase, bool shadowPass, bool transparentPass = false, VehicleKind kind = VehicleKind::Sedan, float speed = 0.0f, float steer = 0.0f, const WorldVehicle* veh = nullptr) const;
 
@@ -183,6 +187,8 @@ private:
     GltfModel m_playerModel;
     GltfModel m_eggModel;
     GltfModel m_saddleModel;
+    // v3.2.0: real artist-made CC BY 4.0 PBR firearm models (vinish.dev) — 0=Pistol, 1=Shotgun, 2=AssaultRifle, 3=SniperRifle, 4=RocketLauncher
+    GltfModel m_gunModels[5];
     GltfModel m_carModels[12]; // 0=Sedan, 1=Pickup, 2=SUV, 3=SportsCoupe, 4=MuscleCar, 5=Police, 6=Hatchback, 7=Wagon, 8=Van, 9=Minivan, 10=StreetCoupe, 11=OffRoad4x4
     GltfModel m_worldPropModels[static_cast<int>(WorldPropKind::Count)]; // v3.0: Poly Haven CC0 3D trees & urban street props
     std::vector<WorldPropInstance> m_worldProps;

@@ -75,6 +75,7 @@ private:
     ComPtr<ID3D11VertexShader> m_mainVS;
     ComPtr<ID3D11PixelShader>  m_mainPS;
     ComPtr<ID3D11VertexShader> m_shadowVS;
+    ComPtr<ID3D11PixelShader>  m_shadowPS;
     ComPtr<ID3D11VertexShader> m_skyVS;
     ComPtr<ID3D11PixelShader>  m_skyPS;
     ComPtr<ID3D11InputLayout>  m_pbrLayout;
@@ -96,6 +97,9 @@ private:
     bool     m_camInit[4] = {};
     float    m_smoothFov[4] = { 56.0f, 56.0f, 56.0f, 56.0f };
     float    m_smoothSpeed[4] = {};
+    float    m_chaseYaw[4] = {};
+    bool     m_chaseYawInit[4] = {};
+    float    m_lazyOffset[4] = {};
 
     // States & samplers
     ComPtr<ID3D11SamplerState> m_linearWrap;

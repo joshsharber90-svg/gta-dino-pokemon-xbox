@@ -850,6 +850,62 @@ XMMATRIX GltfModel::GetLeftHandWorldMatrix(const XMMATRIX& modelRootWorld) const
     return XMMatrixTranslation(0.016f, -0.201f, 0.172f) * forearmW * modelRootWorld;
 }
 
+bool GltfModel::GetExactJointWorldMatrix(const char* exactName, const XMMATRIX& modelRootWorld, XMMATRIX& outWorld) const
+{
+    auto norm = [](std::string r) {
+        for (char& c : r) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        size_t colon = r.find_last_of(':');
+        if (colon != std::string::npos) r = r.substr(colon + 1);
+        return r;
+    };
+    const std::string key = norm(exactName ? exactName : "");
+    for (const auto& n : m_nodes)
+    {
+        if (norm(n.name) == key)
+        {
+            outWorld = XMLoadFloat4x4(&n.worldMatrix) * modelRootWorld;
+            return true;
+        }
+    }
+    return false;
+}
+
+void GltfModel::ApplyFingerGripCurl(bool rightHand, float amount)
+{
+    // soldier.glb (Mixamo/ReadyPlayerMe rig): finger bones run along local +Y; a POSITIVE local-X
+    // rotation curls the fingertips back toward the palm (+Z of the hand) into a closed grip.
+    const std::string side = rightHand ? "righthand" : "lefthand";
+    bool any = false;
+    for (auto& n : m_nodes)
+    {
+        std::string jn = n.name;
+        for (char& c : jn) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+        size_t colon = jn.find_last_of(':');
+        if (colon != std::string::npos) jn = jn.substr(colon + 1);
+        if (jn.rfind(side, 0) != 0 || jn.size() <= side.size()) continue;
+        const std::string rest = jn.substr(side.size());
+        float ang = 0.0f;
+        const char last = rest.back();
+        if (rest.rfind("thumb", 0) == 0)
+        {
+            if (last == '2') ang = 0.45f;
+            else if (last == '3') ang = 0.55f;
+        }
+        else if (rest.rfind("index", 0) == 0 || rest.rfind("middle", 0) == 0 || rest.rfind("ring", 0) == 0 || rest.rfind("pinky", 0) == 0)
+        {
+            if (last == '1') ang = 0.95f;
+            else if (last == '2') ang = 1.25f;
+            else if (last == '3') ang = 0.95f;
+        }
+        if (ang == 0.0f) continue;
+        XMVECTOR qCur = XMLoadFloat4(&n.animR);
+        XMVECTOR qAdd = XMQuaternionRotationRollPitchYaw(ang * amount, 0.0f, 0.0f);
+        XMStoreFloat4(&n.animR, XMQuaternionNormalize(XMQuaternionMultiply(qAdd, qCur)));
+        any = true;
+    }
+    if (any) ComputeWorldMatrices();
+}
+
 void GltfModel::ComputeWorldMatrices()
 {
     std::function<void(int, const XMMATRIX&)> visit = [&](int idx, const XMMATRIX& parentWorld) {
@@ -1588,10 +1644,17 @@ void GltfModel::Draw(
     DrawBatchesOnly(ctx, objectCB, rootWorld, fallbackWhite, shadowPass, transparentPass, tintMul, surfaceTypeOverride);
 }
 
-void GltfModel::UploadVehiclePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB, float wheelSpin, float steerAngle, float driverDoorAngle) const
+void GltfModel::UploadVehiclePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB, float wheelSpin, float steerAngle, float driverDoorAngle, float rearWheelSpin, float bodyRoll, float bodyPitch, float suspHeave) const
 {
+    const float rSpin = (rearWheelSpin < -1e8f) ? wheelSpin : rearWheelSpin;
     BoneCB bcb = {};
-    XMStoreFloat4x4(&bcb.bones[0], XMMatrixIdentity());
+    // v3.2.0: Apply suspension body roll, pitch & heave ONLY to chassis (bone 0) and door (bone 5)
+    // around the suspension CG (~0.48m), so all 4 tires (bones 1..4) stay 100% flush on the asphalt!
+    XMMATRIX bodySusp = XMMatrixTranslation(0.0f, -0.48f, 0.0f)
+                      * XMMatrixRotationZ(bodyRoll)
+                      * XMMatrixRotationX(bodyPitch)
+                      * XMMatrixTranslation(0.0f, 0.48f + suspHeave, 0.0f);
+    XMStoreFloat4x4(&bcb.bones[0], bodySusp);
     auto makeWheelMat = [](const XMFLOAT3& p, float spin, float steer) {
         return XMMatrixTranslation(-p.x, -p.y, -p.z)
              * XMMatrixRotationX(spin)
@@ -1600,12 +1663,13 @@ void GltfModel::UploadVehiclePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* bon
     };
     XMStoreFloat4x4(&bcb.bones[1], makeWheelMat(m_vehPivots[1], wheelSpin, steerAngle));
     XMStoreFloat4x4(&bcb.bones[2], makeWheelMat(m_vehPivots[2], wheelSpin, steerAngle));
-    XMStoreFloat4x4(&bcb.bones[3], makeWheelMat(m_vehPivots[3], wheelSpin, 0.0f));
-    XMStoreFloat4x4(&bcb.bones[4], makeWheelMat(m_vehPivots[4], wheelSpin, 0.0f));
+    XMStoreFloat4x4(&bcb.bones[3], makeWheelMat(m_vehPivots[3], rSpin, 0.0f));
+    XMStoreFloat4x4(&bcb.bones[4], makeWheelMat(m_vehPivots[4], rSpin, 0.0f));
     const XMFLOAT3& dh = m_vehPivots[5];
     XMMATRIX doorM = XMMatrixTranslation(-dh.x, -dh.y, -dh.z)
                    * XMMatrixRotationY(-driverDoorAngle)
-                   * XMMatrixTranslation(dh.x, dh.y, dh.z);
+                   * XMMatrixTranslation(dh.x, dh.y, dh.z)
+                   * bodySusp;
     XMStoreFloat4x4(&bcb.bones[5], doorM);
     for (size_t i = 6; i < MAX_BONES; ++i)
         XMStoreFloat4x4(&bcb.bones[i], XMMatrixIdentity());
@@ -1623,7 +1687,11 @@ void GltfModel::DrawVehicle(
     const XMFLOAT4& tintMul,
     float wheelSpin,
     float steerAngle,
-    float driverDoorAngle) const
+    float driverDoorAngle,
+    float rearWheelSpin,
+    float bodyRoll,
+    float bodyPitch,
+    float suspHeave) const
 {
     if (!m_batched)
     {
@@ -1631,7 +1699,7 @@ void GltfModel::DrawVehicle(
         return;
     }
     if (m_vehRigReady)
-        UploadVehiclePalette(ctx, boneCB, wheelSpin, steerAngle, driverDoorAngle);
+        UploadVehiclePalette(ctx, boneCB, wheelSpin, steerAngle, driverDoorAngle, rearWheelSpin, bodyRoll, bodyPitch, suspHeave);
     else if (m_batchesUseNodePalette)
         UploadNodePalette(ctx, boneCB);
     DrawBatchesOnly(ctx, objectCB, rootWorld, fallbackWhite, shadowPass, transparentPass, tintMul, 0);
@@ -1696,48 +1764,3 @@ void GltfModel::DrawBatchesOnly(
                     mat->baseColorFactor.y * tintMul.y,
                     mat->baseColorFactor.z * tintMul.z,
                     mat->baseColorFactor.w * tintMul.w
-                };
-            }
-            ocb.pbrFactors = {
-                mat->metallicFactor,
-                mat->roughnessFactor,
-                mat->normalSRV ? 1.0f : 0.0f,
-                m_batchesUseNodePalette ? 1.0f : 0.0f
-            };
-            ocb.texFlags = {
-                mat->baseColorSRV ? 1.0f : 0.0f,
-                mat->roughSRV ? 1.0f : 0.0f,
-                mat->uvScale,
-                mat->emissiveBoost
-            };
-            float surfFlag = (surfaceTypeOverride > 0) ? static_cast<float>(surfaceTypeOverride) : (mat->surfaceType > 0 ? static_cast<float>(mat->surfaceType) : (mat->isGlass ? 1.0f : 0.0f));
-            ocb.extraFlags = {
-                mat->normalFlipY ? 1.0f : 0.0f,
-                surfFlag,
-                mat->alphaCutoff,
-                mat->nightEmissive ? 1.0f : 0.0f
-            };
-            ID3D11ShaderResourceView* srvs[3] = {
-                mat->baseColorSRV ? mat->baseColorSRV.Get() : fallbackWhite,
-                mat->normalSRV ? mat->normalSRV.Get() : fallbackWhite,
-                mat->roughSRV ? mat->roughSRV.Get() : fallbackWhite
-            };
-            ctx->PSSetShaderResources(0, 3, srvs);
-        }
-        else
-        {
-            ocb.baseColorFactor = tintMul;
-            ocb.pbrFactors = { 0.0f, 0.7f, 0.0f, m_batchesUseNodePalette ? 1.0f : 0.0f };
-            ocb.texFlags = { 0.0f, 0.0f, 1.0f, 0.0f };
-            ocb.extraFlags = { 0.0f, static_cast<float>(surfaceTypeOverride), 0.0f, 0.0f };
-            ID3D11ShaderResourceView* srvs[3] = { fallbackWhite, fallbackWhite, fallbackWhite };
-            ctx->PSSetShaderResources(0, 3, srvs);
-        }
-
-        ctx->UpdateSubresource(objectCB, 0, nullptr, &ocb, 0, 0);
-        ID3D11Buffer* vb = b.vb.Get();
-        ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
-        ctx->IASetIndexBuffer(b.ib.Get(), DXGI_FORMAT_R32_UINT, 0);
-        ctx->DrawIndexed(b.indexCount, 0, 0);
-    }
-}

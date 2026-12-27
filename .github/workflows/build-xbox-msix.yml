@@ -28,6 +28,7 @@ jobs:
             @{ src="assets\shaders\pbr.hlsl";  target="vs_5_0"; entry="MainVS";        out="assets\shaders\MainVS.cso" },
             @{ src="assets\shaders\pbr.hlsl";  target="ps_5_0"; entry="MainPS";        out="assets\shaders\MainPS.cso" },
             @{ src="assets\shaders\pbr.hlsl";  target="vs_5_0"; entry="ShadowVS";      out="assets\shaders\ShadowVS.cso" },
+            @{ src="assets\shaders\pbr.hlsl";  target="ps_5_0"; entry="ShadowPS";      out="assets\shaders\ShadowPS.cso" },
             @{ src="assets\shaders\pbr.hlsl";  target="vs_5_0"; entry="SkyVS";         out="assets\shaders\SkyVS.cso" },
             @{ src="assets\shaders\pbr.hlsl";  target="ps_5_0"; entry="SkyPS";         out="assets\shaders\SkyPS.cso" },
             @{ src="assets\shaders\post.hlsl"; target="vs_5_0"; entry="PostVS";        out="assets\shaders\PostVS.cso" },

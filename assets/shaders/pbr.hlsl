@@ -159,6 +159,20 @@ void ApplyCarCrumple(inout float3 localPos, inout float3 localNorm, out float ou
     localNorm = normalize(localNorm + nrmBend);
 }
 
+void ApplyFoliageWind(inout float4 worldP)
+{
+    // Subtle organic breeze on alpha-cutout tree leaf cards (keeps trunks anchored)
+    if (gExtraFlags.z > 0.01f && worldP.y > 1.25f)
+    {
+        float t = gCameraPos.w;
+        float h = saturate((worldP.y - 1.25f) * 0.16f);
+        float sway = sin(t * 1.65f + worldP.x * 0.37f + worldP.z * 0.29f) * 0.065f * h;
+        float gust = cos(t * 2.40f + worldP.z * 0.43f - worldP.x * 0.21f) * 0.035f * h;
+        worldP.x += sway;
+        worldP.z += gust;
+    }
+}
+
 VSOutput MainVS(VSInput input)
 {
     VSOutput o;
@@ -169,6 +183,7 @@ VSOutput MainVS(VSInput input)
     o.dentAmount = dentAmt;
 
     float4 worldP = mul(float4(lp, 1.0f), gWorld);
+    ApplyFoliageWind(worldP);
     o.worldPos      = worldP.xyz;
     o.posH          = mul(worldP, gViewProj);
     o.worldNormal   = normalize(mul(ln, (float3x3)gNormalMatrix));
@@ -179,14 +194,37 @@ VSOutput MainVS(VSInput input)
     return o;
 }
 
-float4 ShadowVS(VSInput input) : SV_POSITION
+struct ShadowVSOut
 {
+    float4 posH : SV_POSITION;
+    float2 uv   : TEXCOORD0;
+};
+
+ShadowVSOut ShadowVS(VSInput input)
+{
+    ShadowVSOut o;
     float3 lp, ln, lt;
     ApplySkinning(input, lp, ln, lt);
     float dummyDent = 0.0f;
     ApplyCarCrumple(lp, ln, dummyDent);
     float4 worldP = mul(float4(lp, 1.0f), gWorld);
-    return mul(worldP, gLightViewProjNear);
+    ApplyFoliageWind(worldP);
+    o.posH = mul(worldP, gLightViewProjNear);
+    o.uv   = input.uv * abs(gTexFlags.z);
+    return o;
+}
+
+void ShadowPS(ShadowVSOut input)
+{
+    // Alpha-tested leaf shadow cutouts so street trees cast crisp dappled shadows on sidewalks!
+    if (gExtraFlags.z > 0.01f)
+    {
+        float a = gBaseColorFactor.a;
+        if (gTexFlags.x > 0.5f)
+            a *= gBaseColorTex.Sample(gLinearWrap, input.uv).a;
+        if (a < gExtraFlags.z)
+            discard;
+    }
 }
 
 static const float PI = 3.14159265359f;
@@ -629,13 +667,79 @@ float4 MainPS(VSOutput input) : SV_TARGET
         float courseSeam = smoothstep(0.92f, 0.98f, frac(input.worldPos.y * 0.95f));
         float3 wallCol = clamp(lerp(albedo, albedo * eraTint * 1.85f, 0.78f) * (1.0f + wallGrain) * (1.0f - courseSeam * 0.14f) + eraTint * 0.10f, 0.10f, 0.82f);
 
-        // Recessed individual architectural windows (ONLY on upper floors above 3.2m!)
+        // Ground-floor recessed parallax storefront display windows (0.55m..2.90m)
+        float shopBayW = 4.2f;
+        float sfx = frac(along / shopBayW);
+        bool inShopGlass = (input.worldPos.y > 0.55f && input.worldPos.y < 2.90f) && (sfx > 0.10f && sfx < 0.90f);
+        bool inShopFrame = (input.worldPos.y > 0.48f && input.worldPos.y < 2.98f) && (sfx > 0.07f && sfx < 0.93f) && !inShopGlass;
+
+        // Recessed individual architectural windows (upper floors above 3.2m)
         float floorH = 3.8f;
         float bayW   = 3.0f;
         float fy = frac(input.worldPos.y / floorH);
         float fx = frac(along / bayW);
         bool inWin  = (input.worldPos.y > 3.2f) && (fx > 0.22f && fx < 0.78f) && (fy > 0.24f && fy < 0.78f);
         bool inSill = (input.worldPos.y > 3.2f) && (fx > 0.18f && fx < 0.82f) && (fy >= 0.18f && fy <= 0.24f);
+
+        if (inShopGlass)
+        {
+            // Lightweight analytical parallax interior-mapping ray-box behind reflective shop glass
+            float shopBayIdx = floor(along / shopBayW);
+            float sHash = Hash21(float2(shopBayIdx + bldId * 19.0f, bldId * 7.3f));
+            float2 uvp = float2((sfx - 0.10f) / 0.80f, (input.worldPos.y - 0.55f) / 2.35f);
+            float3 wallTan = (abs(N.x) > 0.5f) ? float3(0, 0, 1) : float3(1, 0, 0);
+            float3 viewLocal = float3(dot(-V, wallTan), -V.y, max(abs(dot(-V, N)), 0.18f));
+            float roomDepth = 0.85f;
+            float2 tWall = ((step(0.0f, viewLocal.xy) - uvp) / (viewLocal.xy + float2(1e-4f, 1e-4f)));
+            float tBack = roomDepth / viewLocal.z;
+            float tHit = min(min(tWall.x, tWall.y), tBack);
+            float2 hitUV = saturate(uvp + viewLocal.xy * tHit);
+            float3 warmWall = lerp(float3(0.42f, 0.34f, 0.26f), float3(0.32f, 0.36f, 0.40f), sHash);
+            float3 roomCol = warmWall;
+            if (tHit >= tBack - 0.01f)
+            {
+                // Back display wall with warm shelving bands
+                float shelf = smoothstep(0.42f, 0.50f, frac(hitUV.y * 3.5f));
+                roomCol = warmWall * (0.62f + 0.38f * shelf);
+            }
+            else if (tWall.y < tWall.x)
+            {
+                // Ceiling (warm recessed light) or wood/tile floor
+                roomCol = (viewLocal.y > 0.0f)
+                    ? float3(0.68f, 0.60f, 0.46f) * (0.75f + 0.25f * step(0.35f, hitUV.x) * step(hitUV.x, 0.65f))
+                    : float3(0.24f, 0.19f, 0.15f);
+            }
+            else
+            {
+                roomCol = warmWall * 0.78f;
+            }
+            float mullion = step(abs(uvp.x - 0.50f), 0.018f) + step(abs(uvp.y - 0.72f), 0.022f);
+            if (mullion > 0.5f)
+            {
+                albedo = float3(0.11f, 0.12f, 0.13f);
+                metallic = 0.25f;
+                roughness = 0.45f;
+                glassPaneStrength = 0.0f;
+            }
+            else
+            {
+                albedo = roomCol * 0.55f;
+                metallic = 0.05f;
+                roughness = 0.10f;
+                glassPaneStrength = 0.44f;
+                float interiorGlow = 0.16f + 0.42f * saturate(gSkyParams.w) * (1.0f - saturate(gSkyParams.x) * 0.55f);
+                extraEmissive = interiorGlow * (0.70f + 0.30f * sHash);
+                extraEmissiveCol = lerp(float3(1.0f, 0.84f, 0.58f), float3(0.95f, 0.92f, 0.84f), sHash);
+            }
+        }
+        else if (inShopFrame)
+        {
+            albedo = float3(0.12f, 0.13f, 0.14f);
+            metallic = 0.30f;
+            roughness = 0.42f;
+            glassPaneStrength = 0.0f;
+        }
+        else
 
         if (inWin)
         {
@@ -758,17 +862,37 @@ float4 MainPS(VSOutput input) : SV_TARGET
     float3 radiance = gSunColor.rgb * gSunDir.w;
     float3 Lo       = (kD * albedo / PI + spec) * radiance * NdotL * shadow;
 
+    // Backlit sunlight translucency on alpha-cutout tree leaf cards
+    if (gExtraFlags.z > 0.01f)
+    {
+        float backLit = pow(saturate(dot(-V, L)), 2.8f) * (0.35f + 0.65f * shadow);
+        Lo += albedo * radiance * float3(1.12f, 1.05f, 0.62f) * backLit * 0.42f;
+    }
+    // Subtle skin/fabric subsurface wrap lighting on rigged human characters
+    else if (gPbrFactors.w > 0.5f && !isDinoSkin)
+    {
+        float wrapDiff = saturate((dot(N, L) + 0.32f) / 1.32f) - NdotL;
+        Lo += albedo * radiance * max(wrapDiff, 0.0f) * shadow * 0.22f;
+    }
+
     float3 R       = reflect(-V, N);
     float3 skySpec = SampleSkyColor(R);
     float  dayF    = gSkyParams.x;
-    float3 skyUp      = lerp(float3(0.07f, 0.10f, 0.18f), float3(0.45f, 0.62f, 0.88f), dayF);
-    float3 groundDown = lerp(float3(0.04f, 0.05f, 0.07f), float3(0.24f, 0.22f, 0.18f), dayF);
+    // Warm golden direct sunlight contrasted with vibrant cool sky-blue fill in shaded areas + warm brick ground bounce
+    float3 skyUp      = lerp(float3(0.07f, 0.10f, 0.19f), float3(0.42f, 0.64f, 0.96f), dayF);
+    float3 groundDown = lerp(float3(0.04f, 0.05f, 0.07f), float3(0.28f, 0.23f, 0.18f), dayF);
     float3 hemiIrradiance = lerp(groundDown, skyUp, N.y * 0.5f + 0.5f) * gSkyParams.z;
+    // Cool sky tint boost in shadowed crevices so shaded brick/sidewalks look alive instead of flat gray
+    float shadowCool = (1.0f - shadow) * dayF;
+    hemiIrradiance *= lerp(float3(1.0f, 1.0f, 1.0f), float3(0.86f, 0.96f, 1.16f), shadowCool * 0.55f);
+
+    // Subtle ground-contact crevice AO under curbs, planters, cars, and feet
+    float contactAO = (isWaterSurf || isSoftPart) ? 1.0f : lerp(0.80f, 1.0f, smoothstep(0.0f, 0.72f, max(input.worldPos.y, 0.0f)));
 
     float3 F_ibl        = FresnelSchlickRoughness(NdotV, F0, roughness);
     float3 kD_ibl       = (1.0f - F_ibl) * (1.0f - metallic);
     float  specIblScale = (1.0f - roughness) * (1.0f - roughness);
-    float3 ambient      = (kD_ibl * albedo * hemiIrradiance * 0.92f) + (F_ibl * skySpec * specIblScale * 0.45f);
+    float3 ambient      = ((kD_ibl * albedo * hemiIrradiance * 0.95f) + (F_ibl * skySpec * specIblScale * 0.48f)) * contactAO;
 
     // Restrained Fresnel sky reflection ONLY on actual recessed glass window panes — NEVER on roofs or masonry!
     if (glassPaneStrength > 0.01f)

@@ -339,17 +339,24 @@ void GameplayState::InitVehicles()
         { 0.74f, 0.76f, 0.80f, 1.0f },
         { 0.12f, 0.58f, 0.66f, 1.0f }
     };
-    // 1.5x OKC Avenue routes: {-540, -360, -180, 0, 180, 360, 540}
+    // v3.2.0: Dense multi-lane OKC avenue traffic across Downtown, Bricktown, Paycom, Scissortail, Broadway & Classen!
     const std::vector<std::vector<XMFLOAT2>> routes = {
         { { -180, -360 }, {  180, -360 }, {  180,  180 }, { -180,  180 } },
         { { -186,  180 }, {  186,  180 }, {  186, -360 }, { -186, -360 } },
+        { {  -90, -270 }, {   90, -270 }, {   90,   90 }, {  -90,   90 } },
+        { {  -96,   90 }, {   96,   90 }, {   96, -270 }, {  -96, -270 } },
         { { -360, -180 }, {  360, -180 }, {  360,  360 }, { -360,  360 } },
         { {  366,  360 }, { -366,  360 }, { -366, -180 }, {  366, -180 } },
+        { { -270, -270 }, {  270, -270 }, {  270,  270 }, { -270,  270 } },
+        { {  276,  270 }, { -276,  270 }, { -276, -270 }, {  276, -270 } },
         { { -540, -540 }, {  540, -540 }, {  540,  540 }, { -540,  540 } },
         { {  546,  540 }, { -546,  540 }, { -546, -540 }, {  546, -540 } },
         { {    0, -540 }, {    0,  540 }, {  180,  540 }, {  180, -540 } },
+        { {    6,  540 }, {    6, -540 }, { -180, -540 }, { -180,  540 } },
+        { {  180, -360 }, {  360, -360 }, {  360,   90 }, {  180,   90 } }, // Bricktown corridor
+        { { -360, -360 }, {  -90, -360 }, {  -90,  180 }, { -360,  180 } }, // Devon / Myriad / Scissortail loop
     };
-    int count = std::clamp(cfg.trafficCount, 8, 48);
+    int count = std::clamp(std::max(cfg.trafficCount, 72), 16, 96);
     for (int i = 0; i < count; ++i)
     {
         WorldVehicle v;
@@ -387,14 +394,20 @@ void GameplayState::InitVehicles()
         vehicles.push_back(std::move(v));
     }
     // Parked stealable cars around 1.5x OKC (right near spawn, WD Distributing, Paycom, Bricktown, Auto Alley, Devon)
+    // v3.2.0: Dense roadside curb & parking-lot cars across Downtown, Bricktown, Paycom, Scissortail, Auto Alley & WD Distributing
     const XMFLOAT3 parkedSpots[] = {
-        {  -20.0f, 0.0f, -195.0f }, // Near spawn on Sheridan Ave
-        {   42.0f, 0.0f,  532.0f }, // WD Distributing parking lot
-        {   78.0f, 0.0f,  532.0f }, // WD Distributing service truck
-        {  -24.0f, 0.0f,   18.0f }, // Parked OKC Police Cruiser near Paycom Center!
-        {  345.0f, 0.0f, -118.0f }, // Bricktown curb
-        {   28.0f, 0.0f, -592.0f }, // Automobile Alley
-        { -348.0f, 0.0f, -390.0f }, // Devon Tower curb
+        {  -20.0f, 0.0f, -195.0f }, {  -32.0f, 0.0f, -195.0f }, {   18.0f, 0.0f, -195.0f }, // Sheridan Ave curbs
+        {   42.0f, 0.0f,  532.0f }, {   54.0f, 0.0f,  532.0f }, {   78.0f, 0.0f,  532.0f }, // WD Distributing lot
+        {  -24.0f, 0.0f,   18.0f }, {  -38.0f, 0.0f,   18.0f }, {  -52.0f, 0.0f,   18.0f }, // Paycom Center & Police Cruiser
+        {  345.0f, 0.0f, -118.0f }, {  345.0f, 0.0f, -104.0f }, {  345.0f, 0.0f,  -88.0f }, // Bricktown east curb
+        {  215.0f, 0.0f,  -82.0f }, {  228.0f, 0.0f,  -82.0f }, {  242.0f, 0.0f,  -82.0f }, // Bricktown Sheridan Ave
+        {   28.0f, 0.0f, -592.0f }, {   28.0f, 0.0f, -578.0f }, {   28.0f, 0.0f, -564.0f }, // Automobile Alley
+        { -348.0f, 0.0f, -390.0f }, { -348.0f, 0.0f, -374.0f }, { -348.0f, 0.0f, -358.0f }, // Devon Tower curb
+        { -135.0f, 0.0f, -172.0f }, { -120.0f, 0.0f, -172.0f }, { -105.0f, 0.0f, -172.0f }, // Main St Downtown
+        {   12.0f, 0.0f, -102.0f }, {   12.0f, 0.0f, -118.0f }, {   12.0f, 0.0f, -134.0f }, // Broadway Ave
+        { -188.0f, 0.0f,  102.0f }, { -188.0f, 0.0f,  118.0f }, { -188.0f, 0.0f,  134.0f }, // Scissortail Park curb
+        { -282.0f, 0.0f, -172.0f }, { -268.0f, 0.0f, -172.0f }, {  102.0f, 0.0f,  -82.0f }, // Myriad Gardens & Reno
+        {  102.0f, 0.0f,  -66.0f }, {  102.0f, 0.0f,  -50.0f }, {  -78.0f, 0.0f,  -82.0f }, // Reno Ave / Downtown core
     };
     for (size_t i = 0; i < sizeof(parkedSpots)/sizeof(parkedSpots[0]); ++i)
     {
@@ -1428,6 +1441,8 @@ void GameplayState::TriggerRpgExplosion(const XMFLOAT3& pos, const XMFLOAT3& nor
             ped.velX += nx * 16.0f * falloff;
             ped.velZ += nz * 16.0f * falloff;
             SpawnBloodBurst(ped.pos, 6);
+            ped.velY = 3.8f + 3.2f * falloff;
+            ped.knockPitch = 1.50f;
             if (ped.hp <= 0.0f)
             {
                 ped.state = PedState::KnockedOut;
@@ -1437,7 +1452,9 @@ void GameplayState::TriggerRpgExplosion(const XMFLOAT3& pos, const XMFLOAT3& nor
             }
             else
             {
-                ped.state = PedState::Flee;
+                // v3.2.0: Surviving pedestrians are visibly knocked back & flat to the ground before recovering!
+                ped.state = PedState::KnockedDown;
+                ped.knockdownTimer = 3.4f + 1.8f * falloff;
                 ped.targetPlayerIdx = ownerPlayerIdx;
                 ped.stateTimer = 14.0f;
             }
@@ -1460,10 +1477,72 @@ void GameplayState::TriggerRpgExplosion(const XMFLOAT3& pos, const XMFLOAT3& nor
         float d = physics::Dist2D(wd.pos, pos);
         if (d < blastR)
         {
-            wd.hp -= 160.0f * (1.0f - (d / blastR) * 0.6f);
+            float falloff = 1.0f - (d / blastR) * 0.55f;
+            wd.hp -= 165.0f * falloff;
+            wd.hitFlashTimer = 0.30f;
+            wd.staggerTimer = 0.55f;
             wd.aggro = true;
-            if (wd.hp <= 0.0f) { wd.respawnTimer = 45.0f; wd.aggro = false; }
+            SpawnBloodBurst({ wd.pos.x, wd.pos.y + 1.2f, wd.pos.z }, 8);
+            if (wd.hp <= 0.0f)
+            {
+                wd.respawnTimer = 45.0f;
+                wd.aggro = false;
+                if (owner)
+                {
+                    owner->coins += 65;
+                    AwardXp(*owner, 70, audio);
+                    owner->toastText = "Defeated wild " + species[wd.speciesIdx].name + "! +65 Coins";
+                    owner->toastTimer = 3.0f;
+                }
+            }
         }
+    }
+    // v3.2.0: Explosions visibly damage, crumple, shove & wreck vehicles within blast radius!
+    for (auto& v : vehicles)
+    {
+        float d = physics::Dist2D(v.pos, pos);
+        if (d < blastR)
+        {
+            float falloff = 1.0f - (d / blastR) * 0.60f;
+            float nx = (d > 0.1f) ? (v.pos.x - pos.x) / d : 1.0f;
+            float nz = (d > 0.1f) ? (v.pos.z - pos.z) / d : 0.0f;
+            XMFLOAT3 hitPt = { v.pos.x - nx * v.halfW * 0.8f, v.pos.y + 0.85f, v.pos.z - nz * v.halfL * 0.5f };
+            ApplyVehiclePressurePointImpact(v, hitPt, { nx * 12.0f * falloff, nz * 12.0f * falloff }, 18.0f * falloff, 1.8f, audio);
+            v.hp = std::max(0.0f, v.hp - 145.0f * falloff);
+            v.shoveVelX += nx * 11.0f * falloff;
+            v.shoveVelZ += nz * 11.0f * falloff;
+            v.smokeTimer = std::max(v.smokeTimer, 8.0f);
+            v.smokeLevel = std::max(v.smokeLevel, 0.75f);
+            if (v.hp <= 0.0f && !v.wrecked)
+            {
+                v.wrecked = true;
+                v.onFire = true;
+                v.fireStage = 3;
+                v.fireTimer = 14.0f;
+                v.burnTimer = 22.0f;
+            }
+            else if (v.hp < v.maxHp * 0.45f)
+            {
+                v.onFire = true;
+                v.fireStage = std::max(v.fireStage, 2);
+                v.fireTimer = std::max(v.fireTimer, 8.0f);
+            }
+            if (owner && !owner->inArenaZone) AddWantedHeat(*owner, 45.0f, audio);
+        }
+    }
+    // v3.2.0: Explosions damage nearby trees/rocks and knock down street props!
+    for (auto& r : resources)
+    {
+        if (r.remaining > 0 && physics::Dist2D(r.pos, pos) < blastR * 0.85f)
+        {
+            r.shakeTimer = 0.55f;
+            r.remaining = std::max(0, r.remaining - 2);
+            if (r.remaining <= 0) { r.respawnTimer = 45.0f; r.falling = !r.isMineral; r.fallYaw = std::atan2(r.pos.x - pos.x, r.pos.z - pos.z); }
+        }
+    }
+    if (knockedProps.size() < 96)
+    {
+        knockedProps.push_back({ pos, std::atan2(normal.x, normal.z), 1.45f });
     }
     if (owner && owner->arenaActive)
     {
@@ -1911,19 +1990,34 @@ void GameplayState::AddWantedHeat(PlayerState& p, float heat, AudioEngine& audio
     if (p.inArenaZone || p.arenaActive || p.inInteriorSlot >= 0) return;
     if (p.wantedStars == 0)
     {
-        bool witnessed = false;
-        for (const auto& pu : policeUnits)
-            if (pu.hp > 0.0f && physics::Dist2D(pu.pos, p.pos) <= 45.0f) { witnessed = true; break; }
+        float copSenseR = (heat >= 35.0f) ? 95.0f : 65.0f;
+        float pedSenseR = (heat >= 35.0f) ? 62.0f : 42.0f;
+        bool witnessed = (heat >= 50.0f); // Explosions & cop attacks always trigger dispatch
+        if (!witnessed)
+        {
+            for (const auto& pu : policeUnits)
+                if (pu.hp > 0.0f && physics::Dist2D(pu.pos, p.pos) <= copSenseR) { witnessed = true; break; }
+        }
         if (!witnessed)
         {
             for (const auto& ped : pedestrians)
-                if (ped.state != PedState::KnockedOut && ped.insideTimer <= 0.0f && physics::Dist2D(ped.pos, p.pos) <= 30.0f) { witnessed = true; break; }
+                if (ped.state != PedState::KnockedOut && ped.insideTimer <= 0.0f && physics::Dist2D(ped.pos, p.pos) <= pedSenseR) { witnessed = true; break; }
         }
         if (!witnessed) return;
     }
+    // v3.2.0 FIX: derive star heat caps directly from cfg.wantedStar1Heat..wantedStar5Heat
+    // (previously hardcoded 38/88 < wantedStar1Heat=90, permanently blocking 1-star pursuits!).
+    const float starCaps[6] = {
+        0.0f,
+        cfg.wantedStar1Heat + 20.0f,
+        cfg.wantedStar2Heat + 25.0f,
+        cfg.wantedStar3Heat + 30.0f,
+        cfg.wantedStar4Heat + 35.0f,
+        std::max(cfg.wantedStar5Heat + 40.0f, 520.0f)
+    };
     int maxAllowedStars = (p.wantedStars == 0) ? ((heat >= 75.0f) ? 2 : 1) : std::min(5, p.wantedStars + 1);
-    static const float kStarCapsHeat[6] = { 0.0f, 38.0f, 88.0f, 155.0f, 240.0f, 450.0f };
-    p.wantedHeat = std::clamp(std::min(p.wantedHeat + std::min(heat, 55.0f), kStarCapsHeat[maxAllowedStars]), 0.0f, 500.0f);
+    float gain = (p.wantedStars == 0 && heat >= 30.0f) ? std::max(heat, cfg.wantedStar1Heat + 4.0f) : std::min(heat, 115.0f);
+    p.wantedHeat = std::clamp(std::min(p.wantedHeat + gain, starCaps[maxAllowedStars]), 0.0f, 550.0f);
     p.wantedDecayTimer = 0.0f;
     if (p.wantedStars >= 1 && heat >= 35.0f) p.lethalAuthorized = true;
     int newStars = std::min(maxAllowedStars, ComputeStarsFromHeat(p.wantedHeat));
@@ -1942,20 +2036,29 @@ void GameplayState::AddWantedHeat(PlayerState& p, float heat, AudioEngine& audio
 void GameplayState::InitPedestrians()
 {
     pedestrians.clear();
+    // v3.2.0: Dense, bustling OKC pedestrian population across 16 key districts & intersections!
     static const XMFLOAT2 kDistricts[] = {
-        {    0.0f, -140.0f }, // Downtown OKC Plaza
+        {    0.0f, -140.0f }, // Downtown OKC Plaza (Main & Broadway)
+        {  -45.0f, -165.0f }, // Sheridan Ave Downtown Sidewalks
+        {   45.0f, -130.0f }, // Reno Ave & Broadway
         { -145.0f, -240.0f }, // BOK Park Plaza / Robinson Ave
         { -295.0f, -155.0f }, // Myriad Botanical Gardens
         {  -45.0f,   45.0f }, // Paycom Center Plaza
-        { -195.0f,  140.0f }, // Scissortail Park
-        {  230.0f,  -60.0f }, // Bricktown
-        {   10.0f, -385.0f }, // Automobile Alley
+        {  -15.0f,   18.0f }, // Paycom South / Reno Intersection
+        { -195.0f,  140.0f }, // Scissortail Park Promenade
+        { -155.0f,  125.0f }, // Scissortail East Lawn & Sidewalk
+        {  230.0f,  -60.0f }, // Bricktown Canal & Storefronts
+        {  275.0f,  -95.0f }, // Bricktown Entertainment Plaza
+        {   10.0f, -385.0f }, // Automobile Alley / N Broadway
+        {  -95.0f, -340.0f }, // Midtown / Classen Sidewalks
+        { -235.0f, -280.0f }, // Devon Tower / Arts District
+        {  145.0f, -220.0f }, // Deep Deuce Sidewalks
         {   40.0f,  375.0f }, // 807 SE 83rd St (WD Distributing)
     };
-    const int nPeds = std::clamp(cfg.pedestrianCount, 24, 200);
+    const int nPeds = std::clamp(std::max(cfg.pedestrianCount, 280), 48, 360);
     for (int i = 0; i < nPeds; ++i)
     {
-        const XMFLOAT2& dc = kDistricts[i % 8];
+        const XMFLOAT2& dc = kDistricts[i % 16];
         float ox = static_cast<float>((i * 37) % 52) - 26.0f;
         float oz = static_cast<float>((i * 53) % 52) - 26.0f;
         float half = 16.0f + (i % 4) * 6.0f;
@@ -2726,7 +2829,25 @@ void GameplayState::UpdateWorldGameplay(
             if (pu.targetPlayerIdx == pi)
             {
                 ++existing;
-                if (physics::Dist2D(pu.pos, p.pos) < 46.0f) anyClose = true;
+                float pd = physics::Dist2D(pu.pos, p.pos);
+                if (pd < (pu.isCruiser ? 68.0f : 52.0f))
+                {
+                    // Check building line-of-sight so ducking behind OKC blocks lets players break pursuit!
+                    bool blocked = false;
+                    const int steps = 6;
+                    for (int s = 1; s < steps && !blocked; ++s)
+                    {
+                        float f = static_cast<float>(s) / static_cast<float>(steps);
+                        float sx = pu.pos.x + (p.pos.x - pu.pos.x) * f;
+                        float sz = pu.pos.z + (p.pos.z - pu.pos.z) * f;
+                        for (const auto& ab : colliders)
+                        {
+                            if (ab.maxPt.y > 2.2f && sx > ab.minPt.x && sx < ab.maxPt.x && sz > ab.minPt.z && sz < ab.maxPt.z)
+                            { blocked = true; break; }
+                        }
+                    }
+                    if (!blocked || pd < 18.0f) anyClose = true;
+                }
             }
         }
 
@@ -2742,7 +2863,7 @@ void GameplayState::UpdateWorldGameplay(
             pu.isCruiser = (existing % 2 == 0) || (p.wantedStars >= 3);
             pu.aimTimer = 1.1f;
             pu.burstLeft = 2;
-            static const float kRoadCoords[7] = { -540.0f, -360.0f, -180.0f, 0.0f, 180.0f, 360.0f, 540.0f };
+            static const float kRoadCoords[15] = { -720.0f, -630.0f, -540.0f, -450.0f, -360.0f, -270.0f, -180.0f, -90.0f, 0.0f, 90.0f, 180.0f, 270.0f, 360.0f, 450.0f, 540.0f };
             float ang = static_cast<float>(existing) * 1.57f + totalTime * 0.25f;
             float dist = 95.0f + static_cast<float>((existing * 19) % 36); // 95..130m out of immediate sight!
             float sx = std::clamp(p.pos.x + std::cos(ang) * dist, -cfg.cityGridHalfExtent + 16.0f, cfg.cityGridHalfExtent - 16.0f);
@@ -2823,7 +2944,7 @@ void GameplayState::UpdateWorldGameplay(
         {
             for (int pi = 0; pi < activePlayers; ++pi)
             {
-                if (players[pi].wantedStars > 0 && physics::Dist2D(pu.pos, players[pi].pos) < 85.0f)
+                if (players[pi].wantedStars > 0 && physics::Dist2D(pu.pos, players[pi].pos) < 145.0f)
                 { pu.isPatrolling = false; pu.targetPlayerIdx = pi; break; }
             }
             if (pu.isPatrolling)
@@ -2855,21 +2976,60 @@ void GameplayState::UpdateWorldGameplay(
         float stopDist = pu.isCruiser ? 8.5f : (tp.wantedStars >= 2 ? 14.0f : 2.6f);
         pu.moveSpeed = 0.0f;
         XMFLOAT3 puOldPos = pu.pos;
+        float puRad = pu.isCruiser ? 1.95f : 0.65f;
         if (dist > stopDist)
         {
-            float spd = pu.isCruiser ? (24.0f + tp.wantedStars * 1.1f) : std::min(7.6f, cfg.policeChaseSpeed * (0.95f + tp.wantedStars * 0.03f));
+            float spd = pu.isCruiser ? (24.0f + tp.wantedStars * 1.2f) : std::min(7.8f, std::max(cfg.policeChaseSpeed, 6.2f) * (0.98f + tp.wantedStars * 0.04f));
             float step = std::min(dist - stopDist, spd * dt);
-            pu.pos.x += (dx / dist) * step;
-            pu.pos.z += (dz / dist) * step;
-            pu.yaw = std::atan2(dx, dz);
+            // v3.2.0: Obstacle-avoiding multi-ray steering around building colliders so officers & cruisers never get stuck on walls
+            float baseYaw = std::atan2(dx, dz);
+            float probeDist = pu.isCruiser ? 5.5f : 2.6f;
+            static const float kProbeOffs[7] = { 0.0f, 0.55f, -0.55f, 1.10f, -1.10f, 1.65f, -1.65f };
+            float steerYaw = baseYaw;
+            auto pathClear = [&](float testYaw) {
+                float tx = pu.pos.x + std::sin(testYaw) * probeDist;
+                float tz = pu.pos.z + std::cos(testYaw) * probeDist;
+                for (const auto& ab : colliders)
+                {
+                    if (ab.maxPt.y < 1.0f) continue;
+                    if (tx + puRad > ab.minPt.x && tx - puRad < ab.maxPt.x && tz + puRad > ab.minPt.z && tz - puRad < ab.maxPt.z)
+                        return false;
+                }
+                return true;
+            };
+            for (float off : kProbeOffs)
+            {
+                if (pathClear(baseYaw + off)) { steerYaw = baseYaw + off; break; }
+            }
+            pu.pos.x += std::sin(steerYaw) * step;
+            pu.pos.z += std::cos(steerYaw) * step;
+            pu.yaw = steerYaw;
             pu.moveSpeed = spd;
             pu.animTime += step / 1.55f;
         }
         else
         {
             pu.yaw = std::atan2(dx, dz);
+            // v3.2.0: Cruisers dispatch a foot officer when pulling up close to the suspect!
+            if (pu.isCruiser && !pu.dispatchedOfficer && static_cast<int>(policeUnits.size()) < cfg.policeMaxUnits * 2)
+            {
+                pu.dispatchedOfficer = true;
+                PoliceUnit foot;
+                foot.isCruiser = false;
+                foot.isPatrolling = false;
+                foot.targetPlayerIdx = pu.targetPlayerIdx;
+                float sideX = std::cos(pu.yaw) * 2.4f;
+                float sideZ = -std::sin(pu.yaw) * 2.4f;
+                foot.pos = { pu.pos.x + sideX, pu.pos.y, pu.pos.z + sideZ };
+                physics::ResolveCircleVsAABBs(foot.pos, 0.65f, colliders);
+                foot.yaw = pu.yaw;
+                foot.hp = 85.0f;
+                foot.aimTimer = 0.9f;
+                foot.burstLeft = 2;
+                policeUnits.push_back(foot);
+            }
         }
-        physics::ResolveSweptCircleVsAABBs(puOldPos, pu.pos, pu.isCruiser ? 1.95f : 0.65f, colliders);
+        physics::ResolveSweptCircleVsAABBs(puOldPos, pu.pos, puRad, colliders);
 
         if (tp.wantedStars == 1 && !pu.isCruiser && dist < 4.0f && tp.pos.y < 3.0f)
         {
@@ -2991,13 +3151,54 @@ void GameplayState::UpdateWorldGameplay(
     // 4b. GTA 5 Pedestrian AI (walk, panic flee, tough fight-back, KO + coin drops, ground-stride sync)
     for (auto& ped : pedestrians)
     {
+        // v3.2.0 60-FPS optimization: skip AI & collision on distant walking pedestrians (>140m from all players)
+        if (ped.state == PedState::Walk)
+        {
+            bool nearAnyP = false;
+            for (int pi = 0; pi < activePlayers; ++pi)
+                if (physics::Dist2D(ped.pos, players[pi].pos) < 140.0f) { nearAnyP = true; break; }
+            if (!nearAnyP) continue;
+        }
         if (ped.hitFlashTimer > 0.0f) ped.hitFlashTimer -= dt;
         if (ped.attackCooldown > 0.0f) ped.attackCooldown -= dt;
         if (ped.state == PedState::KnockedOut)
         {
+            ped.pos.x += ped.velX * dt;
+            ped.pos.z += ped.velZ * dt;
+            float kd = std::max(0.0f, 1.0f - 5.5f * dt);
+            ped.velX *= kd; ped.velZ *= kd;
+            if (ped.velY > 0.0f || ped.pos.y > HumanSupportY(ped.pos, 0.45f, colliders) + 0.02f)
+            {
+                ped.velY -= 16.0f * dt;
+                ped.pos.y = std::max(HumanSupportY(ped.pos, 0.45f, colliders), ped.pos.y + ped.velY * dt);
+            }
             ped.moveSpeed = 0.0f;
+            ped.knockPitch = 1.52f;
             ped.koTimer -= dt;
-            if (ped.koTimer <= 0.0f) { ped.state = PedState::Walk; ped.hp = ped.maxHp; }
+            if (ped.koTimer <= 0.0f) { ped.state = PedState::Walk; ped.hp = ped.maxHp; ped.knockPitch = 0.0f; }
+            continue;
+        }
+        if (ped.state == PedState::KnockedDown)
+        {
+            // v3.2.0: Explosion blast knockdown — fly outward, hit ground, slide flat, then get up and flee!
+            ped.pos.x += ped.velX * dt;
+            ped.pos.z += ped.velZ * dt;
+            float kd = std::max(0.0f, 1.0f - 4.2f * dt);
+            ped.velX *= kd; ped.velZ *= kd;
+            float gndY = HumanSupportY(ped.pos, 0.45f, colliders);
+            ped.velY -= 16.5f * dt;
+            ped.pos.y += ped.velY * dt;
+            if (ped.pos.y <= gndY) { ped.pos.y = gndY; ped.velY = 0.0f; }
+            physics::ResolveCircleVsAABBs(ped.pos, 0.55f, colliders);
+            ped.moveSpeed = 0.0f;
+            ped.knockdownTimer -= dt;
+            ped.knockPitch = (ped.knockdownTimer > 0.6f) ? 1.52f : (1.52f * std::max(0.0f, ped.knockdownTimer / 0.6f));
+            if (ped.knockdownTimer <= 0.0f)
+            {
+                ped.knockPitch = 0.0f;
+                ped.state = PedState::Flee;
+                ped.stateTimer = 12.0f;
+            }
             continue;
         }
         if (ped.celebGreetCooldown > 0.0f) ped.celebGreetCooldown = std::max(0.0f, ped.celebGreetCooldown - dt);
@@ -3067,7 +3268,7 @@ void GameplayState::UpdateWorldGameplay(
                 ped.pos.z += (dz / d) * step;
                 ped.yaw = std::atan2(dx, dz);
                 ped.moveSpeed = ped.speed;
-                ped.animTime += step / 1.35f;
+                ped.animTime += step / std::max(0.95f, ped.gaitStride);
             }
         }
         physics::ResolveCircleVsAABBs(ped.pos, 0.55f, colliders);
@@ -3200,10 +3401,20 @@ void GameplayState::UpdateWorldGameplay(
             }
             if (!hit)
             {
+                for (const auto& v : vehicles)
+                {
+                    if (nextPos.y <= v.pos.y + 2.2f && physics::Dist2D(nextPos, v.pos) < std::max(v.halfW, v.halfL) + 0.55f)
+                    { hit = true; break; }
+                }
+            }
+            if (!hit)
+            {
                 for (const auto& pu : policeUnits)
                     if (pu.hp > 0.0f && physics::Dist2D(nextPos, pu.pos) < 2.4f) { hit = true; break; }
                 for (const auto& wd : wildDinos)
-                    if (!wd.tamed && wd.respawnTimer <= 0.0f && physics::Dist2D(nextPos, wd.pos) < 3.0f) { hit = true; break; }
+                    if (!wd.tamed && wd.respawnTimer <= 0.0f && physics::Dist2D(nextPos, wd.pos) < (GetDinoBodyRadius(wd.speciesIdx, 2) + 1.2f)) { hit = true; break; }
+                for (const auto& ped : pedestrians)
+                    if (ped.state != PedState::KnockedOut && physics::Dist2D(nextPos, ped.pos) < 1.3f && nextPos.y < ped.pos.y + 2.0f) { hit = true; break; }
             }
             if (hit || bt.life <= 0.05f)
             {
@@ -5494,106 +5705,267 @@ void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
         default: break;
         }
 
-        // 1. Hit nearby police units (gradual heat!)
-        for (auto& pu : policeUnits)
-        {
-            if (pu.hp > 0.0f && physics::Dist2D(p.pos, pu.pos) < reach)
+        // v3.2.0: True 3D aim-ray closest-hit raycast for firearms (fixes guns never reaching dinosaurs,
+        // vehicles, buildings, or world props because an off-axis pedestrian returned early!).
+        float rayOriginY = p.pos.y + (p.ridingDinoIdx >= 0 ? (GetDinoEffectiveHeight(p.dinos[p.ridingDinoIdx]) * 0.72f + 1.25f) : 1.48f);
+        XMFLOAT3 rOrig = { p.pos.x, rayOriginY, p.pos.z };
+        float rdx = p.aimHitPoint.x - rOrig.x;
+        float rdy = p.aimHitPoint.y - rOrig.y;
+        float rdz = p.aimHitPoint.z - rOrig.z;
+        float rLen = std::sqrt(rdx * rdx + rdy * rdy + rdz * rdz);
+        if (rLen < 0.1f) { rdx = std::sin(p.camYaw); rdy = -std::sin(p.camPitch); rdz = std::cos(p.camYaw); rLen = 1.0f; }
+        rdx /= rLen; rdy /= rLen; rdz /= rLen;
+
+        auto rayCylinderHit = [&](const XMFLOAT3& c, float rad, float height, float maxD, float& outT) -> bool {
+            if (magIdx < 0)
             {
-                pu.hp -= dmg;
-                pu.hitFlashTimer = 0.25f;
-                SpawnBloodBurst(pu.pos, 6);
-                audio.Play(SfxId::BattleHit, 0.85f, 1.0f);
-                AddWantedHeat(p, 55.0f, audio);
-                if (pu.hp <= 0.0f)
-                {
-                    AwardXp(p, 45, audio);
-                    p.toastText = pu.isCruiser ? "Disabled Police Cruiser! (+45 XP)" : "Took down Police Officer! (+45 XP)";
-                    p.toastTimer = 2.5f;
-                }
-                return;
+                float d2 = physics::Dist2D(p.pos, c);
+                if (d2 < maxD) { outT = d2; return true; }
+                return false;
+            }
+            float ox = c.x - rOrig.x, oz = c.z - rOrig.z;
+            float horizLen = std::max(0.001f, std::sqrt(rdx * rdx + rdz * rdz));
+            float proj = (ox * rdx + oz * rdz) / horizLen;
+            if (proj < 0.2f || proj > maxD) return false;
+            float px = rOrig.x + rdx * (proj / horizLen);
+            float py = rOrig.y + rdy * (proj / horizLen);
+            float pz = rOrig.z + rdz * (proj / horizLen);
+            float d2 = std::sqrt((px - c.x) * (px - c.x) + (pz - c.z) * (pz - c.z));
+            if (d2 <= rad && py >= c.y - 0.5f && py <= c.y + height + 0.65f)
+            {
+                outT = proj / horizLen;
+                return true;
+            }
+            return false;
+        };
+
+        enum class HitKind { None, Dino, Police, Ped, Player, Vehicle, Building, Resource };
+        HitKind bestKind = HitKind::None;
+        int bestIdx = -1;
+        float bestT = reach;
+        XMFLOAT3 bestPt = p.aimHitPoint;
+        XMFLOAT3 bestNrm = { -rdx, 0.2f, -rdz };
+
+        // A. Wild Dinosaurs (accurate species radius & height capsule)
+        for (size_t wi = 0; wi < wildDinos.size(); ++wi)
+        {
+            const auto& wd = wildDinos[wi];
+            if (wd.tamed || wd.respawnTimer > 0.0f) continue;
+            float dRad = std::max(1.35f, GetDinoBodyRadius(wd.speciesIdx, 2) * 1.15f);
+            float dH = (wd.speciesIdx >= 0 && wd.speciesIdx < static_cast<int>(species.size())) ? std::max(1.8f, species[wd.speciesIdx].targetHeight * 1.1f) : 2.6f;
+            float tHit = 0.0f;
+            if (rayCylinderHit(wd.pos, dRad, dH, bestT, tHit))
+            {
+                bestT = tHit; bestKind = HitKind::Dino; bestIdx = static_cast<int>(wi);
+                bestPt = { rOrig.x + rdx * tHit, rOrig.y + rdy * tHit, rOrig.z + rdz * tHit };
             }
         }
-
-        // 1b. GTA 5 Pedestrian combat (hit reactions, flee vs fight-back, KO + coin drops!)
-        for (auto& ped : pedestrians)
+        // B. Police Units
+        for (size_t piU = 0; piU < policeUnits.size(); ++piU)
         {
+            const auto& pu = policeUnits[piU];
+            if (pu.hp <= 0.0f) continue;
+            float tHit = 0.0f;
+            if (rayCylinderHit(pu.pos, pu.isCruiser ? 2.1f : 0.95f, pu.isCruiser ? 2.0f : 2.0f, bestT, tHit))
+            {
+                bestT = tHit; bestKind = HitKind::Police; bestIdx = static_cast<int>(piU);
+                bestPt = { rOrig.x + rdx * tHit, rOrig.y + rdy * tHit, rOrig.z + rdz * tHit };
+            }
+        }
+        // C. Pedestrians
+        for (size_t peI = 0; peI < pedestrians.size(); ++peI)
+        {
+            const auto& ped = pedestrians[peI];
             if (ped.state == PedState::KnockedOut) continue;
-            if (physics::Dist2D(p.pos, ped.pos) < reach)
+            float tHit = 0.0f;
+            if (rayCylinderHit(ped.pos, 0.85f, 1.95f, bestT, tHit))
             {
-                ped.hp -= dmg;
-                ped.hitFlashTimer = 0.35f;
-                ped.targetPlayerIdx = p.playerIndex;
-                float dx = ped.pos.x - p.pos.x;
-                float dz = ped.pos.z - p.pos.z;
-                float dl = std::max(0.1f, std::sqrt(dx * dx + dz * dz));
-                ped.velX = (dx / dl) * 7.5f;
-                ped.velZ = (dz / dl) * 7.5f;
-                SpawnBloodBurst(ped.pos, 6);
-                audio.Play(SfxId::BattleHit, 0.72f, 1.05f);
-                AddWantedHeat(p, 35.0f, audio);
-                if (ped.hp <= 0.0f)
-                {
-                    ped.state = PedState::KnockedOut;
-                    ped.koTimer = 30.0f;
-                    cashPickups.push_back({ { ped.pos.x, 0.35f, ped.pos.z }, 20, false, false });
-                    p.toastText = "KNOCKED OUT PEDESTRIAN! (Dropped Cash)";
-                    p.toastTimer = 2.0f;
-                }
-                else
-                {
-                    ped.state = ped.tough ? PedState::Fight : PedState::Flee;
-                    ped.stateTimer = 14.0f;
-                }
-                return;
+                bestT = tHit; bestKind = HitKind::Ped; bestIdx = static_cast<int>(peI);
+                bestPt = { rOrig.x + rdx * tHit, rOrig.y + rdy * tHit, rOrig.z + rdz * tHit };
             }
         }
-
-        // 2. Free-roam PvP against other players outside Arena (raises wanted level!)
+        // D. PvP Players outside Arena
         if (!p.inArenaZone)
         {
             for (int oi = 0; oi < MAX_LOCAL_PLAYERS; ++oi)
             {
-                PlayerState& o = players[oi];
-                if (&o == &p || o.inArenaZone) continue;
-                if (physics::Dist2D(p.pos, o.pos) < reach)
+                if (&players[oi] == &p || players[oi].inArenaZone) continue;
+                float tHit = 0.0f;
+                if (rayCylinderHit(players[oi].pos, 0.95f, 2.0f, bestT, tHit))
                 {
-                    o.hp = std::max(10.0f, o.hp - dmg * 0.65f);
-                    o.toastText = "Attacked by P" + std::to_string(p.playerIndex + 1) + "!";
-                    o.toastTimer = 1.8f;
-                    audio.Play(SfxId::BattleHit, 0.8f, 1.05f);
-                    AddWantedHeat(p, 1.0f, audio);
-                    return;
+                    bestT = tHit; bestKind = HitKind::Player; bestIdx = oi;
+                    bestPt = { rOrig.x + rdx * tHit, rOrig.y + rdy * tHit, rOrig.z + rdz * tHit };
+                }
+            }
+        }
+        // E. Vehicles (firearms deal real HP damage, crumple denting, sparks/fire, and explosive wreck!)
+        if (magIdx >= 0)
+        {
+            for (size_t vi = 0; vi < vehicles.size(); ++vi)
+            {
+                const auto& v = vehicles[vi];
+                if (v.driverPlayerIdx == p.playerIndex) continue;
+                float tHit = 0.0f;
+                if (rayCylinderHit(v.pos, std::max(v.halfW, v.halfL) + 0.25f, 2.1f, bestT, tHit))
+                {
+                    bestT = tHit; bestKind = HitKind::Vehicle; bestIdx = static_cast<int>(vi);
+                    bestPt = { rOrig.x + rdx * tHit, rOrig.y + rdy * tHit, rOrig.z + rdz * tHit };
+                }
+            }
+            // F. Destructible Buildings (guns chip & damage walls, spawning sparks, dust & scorch/breach!)
+            for (size_t bi = 0; bi < destructibleBuildings.size(); ++bi)
+            {
+                const auto& b = destructibleBuildings[bi];
+                if (b.collapsed) continue;
+                float minX = b.center.x - b.width * 0.5f, maxX = b.center.x + b.width * 0.5f;
+                float minZ = b.center.z - b.depth * 0.5f, maxZ = b.center.z + b.depth * 0.5f;
+                float minY = b.center.y, maxY = b.center.y + b.height;
+                float tmin = 0.0f, tmax = bestT;
+                auto slab = [&](float ro, float rd, float bmin, float bmax) {
+                    if (std::fabs(rd) < 1e-5f) return (ro >= bmin && ro <= bmax);
+                    float inv = 1.0f / rd;
+                    float t1 = (bmin - ro) * inv, t2 = (bmax - ro) * inv;
+                    if (t1 > t2) std::swap(t1, t2);
+                    tmin = std::max(tmin, t1); tmax = std::min(tmax, t2);
+                    return tmin <= tmax;
+                };
+                if (slab(rOrig.x, rdx, minX, maxX) && slab(rOrig.y, rdy, minY, maxY) && slab(rOrig.z, rdz, minZ, maxZ) && tmin > 0.2f && tmin < bestT)
+                {
+                    bestT = tmin; bestKind = HitKind::Building; bestIdx = static_cast<int>(bi);
+                    bestPt = { rOrig.x + rdx * tmin, rOrig.y + rdy * tmin, rOrig.z + rdz * tmin };
+                    float nx = (std::fabs(bestPt.x - minX) < 0.15f) ? -1.0f : ((std::fabs(bestPt.x - maxX) < 0.15f) ? 1.0f : 0.0f);
+                    float nz = (std::fabs(bestPt.z - minZ) < 0.15f) ? -1.0f : ((std::fabs(bestPt.z - maxZ) < 0.15f) ? 1.0f : 0.0f);
+                    bestNrm = (nx != 0.0f || nz != 0.0f) ? XMFLOAT3{ nx, 0.0f, nz } : XMFLOAT3{ -rdx, 0.0f, -rdz };
+                }
+            }
+            // G. World Resources (trees/rocks)
+            for (size_t ri = 0; ri < resources.size(); ++ri)
+            {
+                const auto& r = resources[ri];
+                if (r.remaining <= 0) continue;
+                float tHit = 0.0f;
+                if (rayCylinderHit(r.pos, 1.15f, r.isMineral ? 1.8f : r.treeHeight, bestT, tHit))
+                {
+                    bestT = tHit; bestKind = HitKind::Resource; bestIdx = static_cast<int>(ri);
+                    bestPt = { rOrig.x + rdx * tHit, rOrig.y + rdy * tHit, rOrig.z + rdz * tHit };
                 }
             }
         }
 
-        // 3. Fighting back against nearby wild predators with RT!
-        for (auto& wd : wildDinos)
+        if (bestKind == HitKind::Dino && bestIdx >= 0)
         {
-            if (wd.tamed || wd.respawnTimer > 0.0f) continue;
-            if (physics::Dist2D(p.pos, wd.pos) < reach)
+            auto& wd = wildDinos[bestIdx];
+            wd.hp -= dmg;
+            wd.hitFlashTimer = 0.28f;
+            wd.staggerTimer = 0.35f;
+            wd.aggro = true;
+            wd.targetPlayerIdx = p.playerIndex;
+            SpawnBloodBurst(bestPt, 8);
+            SpawnDustBurst(bestPt, bestNrm, 4);
+            audio.Play(SfxId::BattleHit, 0.88f, 0.95f);
+            if (wd.hp <= 0.0f)
             {
-                wd.hp -= dmg;
-                wd.aggro = true;
-                audio.Play(SfxId::BattleHit, 0.85f, 1.0f);
-                if (wd.hp <= 0.0f)
-                {
-                    wd.respawnTimer = 45.0f;
-                    wd.aggro = false;
-                    p.coins += 65;
-                    AwardXp(p, 70, audio);
-                    AdvanceCareer(p, "predator_handle", 1, audio);
-                    p.toastText = "Calmed wild " + species[wd.speciesIdx].name + "! +65 Coins";
-                    p.toastTimer = 3.5f;
-                    audio.Play(SfxId::CoinReward, 0.8f, 1.1f);
-                }
-                else
-                {
-                    p.toastText = "Hit wild " + species[wd.speciesIdx].name + " (HP " + std::to_string((int)wd.hp) + ")";
-                    p.toastTimer = 1.5f;
-                }
-                return;
+                wd.respawnTimer = 45.0f;
+                wd.aggro = false;
+                p.coins += 65;
+                AwardXp(p, 70, audio);
+                AdvanceCareer(p, "predator_handle", 1, audio);
+                p.toastText = "Defeated wild " + species[wd.speciesIdx].name + "! +65 Coins";
+                p.toastTimer = 3.5f;
+                audio.Play(SfxId::CoinReward, 0.8f, 1.1f);
             }
+            else
+            {
+                p.toastText = "Hit wild " + species[wd.speciesIdx].name + " (HP " + std::to_string((int)wd.hp) + ")";
+                p.toastTimer = 1.5f;
+            }
+            return;
+        }
+        else if (bestKind == HitKind::Police && bestIdx >= 0)
+        {
+            auto& pu = policeUnits[bestIdx];
+            pu.hp -= dmg;
+            pu.hitFlashTimer = 0.25f;
+            SpawnBloodBurst(bestPt, 6);
+            audio.Play(SfxId::BattleHit, 0.85f, 1.0f);
+            AddWantedHeat(p, 55.0f, audio);
+            if (pu.hp <= 0.0f)
+            {
+                AwardXp(p, 45, audio);
+                p.toastText = pu.isCruiser ? "Disabled Police Cruiser! (+45 XP)" : "Took down Police Officer! (+45 XP)";
+                p.toastTimer = 2.5f;
+            }
+            return;
+        }
+        else if (bestKind == HitKind::Ped && bestIdx >= 0)
+        {
+            auto& ped = pedestrians[bestIdx];
+            ped.hp -= dmg;
+            ped.hitFlashTimer = 0.35f;
+            ped.targetPlayerIdx = p.playerIndex;
+            float dx = ped.pos.x - p.pos.x, dz = ped.pos.z - p.pos.z;
+            float dl = std::max(0.1f, std::sqrt(dx * dx + dz * dz));
+            ped.velX = (dx / dl) * 7.5f;
+            ped.velZ = (dz / dl) * 7.5f;
+            SpawnBloodBurst(bestPt, 6);
+            audio.Play(SfxId::BattleHit, 0.72f, 1.05f);
+            AddWantedHeat(p, 35.0f, audio);
+            if (ped.hp <= 0.0f)
+            {
+                ped.state = PedState::KnockedOut;
+                ped.koTimer = 30.0f;
+                cashPickups.push_back({ { ped.pos.x, 0.35f, ped.pos.z }, 20, false, false });
+                p.toastText = "KNOCKED OUT PEDESTRIAN! (Dropped Cash)";
+                p.toastTimer = 2.0f;
+            }
+            else
+            {
+                ped.state = ped.tough ? PedState::Fight : PedState::Flee;
+                ped.stateTimer = 14.0f;
+            }
+            return;
+        }
+        else if (bestKind == HitKind::Player && bestIdx >= 0)
+        {
+            PlayerState& o = players[bestIdx];
+            o.hp = std::max(10.0f, o.hp - dmg * 0.65f);
+            o.toastText = "Attacked by P" + std::to_string(p.playerIndex + 1) + "!";
+            o.toastTimer = 1.8f;
+            audio.Play(SfxId::BattleHit, 0.8f, 1.05f);
+            AddWantedHeat(p, 35.0f, audio);
+            return;
+        }
+        else if (bestKind == HitKind::Vehicle && bestIdx >= 0)
+        {
+            auto& v = vehicles[bestIdx];
+            v.hp = std::max(0.0f, v.hp - dmg * 0.55f);
+            ApplyVehiclePressurePointImpact(v, bestPt, { rdx * 4.5f, rdz * 4.5f }, std::clamp(dmg * 0.14f, 4.0f, 14.0f), 0.75f, audio);
+            SpawnImpactSparks(bestPt, bestNrm, 10, { 1.0f, 0.82f, 0.25f, 1.0f });
+            v.smokeTimer = std::max(v.smokeTimer, 4.0f);
+            if (v.hp < v.maxHp * 0.45f) { v.onFire = true; v.fireStage = std::max(v.fireStage, 2); v.fireTimer = std::max(v.fireTimer, 6.0f); }
+            if (v.hp <= 0.0f && !v.wrecked)
+            {
+                v.wrecked = true; v.onFire = true; v.fireStage = 3; v.burnTimer = 20.0f;
+                TriggerRpgExplosion({ v.pos.x, v.pos.y + 0.9f, v.pos.z }, { 0.0f, 1.0f, 0.0f }, p.playerIndex, audio);
+            }
+            if (!p.inArenaZone) AddWantedHeat(p, 25.0f, audio);
+            return;
+        }
+        else if (bestKind == HitKind::Building && bestIdx >= 0)
+        {
+            float bIntensity = std::clamp(dmg / 110.0f, 0.28f, 0.85f);
+            SpawnImpactSparks(bestPt, bestNrm, 8, { 0.95f, 0.88f, 0.65f, 1.0f });
+            TriggerBuildingImpact({ bestPt.x, 0.0f, bestPt.z }, bestNrm, bIntensity, &p, audio, bestPt.y);
+            return;
+        }
+        else if (bestKind == HitKind::Resource && bestIdx >= 0)
+        {
+            auto& r = resources[bestIdx];
+            r.shakeTimer = 0.35f;
+            r.remaining = std::max(0, r.remaining - 1);
+            SpawnImpactSparks(bestPt, bestNrm, 8, r.isMineral ? XMFLOAT4{ 1.0f, 0.86f, 0.32f, 1.0f } : XMFLOAT4{ 0.62f, 0.42f, 0.22f, 1.0f });
+            if (r.remaining <= 0) { r.respawnTimer = 45.0f; r.falling = !r.isMineral; r.fallYaw = p.yaw; }
+            return;
         }
         // Causing street chaos outside Arena (roaring/attacking on busy city streets) can draw 1-star police attention!
         if (!p.inArenaZone && p.ridingDinoIdx >= 0)
@@ -6274,42 +6646,78 @@ void GameplayState::UpdatePlayer(
         float longAccel = (fwdVel - prevFwd) / std::max(dt, 0.005f);
         v.longAccelSm += (longAccel - v.longAccelSm) * std::min(1.0f, 8.0f * dt);
         v.latAccel += (latAccelNow - v.latAccel) * std::min(1.0f, 10.0f * dt);
+        // v3.2.0: Noticeable outward cornering body roll & acceleration/braking pitch transfer
         float latG = v.latAccel / 9.81f;
-        float targetRoll  = std::clamp(-latG * tune.rollGrad * kDeg2Rad, -0.15f, 0.15f);
+        float targetRoll  = std::clamp(-latG * tune.rollGrad * 1.35f * kDeg2Rad, -0.20f, 0.20f);
         float longG = v.longAccelSm / 9.81f;
-        float targetPitch = std::clamp(-longG * tune.rollGrad * 0.85f * kDeg2Rad * 0.75f, -0.09f, 0.09f) + v.terrainPitch;
-        v.bodyRoll  += (targetRoll  - v.bodyRoll)  * std::min(1.0f, 9.0f * dt);
-        v.bodyPitch += (targetPitch - v.bodyPitch) * std::min(1.0f, 9.5f * dt);
+        float targetPitch = std::clamp(-longG * tune.rollGrad * 0.95f * kDeg2Rad * 0.80f, -0.11f, 0.11f) + v.terrainPitch;
+        v.bodyRoll  += (targetRoll  - v.bodyRoll)  * std::min(1.0f, 9.5f * dt);
+        v.bodyPitch += (targetPitch - v.bodyPitch) * std::min(1.0f, 10.0f * dt);
 
         float vSafeS = std::max(std::fabs(fwdVel), 2.5f);
-        float slipRdeg = std::fabs(std::atan2(latVel - yawRate * lr, vSafeS)) / kDeg2Rad;
+        float slipRrad = std::atan2(latVel - yawRate * lr, vSafeS);
+        float slipRdeg = std::fabs(slipRrad) / kDeg2Rad;
         bool hardBrake = in.holdLT && fwdVel > 10.0f;
         bool burnout   = in.holdRT && handbrake && speedMag < 8.0f;
-        float slipRaw = (allowDrift || hardBrake) ? std::clamp((slipRdeg - 9.0f) / 15.0f, 0.0f, 1.0f) : 0.0f;
-        if (hardBrake || burnout) slipRaw = std::max(slipRaw, 0.72f);
-        if (speedMag < 3.5f && !burnout) slipRaw = 0.0f;
+        float slipRaw = (allowDrift || hardBrake) ? std::clamp((slipRdeg - 7.5f) / 14.0f, 0.0f, 1.0f) : 0.0f;
+        if (hardBrake || burnout) slipRaw = std::max(slipRaw, 0.78f);
+        if (speedMag < 3.0f && !burnout) slipRaw = 0.0f;
         v.slipIntensity = slipRaw;
 
-        if (v.slipIntensity > 0.25f)
+        // v3.2.0: Visual front-wheel counter-steer during lateral drifts!
+        if (v.slipIntensity > 0.22f && fwdVel > 3.0f)
+        {
+            float counterSteer = std::clamp(-slipRrad * 0.85f, -0.68f, 0.68f);
+            v.steerAngle = v.steerAngle * (1.0f - v.slipIntensity * 0.65f) + counterSteer * (v.slipIntensity * 0.65f);
+        }
+
+        // v3.2.0: Thick, billowy white tire smoke plumes from both rear tires on lateral slide / burnout!
+        if (v.slipIntensity > 0.20f)
         {
             float rearOff = -v.halfL * 0.62f;
             for (int side = -1; side <= 1; side += 2)
             {
                 XMFLOAT3 wp = {
                     v.pos.x + fx * rearOff + rx * (v.halfW * 0.82f * side),
-                    v.pos.y + 0.10f,
+                    v.pos.y + 0.12f,
                     v.pos.z + fz * rearOff + rz * (v.halfW * 0.82f * side)
                 };
                 float skidSurfY = physics::GetSurfaceHeight(wp.x, wp.z, v.pos.y);
-                if (std::fmod(totalTime * 22.0f + side, 1.0f) < dt * 22.0f)
-                    dustPlumes.push_back({ { wp.x, skidSurfY + 0.28f, wp.z }, { -v.velX * 0.08f, 0.95f + v.slipIntensity * 0.8f, -v.velZ * 0.08f }, 0.58f + v.slipIntensity * 0.65f, 1.15f });
+                if (std::fmod(totalTime * 34.0f + side * 0.5f, 1.0f) < dt * 34.0f && dustPlumes.size() < 180)
+                {
+                    dustPlumes.push_back({
+                        { wp.x, skidSurfY + 0.30f, wp.z },
+                        { -v.velX * 0.10f + rx * side * 0.55f, 1.15f + v.slipIntensity * 1.15f, -v.velZ * 0.10f + rz * side * 0.55f },
+                        0.72f + v.slipIntensity * 0.95f,
+                        1.45f
+                    });
+                }
                 if (std::fmod(totalTime * 28.0f + side, 1.0f) < dt * 28.0f)
                 {
                     float velYaw = std::atan2(v.velX, v.velZ);
                     if (skidMarks.size() >= 420) skidMarks.erase(skidMarks.begin());
-                    skidMarks.push_back({ { wp.x, skidSurfY + 0.035f, wp.z }, velYaw, std::clamp(speedMag * dt * 2.2f, 0.55f, 1.85f), std::clamp(0.35f + v.slipIntensity * 0.45f, 0.35f, 0.80f) });
+                    skidMarks.push_back({ { wp.x, skidSurfY + 0.035f, wp.z }, velYaw, std::clamp(speedMag * dt * 2.2f, 0.55f, 1.85f), std::clamp(0.38f + v.slipIntensity * 0.48f, 0.38f, 0.85f) });
                 }
             }
+        }
+
+        // v3.2.0: Dynamic damaged driver door swing (centrifugal swing outward on sharp turns/slides!)
+        if (p.carAnimPhase == 0 && (v.dmgLeft > 0.25f || v.hp < v.maxHp * 0.65f))
+        {
+            float centForce = std::clamp(-latG * 1.45f + std::fabs(yawRate) * 0.28f, -0.35f, 1.20f);
+            float targetDoor = (centForce > 0.12f) ? std::clamp(centForce * 0.85f, 0.0f, 1.02f) : 0.06f;
+            float doorAcc = (targetDoor - v.driverDoorAngle) * 28.0f - v.doorSwingVel * 5.2f;
+            v.doorSwingVel += doorAcc * dt;
+            v.driverDoorAngle = std::clamp(v.driverDoorAngle + v.doorSwingVel * dt, 0.0f, 1.08f);
+        }
+
+        // v3.2.0: Curb/bump suspension vertical compression & underbody spark shower on hard bottom-out/scrape!
+        float suspDelta = v.suspHeave - v.prevSuspHeave;
+        v.prevSuspHeave = v.suspHeave;
+        if ((v.suspHeave < -0.10f || suspDelta < -0.055f) && speedMag > 7.0f)
+        {
+            XMFLOAT3 sparkPt = { v.pos.x - fx * 0.6f, v.pos.y + 0.14f, v.pos.z - fz * 0.6f };
+            SpawnImpactSparks(sparkPt, { -fx * 0.4f, 0.85f, -fz * 0.4f }, 10, { 1.0f, 0.78f, 0.24f, 1.0f });
         }
 
         float rpmNorm = std::clamp((v.engineRpm - 850.0f) / 6200.0f, 0.0f, 1.0f);
@@ -6319,6 +6727,10 @@ void GameplayState::UpdatePlayer(
         v.pos.x = std::clamp(v.pos.x + v.velX * dt, -cfg.cityGridHalfExtent + 6.0f, cfg.cityGridHalfExtent - 6.0f);
         v.pos.z = std::clamp(v.pos.z + v.velZ * dt, -cfg.cityGridHalfExtent + 6.0f, cfg.cityGridHalfExtent - 6.0f);
         v.wheelSpin += (fwdVel / 0.34f) * dt;
+        // v3.2.0: Rear wheels spin rapidly when breaking traction / drifting / burning out!
+        float rearSpinMul = (burnout ? 4.2f : (1.0f + v.slipIntensity * 2.4f));
+        float rearSpinSpeed = burnout ? 16.0f : fwdVel;
+        v.rearWheelSpin += (rearSpinSpeed * rearSpinMul / 0.34f) * dt;
 
         XMFLOAT3 hitNrm{};
         if (physics::ResolveSweptCircleVsAABBs(oldV, v.pos, 1.75f, colliders, &hitNrm))
@@ -6775,6 +7187,13 @@ void GameplayState::UpdatePlayer(
         p.yaw += diff * std::min(1.0f, turnRate * dt);
         float targetLean = std::clamp(-diff * (actualSpeed / std::max(speed, 1.0f)) * 0.24f, -0.22f, 0.22f);
         p.turnLean += (targetLean - p.turnLean) * std::min(1.0f, 7.0f * dt);
+        // v3.2.0: Smooth forward torso pitch proportional to acceleration (idle -> walk -> jog -> sprint)
+        float speedAccel = (actualSpeed - p.prevMoveSpeed) / std::max(dt, 0.005f);
+        float targetFwdLean = std::clamp(speedAccel * 0.028f + (actualSpeed / std::max(cfg.sprintSpeed, 1.0f)) * 0.14f, -0.06f, 0.24f);
+        p.forwardLean += (targetFwdLean - p.forwardLean) * std::min(1.0f, 8.5f * dt);
+        p.prevMoveSpeed = actualSpeed;
+        p.isAiming = in.holdLT && (p.drivingVehicleIdx < 0) && !p.climbing && !p.swimming;
+        if (p.isAiming) p.yaw = p.camYaw;
 
         if (riding)
         {

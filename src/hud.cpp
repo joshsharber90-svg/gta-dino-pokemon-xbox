@@ -1080,16 +1080,37 @@ void HudRenderer::DrawPlayerViewportHud(
         DrawText(tx + 12.0f, ty + 7.0f, sc * 0.76f, p.howToTipText, { 0.92f, 0.98f, 1.0f, 1.0f });
     }
 
-    // LT Aim Reticle
-    if (in.holdLT && p.menu == MenuMode::None)
+    // v3.2.0: Minimalist solid white center-dot reticle while aiming (with subtle recoil bloom)
+    if (in.holdLT && p.menu == MenuMode::None && p.drivingVehicleIdx < 0)
     {
         float cx = vp.x + vp.w * 0.5f;
         float cy = vp.y + vp.h * 0.5f;
-        XMFLOAT4 rc = { 1.0f, 0.95f, 0.45f, 0.95f };
-        DrawRect(cx - 14, cy - 1.5f, 10, 3, rc);
-        DrawRect(cx + 4,  cy - 1.5f, 10, 3, rc);
-        DrawRect(cx - 1.5f, cy - 14, 3, 10, rc);
-        DrawRect(cx - 1.5f, cy + 4,  3, 10, rc);
+        float dotR = 2.2f + p.weaponRecoil * 1.4f;
+        // Subtle dark halo for crisp contrast against bright sky/concrete
+        DrawRect(cx - dotR - 1.0f, cy - dotR - 1.0f, (dotR + 1.0f) * 2.0f, (dotR + 1.0f) * 2.0f, { 0.0f, 0.0f, 0.0f, 0.55f });
+        DrawRect(cx - dotR, cy - dotR, dotR * 2.0f, dotR * 2.0f, { 1.0f, 1.0f, 1.0f, 0.98f });
+    }
+
+    // v3.2.0: Clean top-right weapon icon + magazine / reserve ammo counter (positioned neatly below Wanted Stars if active)
+    if (p.menu == MenuMode::None && p.drivingVehicleIdx < 0)
+    {
+        int mIdx = GameplayState::GetWeaponMagIndex(p.equippedTool);
+        if (mIdx >= 0)
+        {
+            float boxW = 148.0f * std::clamp(sc * 0.62f, 0.78f, 1.25f);
+            float boxH = 44.0f;
+            float wx = vp.x + vp.w - 16.0f - boxW;
+            float wy = vp.y + ((p.wantedStars > 0) ? 54.0f : 14.0f);
+            DrawRect(wx, wy, boxW, boxH, { 0.03f, 0.05f, 0.09f, 0.72f });
+            // Minimalist geometric weapon silhouette badge on left of pill
+            DrawRect(wx + 10.0f, wy + 15.0f, 24.0f, 6.0f, { 0.92f, 0.95f, 1.0f, 0.95f });
+            DrawRect(wx + 13.0f, wy + 20.0f, 7.0f, 11.0f, { 0.85f, 0.88f, 0.94f, 0.95f });
+            int curM = p.magAmmo[mIdx];
+            int resM = p.reserveAmmo[std::clamp(mIdx, 0, 5)];
+            std::string ammoStr = std::to_string(curM) + "  " + std::to_string(resM);
+            DrawText(wx + 42.0f, wy + 12.0f, sc * 0.96f, ammoStr,
+                curM == 0 ? XMFLOAT4{ 1.0f, 0.36f, 0.32f, 1.0f } : XMFLOAT4{ 1.0f, 1.0f, 1.0f, 0.98f });
+        }
     }
 
     // World-projected Look-At Prompt (only when looking at an interactable!)

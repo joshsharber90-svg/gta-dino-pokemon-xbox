@@ -92,7 +92,7 @@
     {
       "path": "data/game_config.json",
       "version": "3.1.0",
-      "sha256": "da96a2239d1613ab2e0b011beb190d0227d9d65bf02b5543860d98d2fbe79d51",
+      "sha256": "cfbe2c145976335f19c4f4c2d43135809173574417af17b8e508528717f53a1d",
       "size": 1291,
       "bytes": 1291
     },
@@ -144,6 +144,13 @@
       "sha256": "430393f560d097981516dd95e0119e5b133efaa194339543208daf88060db115",
       "size": 185044,
       "bytes": 185044
+    },
+    {
+      "path": "models/cafe_set.glb",
+      "version": "3.1.0",
+      "sha256": "9b3a2137b0fb4c2d436d71d606381bda70713b9f721c49ea24aabe1931d0f65a",
+      "size": 656832,
+      "bytes": 656832
     },
     {
       "path": "models/car_concept.glb",
@@ -258,6 +265,41 @@
       "bytes": 941760
     },
     {
+      "path": "models/gun_assault_rifle.glb",
+      "version": "3.1.0",
+      "sha256": "4a3f10e8472f39345561cd9f609ee56dcfcd66a089a58675906268aa6ea39751",
+      "size": 631260,
+      "bytes": 631260
+    },
+    {
+      "path": "models/gun_pistol.glb",
+      "version": "3.1.0",
+      "sha256": "e6f7edee81f0edb16a191e563d8a4081dde058cb6c112981471e516783da2351",
+      "size": 268616,
+      "bytes": 268616
+    },
+    {
+      "path": "models/gun_rocket_launcher.glb",
+      "version": "3.1.0",
+      "sha256": "550251de88075b82a890c2a884aa711230243c162f8f99b08281ddd1a47530a7",
+      "size": 278524,
+      "bytes": 278524
+    },
+    {
+      "path": "models/gun_shotgun.glb",
+      "version": "3.1.0",
+      "sha256": "6c72ba6636cec19495e563f5a961b9550edd1b94a5d14c3ce9031eceede19547",
+      "size": 236804,
+      "bytes": 236804
+    },
+    {
+      "path": "models/gun_sniper_rifle.glb",
+      "version": "3.1.0",
+      "sha256": "b5e15b297849220162274a54a61bb99e67c6a70338cde4f4a697b8b7822851ab",
+      "size": 495088,
+      "bytes": 495088
+    },
+    {
       "path": "models/hvac_unit.glb",
       "version": "3.1.0",
       "sha256": "397ad53265d00aa5fee9e56957ff4cc6d56f0e03eda4a240199fa55127a78f45",
@@ -277,6 +319,20 @@
       "sha256": "104b487a5e6b45ce03725aa4e514506aa978339092e4ac04d3818fc963850d37",
       "size": 957852,
       "bytes": 957852
+    },
+    {
+      "path": "models/planter_box.glb",
+      "version": "3.1.0",
+      "sha256": "823022c0f6f33f0e4fe01b66d0a5039509082a9aa46f3f073775e6afa9936ffe",
+      "size": 393012,
+      "bytes": 393012
+    },
+    {
+      "path": "models/potted_plant.glb",
+      "version": "3.1.0",
+      "sha256": "b1eb5d5c64c02db03ca3f0d99220bbd7e6f68a58220fc5d214a593901814eeeb",
+      "size": 395776,
+      "bytes": 395776
     },
     {
       "path": "models/pteranodon.glb",
@@ -372,9 +428,9 @@
     {
       "path": "shaders/pbr.hlsl",
       "version": "3.1.0",
-      "sha256": "ef7c684fb1d4eb50c1c701f5154d3178fe953d372d10841f7906dd89703be229",
-      "size": 38398,
-      "bytes": 38398
+      "sha256": "fcd2a249ff47e557c2fbad1a25add8759eb499ac3640192187b949bdbfd9ff19",
+      "size": 43793,
+      "bytes": 43793
     },
     {
       "path": "shaders/post.hlsl",
@@ -522,6 +578,27 @@
       "sha256": "1484eb08714a1c0a470c0831e892dd606909e6ac7ad0ffd245d8b788cd8f7138",
       "size": 835489,
       "bytes": 835489
+    },
+    {
+      "path": "textures/paver_diff.jpg",
+      "version": "3.1.0",
+      "sha256": "8c79e94563a525af488457070289a78f1a5fa82e38fd3cca7116a2070faa0e1a",
+      "size": 345667,
+      "bytes": 345667
+    },
+    {
+      "path": "textures/paver_nor.jpg",
+      "version": "3.1.0",
+      "sha256": "108dd7844a402bd3b841458b29628d5c089c73d68b31f02366e7abb981e5c2fb",
+      "size": 282606,
+      "bytes": 282606
+    },
+    {
+      "path": "textures/paver_rough.jpg",
+      "version": "3.1.0",
+      "sha256": "10a25ba0517a589beaae648c98756a792311472d34f482305f5be48a2935bd5d",
+      "size": 96801,
+      "bytes": 96801
     },
     {
       "path": "textures/road_labels.png",

@@ -183,6 +183,8 @@ bool Renderer::InitShaders(const AssetResolver& resolver)
 
     if (!LoadShaderFile(resolver, "shaders/ShadowVS.cso", "shaders/pbr.hlsl", "ShadowVS", "vs_5_0", b)) return false;
     if (FAILED(m_device->CreateVertexShader(b.data(), b.size(), nullptr, &m_shadowVS))) return false;
+    if (LoadShaderFile(resolver, "shaders/ShadowPS.cso", "shaders/pbr.hlsl", "ShadowPS", "ps_5_0", b))
+        m_device->CreatePixelShader(b.data(), b.size(), nullptr, &m_shadowPS);
 
     if (!LoadShaderFile(resolver, "shaders/SkyVS.cso", "shaders/pbr.hlsl", "SkyVS", "vs_5_0", b)) return false;
     if (FAILED(m_device->CreateVertexShader(b.data(), b.size(), nullptr, &m_skyVS))) return false;
@@ -233,7 +235,7 @@ void Renderer::Reset()
     // Shaders and input layout.
     m_mainVS.Reset();
     m_mainPS.Reset();
-    m_shadowVS.Reset();
+    m_shadowVS.Reset(); m_shadowPS.Reset();
     m_skyVS.Reset();
     m_skyPS.Reset();
     m_pbrLayout.Reset();
@@ -483,7 +485,11 @@ HRESULT Renderer::RenderFrame(
     m_ctx->RSSetState(m_rsShadow.Get());
     m_ctx->OMSetDepthStencilState(m_dsDefault.Get(), 0);
     m_ctx->VSSetShader(m_shadowVS.Get(), nullptr, 0);
-    m_ctx->PSSetShader(nullptr, nullptr, 0);
+    m_ctx->PSSetShader(m_shadowPS.Get(), nullptr, 0);
+    ID3D11SamplerState* shSamps[1] = { m_linearWrap.Get() };
+    m_ctx->PSSetSamplers(0, 1, shSamps);
+    ID3D11Buffer* shPsCBs[2] = { m_frameCB.Get(), m_objectCB.Get() };
+    m_ctx->PSSetConstantBuffers(0, 2, shPsCBs);
     ID3D11Buffer* cbs[4] = { m_frameCB.Get(), m_objectCB.Get(), m_boneCB.Get(), m_carDamageCB.Get() };
     m_ctx->VSSetConstantBuffers(0, 4, cbs);
 
@@ -616,10 +622,46 @@ HRESULT Renderer::RenderFrame(
             }
             else
             {
+                float useYaw = p.camYaw;
+                float rightOff = 0.0f;
+                float heightBoost = 1.05f;
+                if (p.drivingVehicleIdx >= 0 && p.drivingVehicleIdx < static_cast<int>(gp.vehicles.size()))
+                {
+                    // v3.2.0: Elastic driving chase-camera yaw lag (briefly holds travel direction during hard 90-deg drifts to show side profile)
+                    const auto& dv = gp.vehicles[p.drivingVehicleIdx];
+                    if (!m_chaseYawInit[pi]) { m_chaseYaw[pi] = p.camYaw; m_chaseYawInit[pi] = true; }
+                    float dYaw = p.camYaw - m_chaseYaw[pi];
+                    while (dYaw > 3.14159265f) dYaw -= 6.2831853f;
+                    while (dYaw < -3.14159265f) dYaw += 6.2831853f;
+                    float elasticRate = (dv.slipIntensity > 0.25f) ? 0.075f : 0.16f;
+                    m_chaseYaw[pi] += dYaw * elasticRate;
+                    useYaw = m_chaseYaw[pi];
+                    heightBoost = 1.15f;
+                }
+                else
+                {
+                    m_chaseYaw[pi] = p.camYaw;
+                    m_chaseYawInit[pi] = true;
+                    if (!mounted)
+                    {
+                        // v3.2.0: Smooth right-offset lazy-follow on foot, tightening to over-the-shoulder when holding LT to aim
+                        float targetOff = aimingNow ? 0.72f : 0.52f;
+                        // Gentle horizontal drift lag when strafing so character drifts slightly before camera recenters
+                        float lateralDrift = aimingNow ? 0.0f : std::clamp((p.velX * std::cos(p.camYaw) - p.velZ * std::sin(p.camYaw)) * -0.055f, -0.32f, 0.32f);
+                        m_lazyOffset[pi] += ((targetOff + lateralDrift) - m_lazyOffset[pi]) * (aimingNow ? 0.24f : 0.10f);
+                        rightOff = m_lazyOffset[pi];
+                        heightBoost = aimingNow ? 0.34f : 0.92f;
+                        if (aimingNow) camDist = 2.55f;
+                    }
+                }
+                float rxC = std::cos(useYaw);
+                float rzC = -std::sin(useYaw);
+                target.x += rxC * rightOff;
+                target.z += rzC * rightOff;
                 desiredCam = {
-                    target.x - std::sin(p.camYaw) * std::cos(p.camPitch) * camDist,
-                    target.y + std::sin(p.camPitch) * camDist + 1.05f,
-                    target.z - std::cos(p.camYaw) * std::cos(p.camPitch) * camDist
+                    target.x - std::sin(useYaw) * std::cos(p.camPitch) * camDist,
+                    target.y + std::sin(p.camPitch) * camDist + heightBoost,
+                    target.z - std::cos(useYaw) * std::cos(p.camPitch) * camDist
                 };
             }
         }

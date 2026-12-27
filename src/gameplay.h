@@ -149,6 +149,7 @@ struct WildDino
     float ropedTimer = 0.0f;
     float buckPitch = 0.0f;
     float buckRoll = 0.0f;
+    float hitFlashTimer = 0.0f;
 };
 
 enum class PedState
@@ -156,6 +157,7 @@ enum class PedState
     Walk = 0,
     Flee,
     Fight,
+    KnockedDown,
     KnockedOut
 };
 
@@ -178,6 +180,12 @@ struct Pedestrian
     float koTimer = 0.0f;
     float velX = 0.0f;
     float velZ = 0.0f;
+    float velY = 0.0f;
+    float knockdownTimer = 0.0f;
+    float knockPitch = 0.0f;
+    float gaitStride = 1.38f;
+    float gaitHipSway = 0.06f;
+    float gaitPosture = 0.0f;
     std::vector<XMFLOAT2> waypoints;
     size_t nextWp = 0;
     int skinIdx = 0;
@@ -280,6 +288,7 @@ struct WorldVehicle
     float slipIntensity = 0.0f;
     float tireScreechTimer = 0.0f;
     float wheelSpin = 0.0f;
+    float rearWheelSpin = 0.0f;
     XMFLOAT4 tint = { 0.85f, 0.22f, 0.20f, 1.0f };
     bool  isPolice = false;
     bool  parked = false;
@@ -328,6 +337,8 @@ struct WorldVehicle
     float terrainPitch = 0.0f;
     // v3.1.0: articulated driver door & live automatic transmission state
     float driverDoorAngle = 0.0f;  // 0 = closed, ~1.08 rad = open
+    float doorSwingVel = 0.0f;
+    float prevSuspHeave = 0.0f;
     float engineRpm = 850.0f;      // live RPM (850..7200)
     int   currentGear = 0;         // -1=R, 0=N, 1..6
     float rollOver = 0.0f;         // rollover angle about longitudinal axis (rad)
@@ -479,6 +490,7 @@ struct PoliceUnit
     int   burstLeft = 0;
     float reloadPause = 0.0f;
     float repositionTimer = 0.0f;
+    bool  dispatchedOfficer = false;
 };
 
 struct BloodParticle
@@ -672,6 +684,9 @@ struct PlayerState
     float flightRoll = 0.0f;
     float flightPitch = 0.0f;
     float turnLean = 0.0f;
+    float forwardLean = 0.0f;
+    float prevMoveSpeed = 0.0f;
+    int   reserveAmmo[6] = { 96, 36, 150, 40, 12, 80 };
     float flapPhase = 0.0f;
     float flapAmp = 0.0f;
     float glideBlend = 0.0f;
@@ -1126,6 +1141,8 @@ public:
     static constexpr float WORLD_MAX_Z =   720.0f;
     std::vector<ExplosionFx> explosions;
     std::vector<BuildingDamageSite> damageSites;
+    struct KnockedProp { XMFLOAT3 pos = { 0, 0, 0 }; float fallYaw = 0.0f; float fallAngle = 0.0f; };
+    std::vector<KnockedProp> knockedProps;
     std::vector<PoliceUnit> policeUnits;
     std::vector<CashPickup> cashPickups;
     std::vector<BloodParticle> bloodParticles;

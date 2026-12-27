@@ -96,6 +96,10 @@ public:
     XMMATRIX GetJointWorldMatrix(const char* nameSubstr) const;
     XMMATRIX GetRightHandWorldMatrix(const XMMATRIX& modelRootWorld) const;
     XMMATRIX GetLeftHandWorldMatrix(const XMMATRIX& modelRootWorld) const;
+    // Exact (case-insensitive, prefix-stripped) joint lookup in world space; returns false if absent.
+    bool GetExactJointWorldMatrix(const char* exactName, const XMMATRIX& modelRootWorld, XMMATRIX& outWorld) const;
+    // Curl the finger bones of one hand closed around a firearm grip (amount 0..1).
+    void ApplyFingerGripCurl(bool rightHand, float amount);
     void Draw(
         ID3D11DeviceContext* ctx,
         ID3D11Buffer* objectCB,
@@ -149,7 +153,10 @@ private:
         const HumanAppearance* appearance,
         uint8_t surfaceTypeOverride = 0) const;
     void UploadNodePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB) const;
-    void UploadVehiclePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB, float wheelSpin, float steerAngle, float driverDoorAngle) const;
+    void UploadVehiclePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB, float wheelSpin, float steerAngle, float driverDoorAngle, float rearWheelSpin = -1e9f,
+        float bodyRoll = 0.0f,
+        float bodyPitch = 0.0f,
+        float suspHeave = 0.0f) const;
     void DrawBatchesOnly(
         ID3D11DeviceContext* ctx,
         ID3D11Buffer* objectCB,

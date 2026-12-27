@@ -211,6 +211,7 @@ void CityWorld::ResetGpuResources()
     m_playerModel = GltfModel{};
     m_eggModel = GltfModel{};
     m_saddleModel = GltfModel{};
+    for (auto& gm : m_gunModels) gm = GltfModel{};
     for (int ci = 0; ci < 12; ++ci) m_carModels[ci] = GltfModel{};
     for (int pi = 0; pi < static_cast<int>(WorldPropKind::Count); ++pi) m_worldPropModels[pi] = GltfModel{};
     m_worldProps.clear();
@@ -922,6 +923,26 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
                             m_worldProps.push_back({ { bx - bw * 0.46f, by, dZ + 3.0f }, 0.4f, 1.0f, WorldPropKind::Trashcan });
                         if ((bId % 2) == 0)
                             m_worldProps.push_back({ { bx - bw * 0.48f, by, dZ + 3.2f }, 0.0f, 1.0f, WorldPropKind::StreetLamp });
+                        // v3.2.0: Dense real CC0 sidewalk dressing (brick paver apron, overhead utility lines, striped awnings, planter boxes, potted plants, cafe sets)
+                        if (bw >= 10.0f)
+                        {
+                            AddBldBox(StaticMatBucket::BrickPaver, { bx, 0.004f, dZ + 2.15f }, { bw + 1.2f, 0.008f, 4.1f }, false);
+                            if ((bId % 2) == 0)
+                            {
+                                AddBldBox(StaticMatBucket::LampPole, { bx, 7.35f, dZ + 3.2f }, { bw + 4.0f, 0.035f, 0.035f }, false);
+                                AddBldBox(StaticMatBucket::LampPole, { bx, 7.65f, dZ + 3.2f }, { bw + 4.0f, 0.035f, 0.035f }, false);
+                            }
+                            StaticMatBucket awnMat = ((bId % 3) == 0) ? StaticMatBucket::RedAccent : (((bId % 3) == 1) ? StaticMatBucket::ArenaStone : StaticMatBucket::GoldAccent);
+                            AddBldBox(awnMat, { bx, 3.08f, dZ + 0.85f }, { std::min(bw * 0.62f, 8.4f), 0.14f, 1.65f }, false);
+                            AddBldBox(StaticMatBucket::LampPole, { bx - std::min(bw * 0.30f, 4.0f), 2.95f, dZ + 1.55f }, { 0.06f, 0.32f, 0.06f }, false);
+                            AddBldBox(StaticMatBucket::LampPole, { bx + std::min(bw * 0.30f, 4.0f), 2.95f, dZ + 1.55f }, { 0.06f, 0.32f, 0.06f }, false);
+                            m_worldProps.push_back({ { bx - 1.85f, by, dZ + 0.95f }, 0.3f * bId, 0.95f, WorldPropKind::PottedPlant });
+                            m_worldProps.push_back({ { bx + 1.85f, by, dZ + 0.95f }, 1.1f * bId, 0.95f, WorldPropKind::PottedPlant });
+                            if ((bId % 3) == 1 && bw >= 14.0f)
+                                m_worldProps.push_back({ { bx + bw * 0.22f, by, dZ + 2.35f }, 0.0f, 0.92f, WorldPropKind::CafeSet });
+                            else
+                                m_worldProps.push_back({ { bx - bw * 0.18f, by, dZ + 2.20f }, 0.0f, 0.95f, WorldPropKind::PlanterBox });
+                        }
                         // v3.0: Detailed Multi-Part Back-Alley Clutter (weathered steel dumpster with black hinged lids, slatted wooden pallets, conduit pipes, AC condensers, iron fire escape!)
                         float dmpX = bx - bw * 0.28f;
                         AddBldBox(StaticMatBucket::LampPole,   { dmpX, 0.62f, backZ - 1.35f }, { 2.15f, 1.15f, 1.45f }, false); // dark steel dumpster body
@@ -1151,6 +1172,7 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
     loadPbrMat(StaticMatBucket::Brick,    "brick",    0.82f, 0.0f, 1.0f);
     loadPbrMat(StaticMatBucket::Grass,    "grass",    0.92f, 0.0f, -0.34f); // negative uvScale = grass: larger tiles + macro variation in pbr.hlsl
     loadPbrMat(StaticMatBucket::Bark,     "bark",     0.94f, 0.0f, 1.0f);
+    loadPbrMat(StaticMatBucket::BrickPaver, "paver",  0.80f, 0.0f, 1.45f);
     m_materials[static_cast<int>(StaticMatBucket::Asphalt)].surfaceType  = 6; // RoadAsphalt
     m_materials[static_cast<int>(StaticMatBucket::Concrete)].surfaceType = 5; // BuildingFacade
     m_materials[static_cast<int>(StaticMatBucket::Brick)].surfaceType    = 5; // BuildingFacade
@@ -1328,6 +1350,11 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
 
     m_eggModel.Load(device, ctx, resolver.Resolve("models/dino_egg.glb"));
     m_saddleModel.Load(device, ctx, resolver.Resolve("models/saddle.glb"));
+    m_gunModels[0].Load(device, ctx, resolver.Resolve("models/gun_pistol.glb"));
+    m_gunModels[1].Load(device, ctx, resolver.Resolve("models/gun_shotgun.glb"));
+    m_gunModels[2].Load(device, ctx, resolver.Resolve("models/gun_assault_rifle.glb"));
+    m_gunModels[3].Load(device, ctx, resolver.Resolve("models/gun_sniper_rifle.glb"));
+    m_gunModels[4].Load(device, ctx, resolver.Resolve("models/gun_rocket_launcher.glb"));
     // v2.5: Load all 6 distinct sculpted modern 3D .glb vehicle classes (ZERO blocky cars!)
     m_carModels[0].LoadVehicle(device, ctx, resolver.Resolve("models/car_sedan.glb"));
     m_carModels[1].LoadVehicle(device, ctx, resolver.Resolve("models/car_pickup.glb"));
@@ -1351,6 +1378,9 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
     m_worldPropModels[static_cast<int>(WorldPropKind::Hydrant)].Load(device, ctx, resolver.Resolve("models/hydrant.glb"));
     m_worldPropModels[static_cast<int>(WorldPropKind::Trashcan)].Load(device, ctx, resolver.Resolve("models/trashcan.glb"));
     m_worldPropModels[static_cast<int>(WorldPropKind::Hvac)].Load(device, ctx, resolver.Resolve("models/hvac_unit.glb"));
+    m_worldPropModels[static_cast<int>(WorldPropKind::PlanterBox)].Load(device, ctx, resolver.Resolve("models/planter_box.glb"));
+    m_worldPropModels[static_cast<int>(WorldPropKind::PottedPlant)].Load(device, ctx, resolver.Resolve("models/potted_plant.glb"));
+    m_worldPropModels[static_cast<int>(WorldPropKind::CafeSet)].Load(device, ctx, resolver.Resolve("models/cafe_set.glb"));
 
     for (const auto& sp : gp.species)
     {
@@ -1653,6 +1683,7 @@ static HumanAppearance MakePedAppearance(size_t idx, const XMFLOAT4& jacketTint)
 void CityWorld::DrawHeldWeapon(
     ID3D11DeviceContext* ctx,
     ID3D11Buffer* objectCB,
+    ID3D11Buffer* boneCB,
     ID3D11ShaderResourceView* fallbackWhite,
     const XMMATRIX& handWorld,
     ToolSlot tool,
@@ -1686,25 +1717,25 @@ void CityWorld::DrawHeldWeapon(
         DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.04f, 0.88f, 0.09f) * XMMatrixTranslation(0, 0.64f, 0.04f) * handWorld, steelMat, shadowPass);
         break;
     case ToolSlot::Pistol:
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.06f, 0.16f, 0.09f) * XMMatrixTranslation(0, 0.04f, 0.04f) * handWorld, metalMat, shadowPass);
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.06f, 0.08f, 0.28f) * XMMatrixTranslation(0, 0.12f, 0.14f) * handWorld, metalMat, shadowPass);
-        break;
     case ToolSlot::Shotgun:
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.08f, 0.11f, 0.42f) * XMMatrixTranslation(0, 0.08f, 0.02f) * handWorld, woodMat, shadowPass);
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.07f, 0.08f, 0.68f) * XMMatrixTranslation(0, 0.12f, 0.36f) * handWorld, metalMat, shadowPass);
-        break;
     case ToolSlot::AssaultRifle:
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.08f, 0.13f, 0.78f) * XMMatrixTranslation(0, 0.10f, 0.26f) * handWorld, metalMat, shadowPass);
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.05f, 0.22f, 0.09f) * XMMatrixTranslation(0, -0.02f, 0.28f) * handWorld, metalMat, shadowPass);
-        break;
     case ToolSlot::SniperRifle:
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.07f, 0.11f, 1.18f) * XMMatrixTranslation(0, 0.10f, 0.42f) * handWorld, metalMat, shadowPass);
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.06f, 0.07f, 0.32f) * XMMatrixTranslation(0, 0.19f, 0.24f) * handWorld, steelMat, shadowPass);
-        break;
     case ToolSlot::RocketLauncher:
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.18f, 0.18f, 1.32f) * XMMatrixTranslation(0.06f, 0.16f, 0.28f) * handWorld, oliveMat, shadowPass);
-        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.22f, 0.22f, 0.18f) * XMMatrixTranslation(0.06f, 0.16f, 0.94f) * handWorld, metalMat, shadowPass);
+    {
+        // v3.2.0: real artist-made PBR firearm GLB. handWorld already places the model's grip
+        // center inside the closed right palm with the barrel (+Z of the GLB) along the aim ray.
+        const int gi = static_cast<int>(tool) - static_cast<int>(ToolSlot::Pistol);
+        if (gi >= 0 && gi < 5 && m_gunModels[gi].IsLoaded())
+        {
+            m_gunModels[gi].Draw(ctx, objectCB, boneCB, handWorld, fallbackWhite, shadowPass, false);
+            break;
+        }
+        // Fallback only if the GLB failed to load: simple silhouette so the player is never empty-handed.
+        PbrMaterial gunMat; gunMat.baseColorFactor = { 0.16f, 0.17f, 0.19f, 1.0f }; gunMat.metallicFactor = 0.8f; gunMat.roughnessFactor = 0.35f;
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.05f, 0.13f, 0.07f) * XMMatrixTranslation(0, 0.02f, -0.06f) * handWorld, gunMat, shadowPass);
+        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.05f, 0.06f, 0.24f) * XMMatrixTranslation(0, 0.10f, 0.02f) * handWorld, gunMat, shadowPass);
         break;
+    }
     default:
         break;
     }
@@ -1781,9 +1812,9 @@ void CityWorld::DrawDetailedVehicle(
     // Real suspension pitch/roll + subtle road bounce!
     float roll  = veh ? veh->bodyRoll  : std::clamp(-steer * std::clamp(std::fabs(speed) / 22.0f, 0.0f, 1.0f) * 0.085f, -0.12f, 0.12f);
     float pitch = veh ? veh->bodyPitch : std::clamp(-speed * 0.0018f, -0.06f, 0.06f);
-    // v3.0: real spring-damper suspension heave replaces the cosmetic road bounce
-    float roadBounce = veh ? (veh->suspHeave + (veh->airborne ? 0.0f : 0.0f)) : 0.0f;
-    if (veh) roll += veh->rollOver;
+    // v3.2.0: spring-damper suspension roll/pitch/heave applied to chassis bones only; tires stay flush on asphalt!
+    float roadBounce = veh ? veh->suspHeave : 0.0f;
+    float flipRoll = veh ? veh->rollOver : 0.0f;
 
     // Upload live GPU exact-point-of-impact crumple deformation buffer (register b3)!
     if (carDamageCB)
@@ -1802,15 +1833,19 @@ void CityWorld::DrawDetailedVehicle(
         ctx->UpdateSubresource(carDamageCB, 0, nullptr, &cd, 0, 0);
     }
 
-    XMMATRIX base = XMMatrixRotationZ(roll) * XMMatrixRotationX(pitch) * XMMatrixRotationY(yaw) * XMMatrixTranslation(pos.x, pos.y + roadBounce, pos.z);
+    // Root stays flat on the road (except rollover flip) so all 4 wheel bones sit flush on asphalt
+    XMMATRIX base = XMMatrixRotationZ(flipRoll) * XMMatrixRotationY(yaw) * XMMatrixTranslation(pos.x, pos.y, pos.z);
     XMFLOAT4 tint = isPolice ? XMFLOAT4{ 1.0f, 1.0f, 1.0f, 1.0f } : bodyColor;
     if (transparentPass && !shadowPass && m_contactShadowSRV)
     {
-        XMMATRIX shW = XMMatrixScaling(2.45f, 5.25f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixRotationY(yaw) * XMMatrixTranslation(pos.x, pos.y + 0.045f, pos.z);
-        DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.72f });
+        XMMATRIX shW = XMMatrixScaling(2.45f, 5.25f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixRotationY(yaw) * XMMatrixTranslation(pos.x, pos.y + 0.03f, pos.z);
+        DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.74f });
     }
     if (mdl.IsLoaded())
-        mdl.DrawVehicle(ctx, objectCB, boneCB, base, fallbackWhite, shadowPass, transparentPass, tint, wheelSpin, steer, doorOpen);
+    {
+        float rearSpin = veh ? veh->rearWheelSpin : wheelSpin;
+        mdl.DrawVehicle(ctx, objectCB, boneCB, base, fallbackWhite, shadowPass, transparentPass, tint, wheelSpin, steer, doorOpen, rearSpin, roll, pitch, roadBounce);
+    }
 
     // Reset CarDamageCB to 0 immediately after drawing vehicle!
     if (carDamageCB)
@@ -1924,7 +1959,19 @@ void CityWorld::Draw(
             bool isTree = (wp.kind == WorldPropKind::TreeOak || wp.kind == WorldPropKind::TreePine);
             float maxD = shadowPass ? (isTree ? 65.0f : 42.0f) : (isTree ? 120.0f : 72.0f);
             if (minDistSq > maxD * maxD) continue;
-            XMMATRIX w = XMMatrixScaling(wp.scale, wp.scale, wp.scale) * XMMatrixRotationY(wp.yaw) * XMMatrixTranslation(wp.pos.x, wp.pos.y, wp.pos.z);
+            XMMATRIX tilt = XMMatrixIdentity();
+            if (!isTree && wp.kind != WorldPropKind::Hvac)
+            {
+                for (const auto& kp : gp.knockedProps)
+                {
+                    if (physics::Dist2D(wp.pos, kp.pos) < 8.5f)
+                    {
+                        tilt = XMMatrixRotationX(kp.fallAngle) * XMMatrixTranslation(0.0f, 0.18f, 0.0f);
+                        break;
+                    }
+                }
+            }
+            XMMATRIX w = XMMatrixScaling(wp.scale, wp.scale, wp.scale) * tilt * XMMatrixRotationY(wp.yaw) * XMMatrixTranslation(wp.pos.x, wp.pos.y, wp.pos.z);
             mdl.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, false, { 1.0f, 1.0f, 1.0f, 1.0f });
         }
 
@@ -2033,9 +2080,11 @@ void CityWorld::Draw(
             int pAnim = (ped.state == PedState::Flee || ped.state == PedState::Fight) ? (m_playerRun >= 0 ? m_playerRun : m_playerWalk) : (m_playerWalk >= 0 ? m_playerWalk : 0);
             m_playerModel.UpdateAnimation(pAnim >= 0 ? pAnim : 0, ped.animTime);
             // Lifelike seeded per-NPC ambient routine (phone check, window-shopping, gesturing, breathing, look-at-threat!)
-            if (ped.state != PedState::KnockedOut)
+            if (ped.state != PedState::KnockedOut && ped.state != PedState::KnockedDown)
             {
                 UpperBodyPose np; np.active = true;
+                // v3.2.0: Per-NPC varied gait hip sway & relaxed/brisk posture
+                np.spineEuler = { ped.gaitPosture, std::sin(ped.animTime * 6.28318f) * ped.gaitHipSway, std::cos(ped.animTime * 6.28318f) * ped.gaitHipSway * 0.65f };
                 float seed = static_cast<float>(pedIdx) * 1.618f;
                 float cyc = std::fmod((gp.lastTimeOfDay * 3600.0f) * 0.18f + seed * 3.1f, 4.0f);
                 int rMode = static_cast<int>(cyc);
@@ -2065,7 +2114,8 @@ void CityWorld::Draw(
                 }
                 m_playerModel.ApplyUpperBodyPose(np);
             }
-            XMMATRIX ko = (ped.state == PedState::KnockedOut) ? (XMMatrixRotationX(1.52f) * XMMatrixTranslation(0, 0.25f, 0)) : XMMatrixIdentity();
+            float fallP = (ped.state == PedState::KnockedOut) ? 1.52f : ((ped.state == PedState::KnockedDown) ? ped.knockPitch : 0.0f);
+            XMMATRIX ko = (fallP > 0.01f) ? (XMMatrixRotationX(fallP) * XMMatrixTranslation(0, 0.24f * (fallP / 1.52f), 0)) : XMMatrixIdentity();
             // Realistic body-type proportions on the artist-made human, kept within ~1.60-1.98 m.
             static const float kBodySX[6] = { 1.00f, 0.98f, 0.90f, 1.00f, 1.12f, 1.16f };
             static const float kBodySY[6] = { 1.00f, 1.10f, 0.94f, 0.92f, 1.02f, 0.98f };
@@ -2601,13 +2651,25 @@ void CityWorld::Draw(
             else if (magIdx >= 0 && !(playerRunning && !p.isAiming))
             {
                 ubp.active = true;
-                float kick = p.weaponRecoil * 0.42f;
-                float aimLift = p.isAiming ? (1.52f - p.camPitch * 0.55f) : 1.08f;
-                ubp.chestEuler = { 0.0f, p.isAiming ? 0.18f : 0.08f, 0.0f };
-                ubp.armREuler = { aimLift + kick, -0.06f, 0.0f }; ubp.foreArmREuler = { 0.18f + kick * 0.35f, 0.0f, 0.0f };
-                bool twoHanded = (p.equippedTool != ToolSlot::Pistol);
-                ubp.armLEuler = { twoHanded ? (aimLift * 0.94f + kick * 0.5f) : (p.isAiming ? 1.38f : 0.45f), twoHanded ? 0.44f : 0.28f, 0.0f };
-                ubp.foreArmLEuler = { twoHanded ? 0.42f : 0.35f, 0.0f, 0.0f };
+                float kick = p.weaponRecoil * 0.38f;
+                float aimLift = p.isAiming ? (1.56f - p.camPitch * 0.65f) : 1.06f;
+                // v3.2.0: Steady two-handed handgun & rifle aiming stance pointing directly along the aim ray!
+                ubp.spineEuler = { p.forwardLean * 0.6f, 0.0f, 0.0f };
+                ubp.chestEuler = { p.isAiming ? 0.06f : p.forwardLean * 0.4f, p.isAiming ? 0.22f : 0.08f, 0.0f };
+                ubp.headEuler  = { p.isAiming ? -p.camPitch * 0.45f : 0.0f, p.isAiming ? -0.18f : 0.0f, 0.0f };
+                ubp.armREuler     = { aimLift + kick, -0.05f, 0.0f };
+                ubp.foreArmREuler = { 0.14f + kick * 0.32f, 0.0f, 0.0f };
+                bool twoHanded = p.isAiming || (p.equippedTool != ToolSlot::Pistol);
+                ubp.armLEuler     = { twoHanded ? (aimLift * 0.96f + kick * 0.45f) : 0.42f, twoHanded ? 0.46f : 0.24f, 0.0f };
+                ubp.foreArmLEuler = { twoHanded ? 0.36f : 0.32f, 0.0f, 0.0f };
+            }
+            else if (p.isMoving && p.drivingVehicleIdx < 0 && !ridingOwned)
+            {
+                // v3.2.0: Forward torso pitch on walk->jog->sprint acceleration + natural hip/shoulder counterbalance!
+                ubp.active = true;
+                float strideSway = std::sin(p.animTime * 6.28318f) * (playerRunning ? 0.07f : 0.045f);
+                ubp.spineEuler = { p.forwardLean, strideSway, -p.turnLean * 0.35f };
+                ubp.chestEuler = { p.forwardLean * 0.5f, -strideSway * 0.8f, 0.0f };
             }
             else if (!playerRunning && (p.equippedTool == ToolSlot::Axe || p.equippedTool == ToolSlot::Pickaxe || p.equippedTool == ToolSlot::Sword))
             {
@@ -2622,6 +2684,12 @@ void CityWorld::Draw(
                 ubp.armREuler = { 1.15f + std::sin(p.careActionTimer * 12.0f) * 0.25f, 0.0f, 0.0f };
             }
             if (ubp.active) m_playerModel.ApplyUpperBodyPose(ubp);
+            // v3.2.0: close the fingers around a firearm grip (right hand always, left hand when supporting).
+            if (magIdx >= 0 && p.respawnTimer <= 0.0f)
+            {
+                m_playerModel.ApplyFingerGripCurl(true, 1.0f);
+                if (p.isAiming || p.equippedTool != ToolSlot::Pistol) m_playerModel.ApplyFingerGripCurl(false, 0.85f);
+            }
 
             XMFLOAT3 saddlePos = p.pos, riderPos = p.pos;
             XMMATRIX bank = XMMatrixIdentity();
@@ -2673,15 +2741,78 @@ void CityWorld::Draw(
             if (!transparentPass && p.equippedTool != ToolSlot::HandsRoar && p.respawnTimer <= 0.0f)
             {
                 bool swingingNow = (p.swingAnimTimer > 0.0f);
-                XMMATRIX gripOrient = (magIdx >= 0)
-                    ? (XMMatrixRotationX(1.57079f) * XMMatrixRotationY(3.14159f))
-                    : (swingingNow
+                XMMATRIX handW;
+                if (magIdx >= 0)
+                {
+                    // v3.2.0 photoreal firearms: barrel (+Z of each gun GLB) points along the aim ray
+                    // (player facing, pitched with the camera while aiming), gun up = world up.
+                    const float aimPitch = p.isAiming ? std::clamp(p.camPitch, -1.1f, 1.1f) : 0.0f;
+                    XMFLOAT3 fwdF = { std::sin(p.yaw) * std::cos(aimPitch), -std::sin(aimPitch), std::cos(p.yaw) * std::cos(aimPitch) };
+                    XMVECTOR fwd = XMVector3Normalize(XMLoadFloat3(&fwdF));
+                    XMFLOAT3 upF = { 0.0f, 1.0f, 0.0f };
+                    XMVECTOR worldUp = XMLoadFloat3(&upF);
+                    XMVECTOR right = XMVector3Normalize(XMVector3Cross(worldUp, fwd));
+                    XMVECTOR up = XMVector3Normalize(XMVector3Cross(fwd, right));
+                    XMFLOAT3 fF, rF, uF;
+                    XMStoreFloat3(&fF, fwd);
+                    XMStoreFloat3(&rF, right);
+                    XMStoreFloat3(&uF, up);
+                    XMFLOAT4X4 gm = {};
+                    gm.m[0][0] = rF.x; gm.m[0][1] = rF.y; gm.m[0][2] = rF.z;
+                    gm.m[1][0] = uF.x; gm.m[1][1] = uF.y; gm.m[1][2] = uF.z;
+                    gm.m[2][0] = fF.x; gm.m[2][1] = fF.y; gm.m[2][2] = fF.z;
+                    gm.m[3][3] = 1.0f;
+
+                    // Palm center = between the RightHand (wrist) joint and the middle knuckle, pushed
+                    // slightly toward the palm side so the grip sits INSIDE the closed fist.
+                    XMMATRIX wristM, knuckM;
+                    XMFLOAT4X4 wf = {}, kf = {};
+                    if (m_playerModel.GetExactJointWorldMatrix("RightHand", w, wristM)) XMStoreFloat4x4(&wf, wristM);
+                    else XMStoreFloat4x4(&wf, m_playerModel.GetRightHandWorldMatrix(w));
+                    if (m_playerModel.GetExactJointWorldMatrix("RightHandMiddle1", w, knuckM)) XMStoreFloat4x4(&kf, knuckM);
+                    else kf = wf;
+                    XMFLOAT3 palm = {
+                        wf.m[3][0] + (kf.m[3][0] - wf.m[3][0]) * 0.55f,
+                        wf.m[3][1] + (kf.m[3][1] - wf.m[3][1]) * 0.55f,
+                        wf.m[3][2] + (kf.m[3][2] - wf.m[3][2]) * 0.55f
+                    };
+                    // Palm side of the right hand is local +Z (fingers curl toward +Z).
+                    {
+                        float px = wf.m[2][0], py = wf.m[2][1], pz = wf.m[2][2];
+                        float pl = std::sqrt(px * px + py * py + pz * pz);
+                        if (pl > 1e-5f) { palm.x += px / pl * 0.018f; palm.y += py / pl * 0.018f; palm.z += pz / pl * 0.018f; }
+                    }
+
+                    // Grip center of each gun in its own GLB space (measured from the mesh).
+                    XMFLOAT3 gripC = { 0.0f, 0.048f, -0.064f }; // pistol
+                    switch (p.equippedTool)
+                    {
+                    case ToolSlot::Shotgun:         gripC = { 0.0f, 0.085f, -0.150f }; break;
+                    case ToolSlot::AssaultRifle:    gripC = { 0.0f, 0.150f, -0.045f }; break;
+                    case ToolSlot::SniperRifle:     gripC = { 0.0f, 0.045f, -0.180f }; break;
+                    case ToolSlot::RocketLauncher:  gripC = { 0.0f, 0.060f, -0.135f }; break;
+                    default: break;
+                    }
+                    // Row-vector transform of the grip point by the gun orientation.
+                    XMFLOAT3 gripW = {
+                        gripC.x * gm.m[0][0] + gripC.y * gm.m[1][0] + gripC.z * gm.m[2][0],
+                        gripC.x * gm.m[0][1] + gripC.y * gm.m[1][1] + gripC.z * gm.m[2][1],
+                        gripC.x * gm.m[0][2] + gripC.y * gm.m[1][2] + gripC.z * gm.m[2][2]
+                    };
+                    gm.m[3][0] = palm.x - gripW.x;
+                    gm.m[3][1] = palm.y - gripW.y;
+                    gm.m[3][2] = palm.z - gripW.z;
+                    handW = XMLoadFloat4x4(&gm);
+                }
+                else
+                {
+                    XMMATRIX gripOrient = swingingNow
                         ? (XMMatrixRotationX(1.35f) * XMMatrixRotationY(3.14159f))
-                        : (XMMatrixRotationX(0.55f) * XMMatrixRotationZ(-0.28f) * XMMatrixRotationY(3.14159f)));
-                XMMATRIX handW = gripOrient * m_playerModel.GetRightHandWorldMatrix(w);
-                // Keep the handle origin in the palm: small offset into the grip, no extra world shift.
-                handW = XMMatrixTranslation(0.0f, 0.02f, 0.03f) * handW;
-                DrawHeldWeapon(ctx, objectCB, fallbackWhite, handW, p.equippedTool, shadowPass);
+                        : (XMMatrixRotationX(0.55f) * XMMatrixRotationZ(-0.28f) * XMMatrixRotationY(3.14159f));
+                    handW = gripOrient * m_playerModel.GetRightHandWorldMatrix(w);
+                    handW = XMMatrixTranslation(0.0f, 0.02f, 0.03f) * handW;
+                }
+                DrawHeldWeapon(ctx, objectCB, boneCB, fallbackWhite, handW, p.equippedTool, shadowPass);
             }
 
             // v3.0.0 audit fix: player box hats removed so the sculpted hair/head shows cleanly.

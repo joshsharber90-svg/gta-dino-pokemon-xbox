@@ -19,3 +19,5 @@ All textures from https://polyhaven.com/ under CC0 1.0 Public Domain:
 ## Third-Party Header-Only Libraries
 - cgltf.h (MIT License)
 - stb_image.h (Public Domain / MIT)
+## Firearms (v3.2.0)
+- Pistol, pump shotgun, assault rifle, sniper rifle, rocket launcher (gun_*.glb): vinish.dev Free Weapon 3D Models, Creative Commons Attribution 4.0 International (CC BY 4.0).
