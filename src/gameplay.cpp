@@ -1935,6 +1935,13 @@ void GameplayState::StartMissionCutscene(PlayerState& p, int chapterIdx, bool is
     audio.Play(SfxId::UiClick, 0.7f, 1.0f);
 }
 
+int GameplayState::ScaleDinoGrowthXp(int xpGain) const
+{
+    // Dinosaur growth is XP-driven; cfg.agingRate (game_config.json, Wi-Fi tunable) scales every dino XP gain.
+    if (xpGain <= 0) return xpGain;
+    return std::max(1, static_cast<int>(std::lround(static_cast<float>(xpGain) * cfg.agingRate * cfg.xpMultiplier)));
+}
+
 void GameplayState::AwardDinoXp(PlayerState& p, OwnedDino& d, int xpGain, AudioEngine& audio)
 {
     d.xp += ScaleDinoGrowthXp(xpGain);
