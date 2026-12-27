@@ -1094,6 +1094,59 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
         addRoadLabel(30.0f, 179.4f, 1.5708f, 2); // OKLAHOMA RIVER BLVD
         addRoadLabel(40.0f, 0.0f, 1.5708f, 3);
         addRoadLabel(-40.0f, 89.4f, 1.5708f, 4);
+
+        // v3.5.0: Authentic Street-Level Oklahoma City Interstate Shields (I-35, I-40, I-240, US-77),
+        // Green OKC Street-Name Signs on weathered galvanized posts, and Oklahoma red-clay soil shoulders.
+        auto addOkcSignPost = [&](float x, float z, float yaw, int col, int row, float signW, float signH, float postH) {
+            float gy = physics::GetTerrainHeight(x, z);
+            // Weathered galvanized steel signpost (mounted strictly on sidewalk curb, never in road lanes)
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { x, gy + postH * 0.5f, z }, { 0.11f, postH, 0.11f }, false);
+            auto& b = buckets[static_cast<int>(StaticMatBucket::OkcSign)];
+            float u0 = col * 0.25f + 0.008f, u1 = (col + 1) * 0.25f - 0.008f;
+            float v0 = row * 0.50f + 0.015f, v1 = (row + 1) * 0.50f - 0.015f;
+            float hw = signW * 0.5f, hh = signH * 0.5f;
+            float sy = gy + postH - hh * 0.35f;
+            float c = std::cos(yaw), sn = std::sin(yaw);
+            // Front & back faces so signs read clearly from both directions
+            for (int side = 0; side < 2; ++side)
+            {
+                float nz = (side == 0) ? 0.07f : -0.07f;
+                float sgn = (side == 0) ? 1.0f : -1.0f;
+                uint32_t base = static_cast<uint32_t>(b.verts.size());
+                XMFLOAT3 local[4] = {
+                    { -hw * sgn,  hh, nz }, {  hw * sgn,  hh, nz },
+                    {  hw * sgn, -hh, nz }, { -hw * sgn, -hh, nz }
+                };
+                XMFLOAT2 uvs[4] = { {u0, v0}, {u1, v0}, {u1, v1}, {u0, v1} };
+                XMFLOAT3 wn = { -sn * sgn, 0.0f, c * sgn };
+                for (int k = 0; k < 4; ++k)
+                {
+                    PbrVertex v = {};
+                    v.pos = { x + local[k].x * c - local[k].z * sn, sy + local[k].y, z + local[k].x * sn + local[k].z * c };
+                    v.normal = wn; v.uv = uvs[k]; v.tangent = { c * sgn, 0.0f, sn * sgn, 1.0f };
+                    b.verts.push_back(v);
+                }
+                b.indices.push_back(base+0); b.indices.push_back(base+1); b.indices.push_back(base+2);
+                b.indices.push_back(base+0); b.indices.push_back(base+2); b.indices.push_back(base+3);
+            }
+        };
+        // Major OKC downtown & Bricktown intersections (strictly on sidewalk corners, x/z offset ±14.2m from road centerline)
+        addOkcSignPost(-14.2f,  14.2f, 0.0f,    0, 0, 1.35f, 1.35f, 3.85f); // I-35 Shield (Downtown)
+        addOkcSignPost( 14.2f, -14.2f, 1.5708f, 1, 0, 1.35f, 1.35f, 3.85f); // I-40 Shield (Reno/Bricktown)
+        addOkcSignPost(-14.2f, -14.2f, 0.0f,    0, 1, 1.95f, 0.72f, 3.65f); // N ROBINSON AVE
+        addOkcSignPost( 14.2f,  14.2f, 1.5708f, 1, 1, 1.95f, 0.72f, 3.65f); // W RENO AVE
+        addOkcSignPost( 75.8f,  14.2f, 0.0f,    2, 1, 1.95f, 0.72f, 3.65f); // E SHERIDAN AVE (Bricktown Canal)
+        addOkcSignPost(-75.8f,  14.2f, 0.0f,    2, 0, 1.35f, 1.35f, 3.85f); // I-240 Shield (South OKC)
+        addOkcSignPost(-75.8f, -14.2f, 1.5708f, 3, 1, 1.95f, 0.72f, 3.65f); // SE 83RD ST (WD Distributing)
+        addOkcSignPost( 75.8f, -75.8f, 0.0f,    3, 0, 1.35f, 1.35f, 3.85f); // US-77 OKLAHOMA Shield
+
+        // Authentic Oklahoma red-clay soil shoulders & park beds along outer road verges
+        for (float rx : { -198.0f, -108.0f, 108.0f, 198.0f })
+        {
+            float gy = physics::GetTerrainHeight(rx, 24.0f);
+            AddBatchedBox(buckets, StaticMatBucket::RedSoil, { rx, gy + 0.03f, 24.0f }, { 4.2f, 0.08f, 18.0f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::RedSoil, { rx, gy + 0.03f, -24.0f }, { 4.2f, 0.08f, 18.0f }, false);
+        }
     }
 
     // Outer OKC neighborhood props: trees, lamps, benches, hydrants, trashcans.
@@ -1194,9 +1247,9 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
         m.isGlass = true;
     }
     {
-        auto& m = m_materials[static_cast<int>(StaticMatBucket::Foliage)];
-        m.baseColorFactor = { 0.22f, 0.46f, 0.19f, 1.0f };
-        m.roughnessFactor = 0.88f;
+        // v3.5.0: Real 2K CC0 photographic foliage PBR texture
+        loadPbrMat(StaticMatBucket::Foliage, "foliage", 0.84f, 0.0f, 1.40f);
+        m_materials[static_cast<int>(StaticMatBucket::Foliage)].baseColorFactor = { 0.96f, 1.00f, 0.94f, 1.0f };
     }
     {
         auto& m = m_materials[static_cast<int>(StaticMatBucket::PaintWhite)];
@@ -1274,34 +1327,50 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
         m.uvScale = 1.0f;
     }
     {
+        // v3.5.0: Real 2K CC0 corrugated galvanized metal PBR set for OKC warehouses & WD Distributing
+        loadPbrMat(StaticMatBucket::MetalWarehouse, "metal_corrugated", 0.50f, 0.44f, 1.25f);
         auto& m = m_materials[static_cast<int>(StaticMatBucket::MetalWarehouse)];
-        m.baseColorSRV = m_materials[static_cast<int>(StaticMatBucket::Concrete)].baseColorSRV;
-        m.normalSRV    = m_materials[static_cast<int>(StaticMatBucket::Concrete)].normalSRV;
-        m.baseColorFactor = { 0.74f, 0.76f, 0.78f, 1.0f }; // Galvanized / tan-gray corrugated industrial metal
-        m.metallicFactor = 0.38f;
-        m.roughnessFactor = 0.56f;
-        m.normalFlipY = true;
-        m.surfaceType = 0; // NO office window grid on industrial warehouses!
+        m.baseColorFactor = { 0.86f, 0.88f, 0.90f, 1.0f };
+        m.surfaceType = 0;
     }
     {
+        // v3.5.0: Real 2K CC0 Oklahoma Art Deco limestone masonry PBR set
+        loadPbrMat(StaticMatBucket::Limestone, "limestone", 0.84f, 0.0f, 1.15f);
         auto& m = m_materials[static_cast<int>(StaticMatBucket::Limestone)];
-        m.baseColorSRV = m_materials[static_cast<int>(StaticMatBucket::Concrete)].baseColorSRV;
-        m.normalSRV    = m_materials[static_cast<int>(StaticMatBucket::Concrete)].normalSRV;
-        m.baseColorFactor = { 0.88f, 0.82f, 0.70f, 1.0f }; // Warm Oklahoma limestone / Art Deco stone
-        m.metallicFactor = 0.0f;
-        m.roughnessFactor = 0.84f;
-        m.normalFlipY = true;
+        m.baseColorFactor = { 0.94f, 0.90f, 0.82f, 1.0f };
         m.surfaceType = 5;
     }
     {
+        // v3.5.0: Real 2K CC0 weathered stucco/plaster residential siding PBR set
+        loadPbrMat(StaticMatBucket::ResidentialSiding, "siding", 0.86f, 0.0f, 1.10f);
         auto& m = m_materials[static_cast<int>(StaticMatBucket::ResidentialSiding)];
-        m.baseColorSRV = m_materials[static_cast<int>(StaticMatBucket::Concrete)].baseColorSRV;
-        m.normalSRV    = m_materials[static_cast<int>(StaticMatBucket::Concrete)].normalSRV;
-        m.baseColorFactor = { 0.84f, 0.79f, 0.71f, 1.0f }; // Warm Oklahoma residential siding / stucco
-        m.metallicFactor = 0.0f;
-        m.roughnessFactor = 0.86f;
-        m.normalFlipY = true;
-        m.surfaceType = 0; // Clean residential walls without skyscraper window grids!
+        m.baseColorFactor = { 0.90f, 0.86f, 0.80f, 1.0f };
+        m.surfaceType = 0;
+    }
+    {
+        // v3.5.0: Real 2K CC0 Oklahoma red-clay soil PBR set
+        loadPbrMat(StaticMatBucket::RedSoil, "red_soil", 0.94f, 0.0f, 0.85f);
+        m_materials[static_cast<int>(StaticMatBucket::RedSoil)].baseColorFactor = { 1.0f, 0.96f, 0.92f, 1.0f };
+    }
+    {
+        // v3.5.0: Authentic OKC Interstate Shields (I-35/I-40/I-240/US-77) & MUTCD Green Street Signs
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::OkcSign)];
+        m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_signs.png"));
+        m.baseColorFactor = { 1.0f, 1.0f, 1.0f, 1.0f };
+        m.metallicFactor = 0.14f;
+        m.roughnessFactor = 0.28f;
+        m.emissiveBoost = 0.06f; // subtle retro-reflective sheen at night
+        m.uvScale = 1.0f;
+    }
+    {
+        // v3.5.0: Authentic OKLAHOMA CITY POLICE cruiser livery & Oklahoma license plates
+        auto& m = m_materials[static_cast<int>(StaticMatBucket::PoliceDecal)];
+        m.baseColorSRV = LoadTextureFromFile(device, ctx, resolver.Resolve("textures/okc_police_decal.png"));
+        m.baseColorFactor = { 1.0f, 1.0f, 1.0f, 1.0f };
+        m.metallicFactor = 0.12f;
+        m.roughnessFactor = 0.24f;
+        m.uvScale = 1.0f;
+        m_policeDecalSRV = m.baseColorSRV;
     }
     {
         auto& m = m_materials[static_cast<int>(StaticMatBucket::DarkBronzeTower)];
@@ -1328,6 +1397,20 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
         D3D11_BUFFER_DESC ibd = { sizeof(qi), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER, 0, 0, 0 };
         D3D11_SUBRESOURCE_DATA ii = { qi, 0, 0 };
         device->CreateBuffer(&ibd, &ii, &m_quadIB);
+
+        // v3.5.0: UV-cropped quad VBs for Oklahoma license plate (bottom-left) & OKC Police side livery (top half)
+        auto makeCroppedQuad = [&](float u0, float v0, float u1, float v1, ComPtr<ID3D11Buffer>& outVB) {
+            PbrVertex cv[4] = {};
+            cv[0].pos = { -0.5f,  0.5f, 0.0f }; cv[0].normal = { 0, 0, -1 }; cv[0].uv = { u0, v0 }; cv[0].tangent = { 1, 0, 0, 1 };
+            cv[1].pos = {  0.5f,  0.5f, 0.0f }; cv[1].normal = { 0, 0, -1 }; cv[1].uv = { u1, v0 }; cv[1].tangent = { 1, 0, 0, 1 };
+            cv[2].pos = {  0.5f, -0.5f, 0.0f }; cv[2].normal = { 0, 0, -1 }; cv[2].uv = { u1, v1 }; cv[2].tangent = { 1, 0, 0, 1 };
+            cv[3].pos = { -0.5f, -0.5f, 0.0f }; cv[3].normal = { 0, 0, -1 }; cv[3].uv = { u0, v1 }; cv[3].tangent = { 1, 0, 0, 1 };
+            D3D11_BUFFER_DESC bd = { sizeof(cv), D3D11_USAGE_IMMUTABLE, D3D11_BIND_VERTEX_BUFFER, 0, 0, 0 };
+            D3D11_SUBRESOURCE_DATA sd = { cv, 0, 0 };
+            device->CreateBuffer(&bd, &sd, &outVB);
+        };
+        makeCroppedQuad(0.02f, 0.54f, 0.48f, 0.96f, m_plateQuadVB);
+        makeCroppedQuad(0.01f, 0.02f, 0.99f, 0.49f, m_policeSideQuadVB);
     }
 
     // Build unit box for dynamic props
@@ -1897,6 +1980,43 @@ void CityWorld::DrawDetailedVehicle(
                 * XMMatrixTranslation(-0.18f, 0.26f + roadBounce, veh->halfL * 1.02f)
                 * base;
             DrawUnitBox(ctx, objectCB, fallbackWhite, bumpW, bumperMat, shadowPass);
+        }
+    }
+
+    // v3.5.0: Authentic Oklahoma License Plates (all vehicles) & OKLAHOMA CITY POLICE side livery (police cruisers)
+    if (!transparentPass && !shadowPass && m_policeDecalSRV && m_plateQuadVB && m_quadIB)
+    {
+        auto drawDecalQuad = [&](ID3D11Buffer* vb, const XMMATRIX& worldM) {
+            ObjectCB ocb = {};
+            XMStoreFloat4x4(&ocb.world, worldM);
+            XMMATRIX invT = XMMatrixTranspose(XMMatrixInverse(nullptr, worldM));
+            XMStoreFloat4x4(&ocb.normalMatrix, invT);
+            ocb.baseColorFactor = { 1.0f, 1.0f, 1.0f, 1.0f };
+            ocb.pbrFactors      = { 0.12f, 0.26f, 0.0f, 0.0f };
+            ocb.texFlags        = { 1.0f, 0.0f, 1.0f, 0.04f };
+            ocb.extraFlags      = { 0.0f, 0.0f, 0.0f, 0.0f };
+            ctx->UpdateSubresource(objectCB, 0, nullptr, &ocb, 0, 0);
+            ID3D11ShaderResourceView* srvs[3] = { m_policeDecalSRV.Get(), fallbackWhite, fallbackWhite };
+            ctx->PSSetShaderResources(0, 3, srvs);
+            UINT stride = sizeof(PbrVertex), offset = 0;
+            ctx->IASetVertexBuffers(0, 1, &vb, &stride, &offset);
+            ctx->IASetIndexBuffer(m_quadIB.Get(), DXGI_FORMAT_R32_UINT, 0);
+            ctx->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+            ctx->DrawIndexed(6, 0, 0);
+        };
+        float halfL = veh ? veh->halfL : 2.25f;
+        float halfW = veh ? veh->halfW : 0.98f;
+        XMMATRIX bodyTilt = XMMatrixRotationZ(roll) * XMMatrixRotationX(pitch) * XMMatrixTranslation(0.0f, roadBounce, 0.0f) * base;
+        // Rear Oklahoma plate
+        XMMATRIX rearPlate = XMMatrixScaling(0.42f, 0.21f, 1.0f) * XMMatrixTranslation(0.0f, 0.52f, -halfL - 0.02f) * bodyTilt;
+        drawDecalQuad(m_plateQuadVB.Get(), rearPlate);
+        // OKC Police side badges on both cruiser doors
+        if (isPolice && m_policeSideQuadVB)
+        {
+            XMMATRIX leftLivery = XMMatrixScaling(1.75f, 0.44f, 1.0f) * XMMatrixRotationY(1.570796f) * XMMatrixTranslation(-halfW - 0.02f, 0.72f, 0.05f) * bodyTilt;
+            XMMATRIX rightLivery = XMMatrixScaling(1.75f, 0.44f, 1.0f) * XMMatrixRotationY(-1.570796f) * XMMatrixTranslation(halfW + 0.02f, 0.72f, 0.05f) * bodyTilt;
+            drawDecalQuad(m_policeSideQuadVB.Get(), leftLivery);
+            drawDecalQuad(m_policeSideQuadVB.Get(), rightLivery);
         }
     }
 

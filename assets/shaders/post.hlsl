@@ -1,4 +1,6 @@
-// Post-Process Pipeline: Bloom Bright-Pass, Separable Gaussian Blur, Cinema ACES Filmic Tone Mapping + Vibrance + Vignette + sRGB Gamma
+// Post-Process Pipeline (v3.5.0): Bloom Bright-Pass, Separable Gaussian Blur,
+// Depth-Buffer Screen-Space Ambient Occlusion (GTAO/SSAO Contact Shadows),
+// Cinema ACES Filmic Tone Mapping + 1.32 TV Exposure Lift + Per-Viewport 'WASTED' Grayscale + Vignette + sRGB Gamma
 
 cbuffer PostCB : register(b0)
 {
@@ -9,11 +11,12 @@ cbuffer PostCB : register(b0)
     float  gExposure;
     float  gVignetteStrength;
     float4 gPlayerDesat; // x..w = P1..P4 grayscale factor (0..1) for GTA 'wasted' sequence
-    float4 gSplitParams; // x = activePlayers (1..4), y = rainVignette, z,w = pad
+    float4 gSplitParams; // x = activePlayers (1..4), y = rainVignette, z = nearZ (0.15), w = farZ (3600.0)
 };
 
 Texture2D gSceneTex : register(t0);
 Texture2D gBloomTex : register(t1);
+Texture2D<float> gDepthTex : register(t2);
 SamplerState gLinearClamp : register(s0);
 
 struct PostVSOut
@@ -64,11 +67,89 @@ float3 ACESFilm(float3 x)
     return saturate((x * (a * x + b)) / (x * (c * x + d) + e));
 }
 
+// v3.5.0: Linearize D3D11 LH depth [0..1] -> view-space meters
+float LinearizeDepth(float zNdc, float nearZ, float farZ)
+{
+    return (nearZ * farZ) / max(farZ - zNdc * (farZ - nearZ), 0.0001f);
+}
+
+// v3.5.0: Split-Screen-Safe Depth-Buffer GTAO / SSAO Contact Shadows
+// Automatically scales from 8 radial taps (1P/2P) to 4 radial taps (3P/4P) for 60 FPS on Xbox Series S.
+float ComputeContactSSAO(float2 uv)
+{
+    float nearZ = (gSplitParams.z > 0.01f) ? gSplitParams.z : 0.15f;
+    float farZ  = (gSplitParams.w > 10.0f) ? gSplitParams.w : 3600.0f;
+
+    float zCenterRaw = gDepthTex.SampleLevel(gLinearClamp, uv, 0).r;
+    if (zCenterRaw >= 0.9994f || zCenterRaw <= 0.0001f)
+        return 1.0f; // Sky or unbound depth
+
+    float zC = LinearizeDepth(zCenterRaw, nearZ, farZ);
+    if (zC > 85.0f)
+        return 1.0f; // Fade out cleanly in far distance
+
+    // Clamp sample coordinates strictly within the active split-screen viewport so borders never bleed
+    float2 vpMin = float2(0.001f, 0.001f);
+    float2 vpMax = float2(0.999f, 0.999f);
+    if (gSplitParams.x > 1.5f && gSplitParams.x < 2.5f)
+    {
+        vpMin.y = (uv.y < 0.5f) ? 0.001f : 0.501f;
+        vpMax.y = (uv.y < 0.5f) ? 0.499f : 0.999f;
+    }
+    else if (gSplitParams.x >= 2.5f)
+    {
+        vpMin.x = (uv.x < 0.5f) ? 0.001f : 0.501f;
+        vpMax.x = (uv.x < 0.5f) ? 0.499f : 0.999f;
+        vpMin.y = (uv.y < 0.5f) ? 0.001f : 0.501f;
+        vpMax.y = (uv.y < 0.5f) ? 0.499f : 0.999f;
+    }
+
+    // Interleaved pixel-angle jitter eliminates banding without needing a separate blur pass
+    float2 px = uv / max(gTexelSize, float2(1e-5f, 1e-5f));
+    float angJitter = frac(dot(floor(px), float2(0.75487766f, 0.56984029f))) * 6.2831853f;
+    float sJ = sin(angJitter);
+    float cJ = cos(angJitter);
+
+    // World-space contact radius ~0.95m projected to screen pixels (clamped for crispness)
+    float radiusPx = clamp(24.0f / max(zC, 1.8f), 2.5f, 16.0f);
+    float2 radUV   = radiusPx * gTexelSize;
+
+    static const float2 kDirs[8] = {
+        float2( 1.000f,  0.000f), float2(-1.000f,  0.000f),
+        float2( 0.000f,  1.000f), float2( 0.000f, -1.000f),
+        float2( 0.707f,  0.707f), float2(-0.707f, -0.707f),
+        float2(-0.707f,  0.707f), float2( 0.707f, -0.707f)
+    };
+
+    int tapCount = (gSplitParams.x >= 2.5f) ? 4 : 8;
+    float occ = 0.0f;
+    float rangeM = 1.45f;
+
+    for (int i = 0; i < tapCount; ++i)
+    {
+        float2 d = kDirs[i];
+        float2 rotD = float2(d.x * cJ - d.y * sJ, d.x * sJ + d.y * cJ);
+        float2 sUV = clamp(uv + rotD * radUV, vpMin, vpMax);
+        float zS = LinearizeDepth(gDepthTex.SampleLevel(gLinearClamp, sUV, 0).r, nearZ, farZ);
+        float dz = zC - zS; // positive when neighbor is closer (occluding pixel)
+        float rangeCheck = smoothstep(rangeM, 0.04f, abs(dz));
+        occ += smoothstep(0.03f, 0.42f, dz) * rangeCheck;
+    }
+
+    occ /= (float)tapCount;
+    float distFade = saturate(1.0f - (zC - 48.0f) / 37.0f);
+    // Natural, grounded contact shadows (never muddy or black-crushed)
+    return saturate(1.0f - occ * 0.56f * distFade);
+}
+
 float4 CompositePS(PostVSOut input) : SV_TARGET
 {
     float3 hdr = gSceneTex.Sample(gLinearClamp, input.uv).rgb;
     float3 bloom = gBloomTex.Sample(gLinearClamp, input.uv).rgb;
-    float3 color = (hdr + bloom * gBloomStrength) * gExposure;
+
+    // v3.5.0: Apply grounded depth-buffer GTAO/SSAO contact shadows to scene HDR
+    float ao = ComputeContactSSAO(input.uv);
+    float3 color = (hdr * ao + bloom * gBloomStrength) * gExposure;
 
     // Subtle local micro-contrast sharpening
     float3 cL = gSceneTex.Sample(gLinearClamp, input.uv + float2(-gTexelSize.x, 0)).rgb;

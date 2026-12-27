@@ -57,6 +57,7 @@ private:
     ComPtr<ID3D11RenderTargetView>   m_hdrRTV;
     ComPtr<ID3D11ShaderResourceView> m_hdrSRV;
     ComPtr<ID3D11DepthStencilView>   m_dsv;
+    ComPtr<ID3D11ShaderResourceView> m_depthSRV; // v3.5.0: Depth SRV for GTAO/SSAO contact shadows
 
     // Half-res Bloom ping-pong targets
     ComPtr<ID3D11RenderTargetView>   m_bloomRTV[2];

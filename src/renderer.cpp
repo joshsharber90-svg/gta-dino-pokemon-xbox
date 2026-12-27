@@ -56,7 +56,7 @@ bool Renderer::CreateSizeDependentResources()
 {
     m_backbufferRTV.Reset();
     m_hdrTex.Reset(); m_hdrRTV.Reset(); m_hdrSRV.Reset();
-    m_dsv.Reset();
+    m_dsv.Reset(); m_depthSRV.Reset();
     for (int i = 0; i < 2; ++i) { m_bloomRTV[i].Reset(); m_bloomSRV[i].Reset(); }
 
     ComPtr<ID3D11Texture2D> backBuffer;
@@ -77,19 +77,29 @@ bool Renderer::CreateSizeDependentResources()
     if (FAILED(m_device->CreateRenderTargetView(m_hdrTex.Get(), nullptr, &m_hdrRTV))) return false;
     if (FAILED(m_device->CreateShaderResourceView(m_hdrTex.Get(), nullptr, &m_hdrSRV))) return false;
 
-    // Main Depth-Stencil
+    // Main Depth-Stencil (v3.5.0: R24G8_TYPELESS so CompositePS can sample depth for GTAO/SSAO contact shadows)
     D3D11_TEXTURE2D_DESC dd = {};
     dd.Width = m_width;
     dd.Height = m_height;
     dd.MipLevels = 1;
     dd.ArraySize = 1;
-    dd.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+    dd.Format = DXGI_FORMAT_R24G8_TYPELESS;
     dd.SampleDesc.Count = 1;
     dd.Usage = D3D11_USAGE_DEFAULT;
-    dd.BindFlags = D3D11_BIND_DEPTH_STENCIL;
+    dd.BindFlags = D3D11_BIND_DEPTH_STENCIL | D3D11_BIND_SHADER_RESOURCE;
     ComPtr<ID3D11Texture2D> depthTex;
     if (FAILED(m_device->CreateTexture2D(&dd, nullptr, &depthTex))) return false;
-    if (FAILED(m_device->CreateDepthStencilView(depthTex.Get(), nullptr, &m_dsv))) return false;
+
+    D3D11_DEPTH_STENCIL_VIEW_DESC dsvd = {};
+    dsvd.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
+    dsvd.ViewDimension = D3D11_DSV_DIMENSION_TEXTURE2D;
+    if (FAILED(m_device->CreateDepthStencilView(depthTex.Get(), &dsvd, &m_dsv))) return false;
+
+    D3D11_SHADER_RESOURCE_VIEW_DESC dsrvd = {};
+    dsrvd.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
+    dsrvd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
+    dsrvd.Texture2D.MipLevels = 1;
+    if (FAILED(m_device->CreateShaderResourceView(depthTex.Get(), &dsrvd, &m_depthSRV))) return false;
 
     // Half-res Bloom targets
     m_bloomW = std::max(1u, m_width / 2);
@@ -222,6 +232,7 @@ void Renderer::Reset()
     m_hdrSRV.Reset();
     m_hdrTex.Reset();
     m_dsv.Reset();
+    m_depthSRV.Reset();
     for (int i = 0; i < 2; ++i)
     {
         m_bloomRTV[i].Reset();
@@ -912,17 +923,17 @@ HRESULT Renderer::RenderFrame(
         PostCB pc = {
             { 1.0f / m_width, 1.0f / m_height }, 1.25f, 0.22f, { 0, 0 }, 1.32f, 0.12f,
             { pDesat[0], pDesat[1], pDesat[2], pDesat[3] },
-            { static_cast<float>(activePlayers), gp.weather.rainIntensity, 0.0f, 0.0f }
+            { static_cast<float>(activePlayers), gp.weather.rainIntensity, 0.15f, 3600.0f }
         };
         m_ctx->UpdateSubresource(m_postCB.Get(), 0, nullptr, &pc, 0, 0);
         ID3D11RenderTargetView* rt = m_backbufferRTV.Get();
         m_ctx->OMSetRenderTargets(1, &rt, nullptr);
         m_ctx->RSSetViewports(1, &fvp);
-        ID3D11ShaderResourceView* srvs[2] = { m_hdrSRV.Get(), m_bloomSRV[0].Get() };
-        m_ctx->PSSetShaderResources(0, 2, srvs);
+        ID3D11ShaderResourceView* srvs[3] = { m_hdrSRV.Get(), m_bloomSRV[0].Get(), m_depthSRV.Get() };
+        m_ctx->PSSetShaderResources(0, 3, srvs);
         m_ctx->PSSetShader(m_compositePS.Get(), nullptr, 0);
         m_ctx->Draw(3, 0);
-        m_ctx->PSSetShaderResources(0, 2, nullSRVs);
+        m_ctx->PSSetShaderResources(0, 3, nullSRVs);
     }
 
     // =========================================================================

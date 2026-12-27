@@ -363,6 +363,123 @@ float3 SampleSkyColor(float3 dir)
     return lerp(nightCol, dayCol, dayF);
 }
 
+// v3.5.0: Multi-Band Split-Sum Environment Cubemap IBL (Sky Dome + OKC City Skyline Horizon + Ground Bounce)
+float3 EnvBRDFApprox(float3 F0, float roughness, float NdotV)
+{
+    const float4 c0 = float4(-1.0f, -0.0275f, -0.572f, 0.022f);
+    const float4 c1 = float4( 1.0f,  0.0425f,  1.040f, -0.040f);
+    float4 r = roughness * c0 + c1;
+    float a004 = min(r.x * r.x, exp2(-9.28f * NdotV)) * r.x + r.y;
+    float2 AB = float2(-1.04f, 1.04f) * a004 + r.zw;
+    return F0 * AB.x + AB.y;
+}
+
+float3 SampleEnvIBL(float3 R, float roughness, float dayF)
+{
+    float3 d = normalize(R);
+    float3 sharpSky = SampleSkyColor(d);
+    // Roughness-prefiltered broad sky/horizon/ground bands
+    float3 zenithCol  = lerp(float3(0.10f, 0.14f, 0.24f), float3(0.32f, 0.56f, 0.94f), dayF);
+    float3 horizonCol = lerp(float3(0.24f, 0.22f, 0.26f), float3(0.76f, 0.80f, 0.86f), dayF);
+    float3 cityBounce = lerp(float3(0.30f, 0.22f, 0.14f), float3(0.46f, 0.42f, 0.37f), dayF);
+    float3 groundCol  = lerp(float3(0.08f, 0.08f, 0.10f), float3(0.24f, 0.21f, 0.18f), dayF);
+
+    // Subtle OKC urban skyline silhouette reflection band near horizon (-0.06..0.18)
+    float az = atan2(d.z, d.x);
+    float skylineH = 0.04f + 0.09f * saturate(sin(az * 7.0f) * 0.5f + 0.5f) * saturate(cos(az * 13.0f + 1.1f) * 0.5f + 0.5f);
+    float inSkyline = smoothstep(skylineH + 0.05f, skylineH - 0.02f, d.y) * smoothstep(-0.08f, 0.01f, d.y);
+
+    float3 smoothEnv = (d.y >= 0.0f)
+        ? lerp(horizonCol, zenithCol, pow(saturate(d.y), 0.65f))
+        : lerp(horizonCol * 0.72f, groundCol, pow(saturate(-d.y), 0.55f));
+    smoothEnv = lerp(smoothEnv, cityBounce, inSkyline * 0.58f);
+
+    // Blend sharp equirectangular sky dome with prefiltered rough environment
+    float roughBlend = saturate(roughness * roughness * 1.15f);
+    float3 env = lerp(lerp(sharpSky, cityBounce, inSkyline * 0.42f), smoothEnv, roughBlend);
+    // Warm OKC sun specular lobe on glossy surfaces
+    float sunSpec = pow(max(dot(d, normalize(gSunDir.xyz)), 0.0f), lerp(64.0f, 6.0f, roughness));
+    env += gSunColor.rgb * sunSpec * dayF * (0.28f * (1.0f - roughness * 0.75f));
+    return env;
+}
+
+// v3.5.0: True 3D Raycast Interior-Mapping Room Shader (Office / Apartment / Suite Parallax Box)
+float3 TraceInteriorRoom(float2 paneUV, float3 V, float3 wallN, float cellHash, float cellHash2, float nightF, float blindDrop, out float roomEmissive, out float3 roomEmissiveCol)
+{
+    float3 wallTan = (abs(wallN.x) > 0.5f) ? float3(0.0f, 0.0f, (wallN.x > 0.0f ? 1.0f : -1.0f))
+                                            : float3((wallN.z > 0.0f ? -1.0f : 1.0f), 0.0f, 0.0f);
+    // View ray going INTO the room behind the glass
+    float3 rayDir = -V;
+    float3 vLocal = float3(dot(rayDir, wallTan), rayDir.y, max(abs(dot(rayDir, wallN)), 0.16f));
+
+    float roomDepth = 1.15f + 0.55f * cellHash2;
+    float2 tSide = (step(0.0f, vLocal.xy) - paneUV) / (vLocal.xy + float2(1e-4f, 1e-4f));
+    float  tBack = roomDepth / vLocal.z;
+    float  tHit  = min(min(tSide.x, tSide.y), tBack);
+    float2 hitUV = saturate(paneUV + vLocal.xy * tHit);
+    float  depthFrac = saturate((vLocal.z * tHit) / roomDepth);
+
+    // Architectural interior palette (warm plaster, cool corporate drywall, wood trim, slate accent)
+    float3 wallPalette = (cellHash < 0.35f) ? float3(0.46f, 0.41f, 0.35f)
+                       : (cellHash < 0.70f) ? float3(0.38f, 0.42f, 0.46f)
+                                            : float3(0.44f, 0.38f, 0.32f);
+    float3 ceilCol  = float3(0.62f, 0.61f, 0.58f);
+    float3 floorCol = lerp(float3(0.18f, 0.15f, 0.12f), float3(0.24f, 0.23f, 0.22f), cellHash2);
+
+    float3 roomCol = wallPalette;
+    float ceilFixture = 0.0f;
+    if (tHit >= tBack - 0.008f)
+    {
+        // Back wall with subtle baseboard, framed wall art / shelving, and soft depth falloff
+        float baseboard = smoothstep(0.08f, 0.12f, hitUV.y);
+        float artFrame  = step(0.26f, hitUV.x) * step(hitUV.x, 0.74f) * step(0.44f, hitUV.y) * step(hitUV.y, 0.76f);
+        float shelfBand = smoothstep(0.45f, 0.52f, frac(hitUV.y * 4.0f));
+        roomCol = wallPalette * (0.62f + 0.38f * baseboard) * (0.86f + 0.14f * shelfBand);
+        roomCol = lerp(roomCol, wallPalette * 0.58f + float3(0.08f, 0.07f, 0.06f), artFrame * step(0.45f, cellHash2) * 0.55f);
+    }
+    else if (tSide.y < tSide.x)
+    {
+        if (vLocal.y > 0.0f)
+        {
+            // Ceiling with glowing recessed fluorescent / warm LED light fixture panels!
+            float2 cUV = float2(hitUV.x, depthFrac);
+            ceilFixture = step(0.22f, cUV.x) * step(cUV.x, 0.78f) * step(0.24f, cUV.y) * step(cUV.y, 0.76f);
+            roomCol = lerp(ceilCol * 0.78f, float3(1.15f, 1.08f, 0.94f), ceilFixture);
+        }
+        else
+        {
+            // Wood/carpet floor with subtle desk shadow
+            float deskShadow = smoothstep(0.18f, 0.55f, depthFrac);
+            roomCol = floorCol * (0.72f + 0.28f * deskShadow);
+        }
+    }
+    else
+    {
+        // Left / right side walls with subtle vertical trim and depth AO
+        roomCol = wallPalette * (0.76f - 0.18f * depthFrac);
+    }
+
+    // Ambient depth darkening into room corners
+    float cornerAO = 1.0f - 0.26f * depthFrac;
+    roomCol *= cornerAO;
+
+    // Venetian blinds in upper portion of pane
+    float inBlind = step(blindDrop, paneUV.y);
+    float slat = 0.5f + 0.5f * sin(paneUV.y * 92.0f);
+    float3 blindCol = float3(0.28f, 0.29f, 0.30f) * (0.86f + 0.14f * slat);
+    roomCol = lerp(roomCol, blindCol, inBlind * 0.62f);
+
+    // Room illumination (subtle daytime office depth + warm/cool glowing rooms at dusk/night)
+    float roomLit = step(0.42f, Hash21(float2(cellHash * 41.3f, cellHash2 * 17.9f)));
+    float3 warmTint = lerp(float3(1.00f, 0.82f, 0.52f), float3(0.84f, 0.91f, 1.00f), step(0.72f, cellHash));
+    float dayFill = 0.12f * (0.5f + 0.5f * roomLit) * (1.0f - inBlind * 0.45f);
+    float nightGlow = nightF * roomLit * (0.48f + 0.42f * cellHash + 0.65f * ceilFixture) * (1.0f - inBlind * 0.38f);
+
+    roomEmissive = dayFill + nightGlow;
+    roomEmissiveCol = warmTint * (0.78f + 0.42f * ceilFixture);
+    return roomCol;
+}
+
 float4 MainPS(VSOutput input) : SV_TARGET
 {
     int surfType = (int)round(gExtraFlags.y); // 0=Std, 1=Glass, 2=Water, 3=DinoSkin, 4=SatGround, 5=Facade, 6=Road, 7=SoftParticle
@@ -621,29 +738,23 @@ float4 MainPS(VSOutput input) : SV_TARGET
         }
         else
         {
-            // Individual recessed office window pane with horizontal blinds & subtle interior depth
-            float cellHash = Hash21(float2(bayIdx + bldSeed, floorIdx * 1.7f));
-            float blindDrop = 0.25f + 0.55f * frac(cellHash * 7.31f);
-            float inBlind   = step(blindDrop, fy);
-            float slat      = 0.5f + 0.5f * sin(fy * 85.0f);
-            float3 interiorDark  = lerp(float3(0.05f, 0.06f, 0.08f), float3(0.10f, 0.11f, 0.13f), cellHash);
-            float3 blindCol      = float3(0.24f, 0.25f, 0.26f) * (0.88f + 0.12f * slat);
-            float3 paneInterior  = lerp(interiorDark, blindCol, inBlind * 0.55f);
+            // v3.5.0: True 3D Raycast Interior-Mapped Office Suite behind architectural glass!
+            float cellHash  = Hash21(float2(bayIdx + bldSeed, floorIdx * 1.7f));
+            float cellHash2 = Hash21(float2(bayIdx * 3.1f + bldSeed, floorIdx * 5.7f));
+            float blindDrop = 0.48f + 0.44f * frac(cellHash * 7.31f);
+            float2 paneUV   = saturate(float2((fx - 0.085f) / 0.83f, (fy - 0.26f) / 0.66f));
+            float nightF    = saturate(gSkyParams.w) * (1.0f - saturate(gSkyParams.x) * 0.85f);
+            float rEmit = 0.0f;
+            float3 rEmitCol = float3(1.0f, 0.86f, 0.60f);
+            float3 roomCol  = TraceInteriorRoom(paneUV, V, N, cellHash, cellHash2, nightF, blindDrop, rEmit, rEmitCol);
 
-            // Restrained architectural smoke-glass tint (never bright neon blue mirror!)
-            albedo    = lerp(paneInterior, float3(0.28f, 0.36f, 0.42f), 0.55f) + float3(0.04f, 0.05f, 0.06f) * saturate(gSkyParams.x);
-            metallic  = 0.08f;
-            roughness = 0.12f;
-            glassPaneStrength = 0.58f;
-
-            // Warm lit office rooms at dusk/night only; daylight stays reflective tinted glass.
-            float nightF = saturate(gSkyParams.w) * (1.0f - saturate(gSkyParams.x));
-            float roomLit = step(0.46f, Hash21(float2(bayIdx * 3.1f + bldSeed, floorIdx * 5.7f)));
-            if (nightF > 0.05f && roomLit > 0.5f)
-            {
-                extraEmissive    = nightF * (0.45f + 0.40f * cellHash) * (1.0f - inBlind * 0.35f);
-                extraEmissiveCol = lerp(float3(1.0f, 0.84f, 0.56f), float3(0.86f, 0.92f, 1.0f), step(0.75f, cellHash));
-            }
+            // Architectural smoke-glass exterior tint blended with deep 3D parallax interior
+            albedo    = lerp(roomCol * 0.68f, float3(0.18f, 0.25f, 0.31f), 0.34f);
+            metallic  = 0.10f;
+            roughness = 0.09f;
+            glassPaneStrength = 0.68f;
+            extraEmissive     = rEmit;
+            extraEmissiveCol  = rEmitCol;
         }
         alpha = 1.0f;
     }
@@ -757,30 +868,24 @@ float4 MainPS(VSOutput input) : SV_TARGET
             }
             else
             {
+                // v3.5.0: True 3D Raycast Interior-Mapped Rooms behind OKC Brick & Limestone windows!
                 float floorIdx = floor(input.worldPos.y / floorH);
                 float bayIdx   = floor(along / bayW);
                 float wHash    = Hash21(float2(bayIdx + bldId * 37.0f, floorIdx * 2.3f));
                 float wHash2   = Hash21(float2(bayIdx * 5.3f + bldId * 13.0f, floorIdx * 7.1f));
-                float2 wUV     = float2((fx - 0.26f) / 0.48f, (fy - 0.28f) / 0.46f);
-                albedo    = lerp(float3(0.06f, 0.08f, 0.11f), float3(0.13f, 0.15f, 0.18f), wHash);
-                metallic  = 0.05f;
-                roughness = 0.14f;
-                glassPaneStrength = 0.30f;
+                float2 wUV     = saturate(float2((fx - 0.26f) / 0.48f, (fy - 0.28f) / 0.46f));
+                float nightF   = saturate(gSkyParams.w) * (1.0f - saturate(gSkyParams.x) * 0.85f);
+                float blindDrop = 0.55f + 0.40f * wHash2;
+                float rEmit = 0.0f;
+                float3 rEmitCol = float3(0.96f, 0.78f, 0.52f);
+                float3 roomCol  = TraceInteriorRoom(wUV, V, N, wHash, wHash2, nightF, blindDrop, rEmit, rEmitCol);
 
-                float nightF  = saturate(gSkyParams.w) * (1.0f - saturate(gSkyParams.x) * 0.85f);
-                float roomLit = step(0.64f, Hash21(float2(bayIdx * 2.7f + bldId * 51.0f, floorIdx * 4.1f)));
-                if (nightF > 0.05f && roomLit > 0.5f)
-                {
-                    // Realistic curtained / recessed interior gradient (brighter near ceiling, softer near sill)
-                    float blinds = smoothstep(0.0f, 0.18f, wUV.y) * (0.68f + 0.32f * smoothstep(0.25f, 0.85f, wUV.y));
-                    float curtain = (wHash2 > 0.68f) ? (1.0f - 0.45f * step(0.55f, abs(wUV.x - 0.5f) * 2.0f)) : 1.0f;
-                    float3 warmLamp  = float3(0.95f, 0.76f, 0.50f);
-                    float3 officeWht = float3(0.76f, 0.84f, 0.94f);
-                    float3 softAmber = float3(0.88f, 0.64f, 0.38f);
-                    float3 tint = (wHash2 < 0.45f) ? warmLamp : ((wHash2 < 0.78f) ? softAmber : officeWht);
-                    extraEmissive    = nightF * (0.18f + 0.26f * wHash) * blinds * curtain;
-                    extraEmissiveCol = tint;
-                }
+                albedo    = lerp(roomCol * 0.62f, float3(0.10f, 0.13f, 0.17f), 0.30f);
+                metallic  = 0.06f;
+                roughness = 0.11f;
+                glassPaneStrength = 0.46f;
+                extraEmissive     = rEmit * 0.82f;
+                extraEmissiveCol  = rEmitCol;
             }
         }
         else if (inSill)
@@ -908,8 +1013,8 @@ float4 MainPS(VSOutput input) : SV_TARGET
     }
 
     float3 R       = reflect(-V, N);
-    float3 skySpec = SampleSkyColor(R);
     float  dayF    = gSkyParams.x;
+    float3 skySpec = SampleEnvIBL(R, roughness, dayF);
     // v3.4.0: 24 Dynamic point lights (red/blue police lightbars, headlights, brake lights, muzzle flashes & explosions!)
     // True GGX + Fresnel specular casts vivid elongated reflections on rain-slick asphalt, cars, and wet walls.
     for (int li = 0; li < 24; ++li)
@@ -963,11 +1068,20 @@ float4 MainPS(VSOutput input) : SV_TARGET
     // Subtle ground-contact crevice AO under curbs, planters, cars, and feet
     float contactAO = (isWaterSurf || isSoftPart) ? 1.0f : lerp(0.80f, 1.0f, smoothstep(0.0f, 0.72f, max(input.worldPos.y, 0.0f)));
 
+    // v3.5.0: Split-Sum BRDF IBL + Clearcoat reflection layer on glossy cars, chrome, and wet roads
     float3 F_ibl        = FresnelSchlickRoughness(NdotV, F0, roughness);
     float3 kD_ibl       = (1.0f - F_ibl) * (1.0f - metallic);
-    float  specIblScale = (1.0f - roughness) * (1.0f - roughness);
-    float  wetSkyBoost  = 0.48f + wetPuddleFactor * 0.72f;
-    float3 ambient      = ((kD_ibl * albedo * hemiIrradiance * 0.95f) + (F_ibl * skySpec * specIblScale * wetSkyBoost)) * contactAO;
+    float3 envBrdf      = EnvBRDFApprox(F0, roughness, NdotV);
+    float  wetSkyBoost  = 0.62f + wetPuddleFactor * 0.85f;
+    float3 specIBL      = envBrdf * skySpec * wetSkyBoost;
+    // Automotive clearcoat lobe for glossy vehicles & wet surfaces
+    if (roughness < 0.34f && !isFacade && !isWaterSurf && !isDinoSkin)
+    {
+        float3 ccEnv = SampleEnvIBL(R, 0.06f, dayF);
+        float  ccF   = 0.04f + 0.96f * pow(saturate(1.0f - NdotV), 5.0f);
+        specIBL += ccEnv * ccF * (0.28f * (1.0f - roughness * 2.5f));
+    }
+    float3 ambient      = ((kD_ibl * albedo * hemiIrradiance * 0.95f) + specIBL) * contactAO;
 
     // Restrained Fresnel sky reflection ONLY on actual recessed glass window panes — NEVER on roofs or masonry!
     if (glassPaneStrength > 0.01f)

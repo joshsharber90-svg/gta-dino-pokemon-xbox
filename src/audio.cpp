@@ -5,7 +5,7 @@
 #include <algorithm>
 #include <cmath>
 
-static constexpr uint32_t SAMPLE_RATE = 22050;
+static constexpr uint32_t SAMPLE_RATE = 44100;
 static constexpr float TWO_PI = 6.28318530718f;
 
 bool AudioEngine::Init()
@@ -53,6 +53,7 @@ bool AudioEngine::Init()
 
     if (FAILED(m_xaudio->CreateSourceVoice(&m_engineVoice, &wf))) m_engineVoice = nullptr;
     if (FAILED(m_xaudio->CreateSourceVoice(&m_screechVoice, &wf))) m_screechVoice = nullptr;
+    if (FAILED(m_xaudio->CreateSourceVoice(&m_ambienceVoice, &wf))) m_ambienceVoice = nullptr;
 
     SynthesizeAll();
     m_ready = true;
@@ -68,6 +69,7 @@ void AudioEngine::Shutdown()
     }
     if (m_engineVoice) { m_engineVoice->Stop(0); m_engineVoice->DestroyVoice(); m_engineVoice = nullptr; }
     if (m_screechVoice) { m_screechVoice->Stop(0); m_screechVoice->DestroyVoice(); m_screechVoice = nullptr; }
+    if (m_ambienceVoice) { m_ambienceVoice->Stop(0); m_ambienceVoice->DestroyVoice(); m_ambienceVoice = nullptr; }
     if (m_master) { m_master->DestroyVoice(); m_master = nullptr; }
     m_xaudio.Reset();
     m_ready = false;
@@ -248,6 +250,12 @@ void AudioEngine::SynthesizeAll()
         return std::tanh((noise() * 0.72f + twig) * 1.6f) * env * 0.65f;
     });
 
+    // v3.5.0: Rain & OKC urban ambience fallback synth (overridden by 44.1 kHz studio WAV)
+    makeBuf(SfxId::RainAmbienceLoop, 2.0f, [](float t, float /*u*/, auto& noise) {
+        float cityHum = std::sin(TWO_PI * 62.0f * t) * 0.14f + std::sin(TWO_PI * 118.0f * t) * 0.08f;
+        return std::tanh((noise() * 0.48f + cityHum) * 1.15f) * 0.55f;
+    });
+
     // DinoStomp: deep seismic footstep for Brachiosaurus / T-Rex
     makeBuf(SfxId::DinoStomp, 0.26f, [](float t, float u, auto& noise) {
         float env = std::exp(-u * 8.5f);
@@ -376,6 +384,7 @@ void AudioEngine::SubmitLoopVoices()
     };
     submitLoop(m_engineVoice, SfxId::CarEngineLoop);
     submitLoop(m_screechVoice, SfxId::TireScreechLoop);
+    submitLoop(m_ambienceVoice, SfxId::RainAmbienceLoop);
 }
 
 void AudioEngine::UpdateVehicleAudio(bool active, float rpmNorm, float throttle, float slipIntensity, float speedMps)
@@ -414,6 +423,17 @@ void AudioEngine::UpdateVehicleAudio(bool active, float rpmNorm, float throttle,
         m_screechVoice->SetVolume(m_screechVolSmooth);
         m_screechVoice->SetFrequencyRatio(targetScrPitch);
     }
+}
+
+void AudioEngine::UpdateAmbience(float rainIntensity, float cityActivity)
+{
+    if (!m_ready || !m_ambienceVoice) return;
+    float r = std::clamp(rainIntensity, 0.0f, 1.0f);
+    float c = std::clamp(cityActivity, 0.0f, 1.0f);
+    float targetVol = std::clamp(0.05f * c + 0.34f * r, 0.0f, 0.42f);
+    m_ambienceVolSmooth += (targetVol - m_ambienceVolSmooth) * 0.08f;
+    m_ambienceVoice->SetVolume(m_ambienceVolSmooth);
+    m_ambienceVoice->SetFrequencyRatio(0.94f + 0.12f * r);
 }
 
 void AudioEngine::Play(SfxId id, float volume, float pitch)
@@ -474,6 +494,7 @@ static bool LoadWavPcm16Mono(const std::string& path, std::vector<int16_t>& outS
     if (std::memcmp(hdr, "RIFF", 4) != 0 || std::memcmp(hdr + 8, "WAVE", 4) != 0) return false;
 
     uint16_t channels = 1, bits = 16, fmtTag = 1;
+    uint32_t fileSampleRate = SAMPLE_RATE;
     while (f)
     {
         char cid[4]; uint32_t csz = 0;
@@ -484,6 +505,7 @@ static bool LoadWavPcm16Mono(const std::string& path, std::vector<int16_t>& outS
             f.read(reinterpret_cast<char*>(&fmtTag), 2);
             f.read(reinterpret_cast<char*>(&channels), 2);
             f.read(reinterpret_cast<char*>(&sr), 4);
+            if (sr >= 8000 && sr <= 96000) fileSampleRate = sr;
             f.read(reinterpret_cast<char*>(&br), 4);
             f.read(reinterpret_cast<char*>(&ba), 2);
             f.read(reinterpret_cast<char*>(&bits), 2);
@@ -503,6 +525,23 @@ static bool LoadWavPcm16Mono(const std::string& path, std::vector<int16_t>& outS
                 outSamples.resize(total / 2);
                 for (size_t i = 0; i < outSamples.size(); ++i)
                     outSamples[i] = static_cast<int16_t>((static_cast<int>(raw[i * 2]) + static_cast<int>(raw[i * 2 + 1])) / 2);
+            }
+            // v3.5.0: Linearly resample legacy 22.05 kHz Wi-Fi override WAVs to 44.1 kHz cleanly
+            if (!outSamples.empty() && fileSampleRate != SAMPLE_RATE)
+            {
+                double ratio = static_cast<double>(fileSampleRate) / static_cast<double>(SAMPLE_RATE);
+                size_t newLen = std::max<size_t>(1, static_cast<size_t>(outSamples.size() / ratio));
+                std::vector<int16_t> resampled(newLen);
+                for (size_t i = 0; i < newLen; ++i)
+                {
+                    double srcPos = i * ratio;
+                    size_t i0 = std::min(static_cast<size_t>(srcPos), outSamples.size() - 1);
+                    size_t i1 = std::min(i0 + 1, outSamples.size() - 1);
+                    double frac = srcPos - static_cast<double>(i0);
+                    double v = outSamples[i0] * (1.0 - frac) + outSamples[i1] * frac;
+                    resampled[i] = static_cast<int16_t>(std::clamp(v, -32767.0, 32767.0));
+                }
+                outSamples = std::move(resampled);
             }
             return !outSamples.empty();
         }
@@ -527,7 +566,8 @@ void AudioEngine::LoadOverrides(const AssetResolver& resolver)
         "audio/car_door_open.wav", "audio/car_door_close.wav", "audio/car_crash.wav",
         "audio/dino_roar_large.wav", "audio/dino_chirp_raptor.wav", "audio/dino_bellow_herbivore.wav",
         "audio/dino_screech_flyer.wav", "audio/dino_wing_flap.wav",
-        "audio/police_siren_yelp.wav", "audio/wasted_sting.wav", "audio/bush_crunch.wav"
+        "audio/police_siren_yelp.wav", "audio/wasted_sting.wav", "audio/bush_crunch.wav",
+        "audio/rain_ambience_loop.wav"
     };
     static const char* kOverrides[static_cast<int>(SfxId::Count)] = {
         "sfx/footstep.wav", "sfx/dino_roar.wav", "sfx/egg_hatch.wav",
@@ -540,7 +580,8 @@ void AudioEngine::LoadOverrides(const AssetResolver& resolver)
         "sfx/car_door_open.wav", "sfx/car_door_close.wav", "sfx/car_crash.wav",
         "sfx/dino_roar_large.wav", "sfx/dino_chirp_raptor.wav", "sfx/dino_bellow_herbivore.wav",
         "sfx/dino_screech_flyer.wav", "sfx/dino_wing_flap.wav",
-        "sfx/police_siren_yelp.wav", "sfx/wasted_sting.wav", "sfx/bush_crunch.wav"
+        "sfx/police_siren_yelp.wav", "sfx/wasted_sting.wav", "sfx/bush_crunch.wav",
+        "sfx/rain_ambience_loop.wav"
     };
     for (int i = 0; i < static_cast<int>(SfxId::Count); ++i)
     {

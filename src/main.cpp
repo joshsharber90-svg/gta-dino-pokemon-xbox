@@ -209,6 +209,7 @@ public:
                 }
                 if (anyMenuOpen && !anyActiveDriver)
                     m_audio.UpdateVehicleAudio(false, 0.0f, 0.0f, 0.0f, 0.0f);
+                m_audio.UpdateAmbience(m_gameplay.weather.rainIntensity, anyMenuOpen ? 0.0f : 1.0f);
             }
 
             m_gameplay.lastTimeOfDay = timeOfDay;

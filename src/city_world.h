@@ -32,6 +32,9 @@ enum class StaticMatBucket
     ResidentialSiding,
     DarkBronzeTower,
     BrickPaver,
+    RedSoil,
+    OkcSign,
+    PoliceDecal,
     Count
 };
 
@@ -194,6 +197,9 @@ private:
     ComPtr<ID3D11ShaderResourceView> m_skySRV;
     ComPtr<ID3D11ShaderResourceView> m_smokeSRV;
     ComPtr<ID3D11ShaderResourceView> m_contactShadowSRV;
+    ComPtr<ID3D11ShaderResourceView> m_policeDecalSRV; // v3.5.0: OKC Police markings & Oklahoma license plates
+    ComPtr<ID3D11Buffer> m_plateQuadVB;
+    ComPtr<ID3D11Buffer> m_policeSideQuadVB;
     std::vector<AABB> m_colliders;
     std::vector<BuildingDoor> m_buildingDoors;
 

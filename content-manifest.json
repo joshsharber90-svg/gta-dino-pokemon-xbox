@@ -8,79 +8,142 @@
     {
       "path": "audio/car_crash.wav",
       "version": "3.3.0",
-      "sha256": "cdb5a988275065164ef45e3c8f24f2997b70720682e9845cb7ba95185d3f98f2",
-      "size": 25622,
-      "bytes": 25622
+      "sha256": "899cd0cf04c4c77724cb12cbbc2f63de7c916d004bfa1961c7578d617219a505",
+      "size": 51200,
+      "bytes": 51200
     },
     {
       "path": "audio/car_door_close.wav",
       "version": "3.3.0",
-      "sha256": "d8262259e372721b15fdd4e7484b41a8f4aab1b33f1508d672e04533abd69dea",
-      "size": 10628,
-      "bytes": 10628
+      "sha256": "2b4d8fce424503dfa71a443e788551d053f5c6a6807134e4f382de307c917890",
+      "size": 21212,
+      "bytes": 21212
     },
     {
       "path": "audio/car_door_open.wav",
       "version": "3.3.0",
-      "sha256": "7fe9bf9879e606933878e93c11ce10ac4a91e65ae472adc734d23acf0b3c5b14",
-      "size": 12392,
-      "bytes": 12392
+      "sha256": "6bc2c56fc0c8e29e37b111919730221f6aa1b554848c0b35db8ba9c79a04040e",
+      "size": 24740,
+      "bytes": 24740
     },
     {
       "path": "audio/car_engine_loop.wav",
       "version": "3.3.0",
-      "sha256": "7bc17d299c4631d839424b7ca0fc72ea1694616d4c79733f6ad9f911d18ba4f4",
-      "size": 88244,
-      "bytes": 88244
+      "sha256": "db880f1b4aaabf253063705431ca776383c762d6673d124ac37de6e4bc5b4b5f",
+      "size": 176444,
+      "bytes": 176444
     },
     {
       "path": "audio/car_horn.wav",
       "version": "3.3.0",
-      "sha256": "6e9c7fdd1693fa38abfc1cc409699c828e70ea468eb6664542a027a53bbe1172",
-      "size": 18566,
-      "bytes": 18566
+      "sha256": "e75b5e58aaac7b757b4511737592b846b008555f4f1c127f7a39532b098ec9c1",
+      "size": 38852,
+      "bytes": 38852
     },
     {
       "path": "audio/dino_bellow_herbivore.wav",
       "version": "3.3.0",
-      "sha256": "5ddb71194376a2921ff44fa0796c8a70d3b6d3610a50c2f5dac28fb365761e5a",
-      "size": 66194,
-      "bytes": 66194
+      "sha256": "ae64ec55ed1fd60046b407d96e70bcb8a2a6c3fa937f42fd19a0641ab871eecd",
+      "size": 136754,
+      "bytes": 136754
     },
     {
       "path": "audio/dino_chirp_raptor.wav",
       "version": "3.3.0",
-      "sha256": "672a943a7a38ee44e88088be06dde4038b7bad6c43d92a14052237e5e9677372",
-      "size": 20330,
-      "bytes": 20330
+      "sha256": "3203b85dff3b1964ffc8c17ba4d86787d9502e6a0b82b4194b7af5029b971c27",
+      "size": 45908,
+      "bytes": 45908
     },
     {
       "path": "audio/dino_roar_large.wav",
       "version": "3.3.0",
-      "sha256": "d82cf81537f0a14932180d9e87d4a0be05e5453a52b036076d2cf08e5aac7470",
-      "size": 59578,
-      "bytes": 59578
+      "sha256": "be36052972adc1470a634a6554aa67b80906df945dbc525805bc406187d8fd09",
+      "size": 145574,
+      "bytes": 145574
     },
     {
       "path": "audio/dino_screech_flyer.wav",
       "version": "3.3.0",
-      "sha256": "3d1ae7d5fc50c1aca1612fb1ca7f03cc6f9c9a7d53969adc4a16b1fead2e632c",
-      "size": 37528,
-      "bytes": 37528
+      "sha256": "154e1bfca3d9e392cabac14b918f6d51865a817b11da9f1acced8a9e6b07d4ad",
+      "size": 77660,
+      "bytes": 77660
     },
     {
       "path": "audio/dino_wing_flap.wav",
       "version": "3.3.0",
-      "sha256": "da4d5e795ce6f0eb84cca74c3dda52ce9303982c89971c885ee586b3715a2587",
-      "size": 15038,
-      "bytes": 15038
+      "sha256": "2607e57d408e5a56464cf94b53e69c56748297275093102e50e265d67c1cf7c4",
+      "size": 30032,
+      "bytes": 30032
+    },
+    {
+      "path": "audio/explosion.wav",
+      "version": "3.3.0",
+      "sha256": "a96450db2343f1c75b2b1a32e79a282fb66fb5396ac819cb340bf36350ec2519",
+      "size": 83834,
+      "bytes": 83834
+    },
+    {
+      "path": "audio/gun_pistol.wav",
+      "version": "3.3.0",
+      "sha256": "865da53b9cd4f08a4dae05e11d4ad757306da366e76d3cf57700ccbaf4d26b36",
+      "size": 19448,
+      "bytes": 19448
+    },
+    {
+      "path": "audio/gun_rifle.wav",
+      "version": "3.3.0",
+      "sha256": "dc165a1aafef6cc9a410e333d3d149a95fb8326c353cccf0924b4623d92e72e0",
+      "size": 22976,
+      "bytes": 22976
+    },
+    {
+      "path": "audio/gun_shotgun.wav",
+      "version": "3.3.0",
+      "sha256": "da534039334222e07a167c078383199bf1e4eec2c0ae4a849cce02025b8d5ffc",
+      "size": 33560,
+      "bytes": 33560
+    },
+    {
+      "path": "audio/gun_sniper.wav",
+      "version": "3.3.0",
+      "sha256": "0388d48aa24fb09aedfaeca473cce2b1fa2f3c6710089add1d5d27eb1871c586",
+      "size": 42380,
+      "bytes": 42380
+    },
+    {
+      "path": "audio/police_siren.wav",
+      "version": "3.3.0",
+      "sha256": "9cc6f34897fe1f72fc35bf4f305d0bc78e512ab1feb3a424e5bf2a66725bc27c",
+      "size": 141164,
+      "bytes": 141164
+    },
+    {
+      "path": "audio/police_siren_yelp.wav",
+      "version": "3.3.0",
+      "sha256": "839fa25e0a4794d37f3cc7cf6e0af014cee01b4a5cd6da5f79995ae8e2d0abf8",
+      "size": 83834,
+      "bytes": 83834
+    },
+    {
+      "path": "audio/rain_ambience_loop.wav",
+      "version": "3.3.0",
+      "sha256": "6ab4e08e0b6008b6c845149ac9e4c2da6ef4f1783992edbff7295af3c769d7c8",
+      "size": 255824,
+      "bytes": 255824
     },
     {
       "path": "audio/tire_screech_loop.wav",
       "version": "3.3.0",
-      "sha256": "27a83f6de9b6f4728aa2fd24096337ff22d300518b000f6b3178b42aab43c69e",
-      "size": 52164,
-      "bytes": 52164
+      "sha256": "df4ee98ed5e6849361a71f603fea61b08e717e69bc6f1d11465dd748ba7bc04d",
+      "size": 119112,
+      "bytes": 119112
+    },
+    {
+      "path": "audio/wasted_sting.wav",
+      "version": "3.3.0",
+      "sha256": "906a7aa58e86753235aa0602e4d0b014c06bcabfef85afd1d43f421cd430fbaa",
+      "size": 119114,
+      "bytes": 119114
     },
     {
       "path": "data/dinosaurs.json",
@@ -428,100 +491,100 @@
     {
       "path": "shaders/pbr.hlsl",
       "version": "3.3.0",
-      "sha256": "ee1a74b4d0a7637b1bb2abfe610c0a75a9968844d98a2691bcba787d3b70d82d",
-      "size": 48546,
-      "bytes": 48546
+      "sha256": "3c19b7cb1fce7ae1b1365546caa146176f51ee7f77109b17128c43edcf039b99",
+      "size": 54168,
+      "bytes": 54168
     },
     {
       "path": "shaders/post.hlsl",
       "version": "3.3.0",
-      "sha256": "8a54380051102c7b802fa64111f79540a4602476adfc55abf8099073c71faf5a",
-      "size": 4222,
-      "bytes": 4222
+      "sha256": "29d6c6052e589b8a36dba2d8622616d0f845144dc1125b02983f57b594c8538a",
+      "size": 7653,
+      "bytes": 7653
     },
     {
       "path": "textures/asphalt_diff.jpg",
       "version": "3.3.0",
-      "sha256": "2b71a6bf1ee4e7034f93f74528cd9175eec1dcd3ec02110bdfd5d9cc5ebfcf3e",
-      "size": 329562,
-      "bytes": 329562
+      "sha256": "c8bbd3fa561a3a65fe5c0ffc4a309840aaec40718e4c4519497d883522f723eb",
+      "size": 1762907,
+      "bytes": 1762907
     },
     {
       "path": "textures/asphalt_nor.jpg",
       "version": "3.3.0",
-      "sha256": "f7789f4988d91d7e6a5f9195bab2d424db427adcd29f998d04d3317d2e866393",
-      "size": 876840,
-      "bytes": 876840
+      "sha256": "6b677b6cca0c9797cebf3c1f4d40ce0e34d49b9ddd786c2368c68f34a95fb31d",
+      "size": 1577278,
+      "bytes": 1577278
     },
     {
       "path": "textures/asphalt_rough.jpg",
       "version": "3.3.0",
-      "sha256": "3dd5b1b928abda1997ead67f677e973549cff663e3ecb7ad74f204bd4d70cae8",
-      "size": 75934,
-      "bytes": 75934
+      "sha256": "3f054c1f39c3e389dd60fce4957d5bfe5684b81925ef9fd6c73e32c559cf88bf",
+      "size": 1264114,
+      "bytes": 1264114
     },
     {
       "path": "textures/bark_diff.jpg",
       "version": "3.3.0",
-      "sha256": "ed4afc4dc44a58201239e726385afa29bf70f2a18e31560dbba16a3c00f18c51",
-      "size": 577272,
-      "bytes": 577272
+      "sha256": "09b2c106f2ac9cade779efab9bd0bceb97d5efd2ab8d88372a532650a771f446",
+      "size": 1203786,
+      "bytes": 1203786
     },
     {
       "path": "textures/bark_nor.jpg",
       "version": "3.3.0",
-      "sha256": "e82a1a8781235b98a891907e9631baa339e29485aae0511bcf84d9f61bd7892c",
-      "size": 945592,
-      "bytes": 945592
+      "sha256": "a72632524b3bea82490f7e24ecfcc3e54fb36d7cf9ec6a5625775809dd62d3b6",
+      "size": 1323797,
+      "bytes": 1323797
     },
     {
       "path": "textures/bark_rough.jpg",
       "version": "3.3.0",
-      "sha256": "382a480401e1a10c2c923e5e25415157cffe1e0f3cd5f352bbddd8f31c55a06e",
-      "size": 161642,
-      "bytes": 161642
+      "sha256": "9dbee25a56b210f2eaa7c1a1f3055b8c5f2e680d98ad56cb5f6624f651149c55",
+      "size": 632236,
+      "bytes": 632236
     },
     {
       "path": "textures/brick_diff.jpg",
       "version": "3.3.0",
-      "sha256": "0bf808de80424e1138bfe4905199c13167844593a5fd52f92a9d0e44aa71a2de",
-      "size": 541915,
-      "bytes": 541915
+      "sha256": "1eefa3b8714ce048cf632a6a0b08f36e22ec33e8a5e710b2b2970faafda526dc",
+      "size": 1347290,
+      "bytes": 1347290
     },
     {
       "path": "textures/brick_nor.jpg",
       "version": "3.3.0",
-      "sha256": "ae5e4f7820e4a9e5bec183a22ecdb8b024902811845c9a03e1a7b351df2a5402",
-      "size": 680526,
-      "bytes": 680526
+      "sha256": "4bca35e65394a28dde87989c32ad5a6603fd073fe7c5a438d34434f5e4ba8c88",
+      "size": 1361575,
+      "bytes": 1361575
     },
     {
       "path": "textures/brick_rough.jpg",
       "version": "3.3.0",
-      "sha256": "f0341bce80b04a044e6641b8774478e6d296095c9077bbfd08ff3d8afc6f9b0a",
-      "size": 242353,
-      "bytes": 242353
+      "sha256": "6c4bb74a5a0cdb21bf92dbf50b6162f0186cc837a456e8a8598b6ef85bea19fa",
+      "size": 255342,
+      "bytes": 255342
     },
     {
       "path": "textures/concrete_diff.jpg",
       "version": "3.3.0",
-      "sha256": "82cae6bf55c8409025f901998387679a6de3aa8cb7d287fb966f44896fd391d3",
-      "size": 422527,
-      "bytes": 422527
+      "sha256": "d1eb44800f0354c768bd4d132013d73f668d9290b04e8e9cd9978bd64044eed3",
+      "size": 463736,
+      "bytes": 463736
     },
     {
       "path": "textures/concrete_nor.jpg",
       "version": "3.3.0",
-      "sha256": "5b07a64419194cee4b1d39ccafed876e4a68f2ef90fd4002861d7b55c8fe5b5b",
-      "size": 436027,
-      "bytes": 436027
+      "sha256": "26e4509e7a7a5ff650be797748cb1130ce0cb233daf2b7a9bfdc1f4d75cd91f1",
+      "size": 800958,
+      "bytes": 800958
     },
     {
       "path": "textures/concrete_rough.jpg",
       "version": "3.3.0",
-      "sha256": "3983acf51d41f0ac4460126b176aa6dc465b4582160d38a5d6cdace9887cd751",
-      "size": 331215,
-      "bytes": 331215
+      "sha256": "80439fc17b36be119d1fafa3135c6bf9db059b3fef4101a0a21bd86bd2c05077",
+      "size": 687928,
+      "bytes": 687928
     },
     {
       "path": "textures/contact_shadow.png",
@@ -531,25 +594,88 @@
       "bytes": 8526
     },
     {
+      "path": "textures/foliage_diff.jpg",
+      "version": "3.3.0",
+      "sha256": "96e07004a145909db81af65c809da564b78f420cc0450ae9abcc6c39561d3565",
+      "size": 1081621,
+      "bytes": 1081621
+    },
+    {
+      "path": "textures/foliage_nor.jpg",
+      "version": "3.3.0",
+      "sha256": "189a000172f6e57339a730d0a2bb22b87b90ce9741b3698d53bc398b079a518a",
+      "size": 1783209,
+      "bytes": 1783209
+    },
+    {
+      "path": "textures/foliage_rough.jpg",
+      "version": "3.3.0",
+      "sha256": "c248d0e10363b03f81e2deabe1259ea0102e8cfd80f82429b9ea54daf20174c9",
+      "size": 865413,
+      "bytes": 865413
+    },
+    {
       "path": "textures/grass_diff.jpg",
       "version": "3.3.0",
-      "sha256": "0d8b3bdcd5fe3495fcdc9934daa3e4adfa3777712ac62f5053dfa89632c6889e",
-      "size": 571833,
-      "bytes": 571833
+      "sha256": "d4f3ac8b42e682ab11037a350a3ab7d71e60f2c7f5e44d498ca4c144d125c9ab",
+      "size": 1165949,
+      "bytes": 1165949
     },
     {
       "path": "textures/grass_nor.jpg",
       "version": "3.3.0",
-      "sha256": "88b926c128eaef67d0ca1dff5740ab589e706f9b65fca915c180f6a6854db22e",
-      "size": 795783,
-      "bytes": 795783
+      "sha256": "7cdcd75a1b670492e26e0cb0a11d087be2fcd432bb451561351d4b3a1042cdd0",
+      "size": 2118751,
+      "bytes": 2118751
     },
     {
       "path": "textures/grass_rough.jpg",
       "version": "3.3.0",
-      "sha256": "b835e6c800c69ce954c1e8e0a1ceb27d332dc33a09ecb9d5a4f39c988ec8f9bd",
-      "size": 316814,
-      "bytes": 316814
+      "sha256": "2c9dd48e949cf109b94816d7fa1c3308cec596e764d9ee7ac58ea4081289a2b4",
+      "size": 167502,
+      "bytes": 167502
+    },
+    {
+      "path": "textures/limestone_diff.jpg",
+      "version": "3.3.0",
+      "sha256": "48c301dbb3be8c17d6831ef5f01e2109bb829d9307d117875b99aaa0ced6fc25",
+      "size": 1300745,
+      "bytes": 1300745
+    },
+    {
+      "path": "textures/limestone_nor.jpg",
+      "version": "3.3.0",
+      "sha256": "728c96011d756f0f18dd080ce14fe2be9026d6e3b316685f1a671b9512311802",
+      "size": 1348044,
+      "bytes": 1348044
+    },
+    {
+      "path": "textures/limestone_rough.jpg",
+      "version": "3.3.0",
+      "sha256": "f25d9f6a74aab6da0c3388c86f57d89e53b53a5a1634e70984eaa33bce410f3d",
+      "size": 897692,
+      "bytes": 897692
+    },
+    {
+      "path": "textures/metal_corrugated_diff.jpg",
+      "version": "3.3.0",
+      "sha256": "0c82a3da388eefcefeb41e0f681efe2331afa72df1231c671efccea32b37568b",
+      "size": 577686,
+      "bytes": 577686
+    },
+    {
+      "path": "textures/metal_corrugated_nor.jpg",
+      "version": "3.3.0",
+      "sha256": "4a7eda79e70e27d68665170d18fc6022849b681ce47fe97cc5d940a6a559aab3",
+      "size": 409915,
+      "bytes": 409915
+    },
+    {
+      "path": "textures/metal_corrugated_rough.jpg",
+      "version": "3.3.0",
+      "sha256": "ba82c8d876155a51b1e2467766ac1d86693ed80c97fbd3131f45e60d55c5a533",
+      "size": 1199683,
+      "bytes": 1199683
     },
     {
       "path": "textures/okc_ground.jpg",
@@ -557,6 +683,13 @@
       "sha256": "8d5dd9cdd775b04d4bae8aac3dde47cfa45bce1c12e30068bd0b1a6495c1d7b4",
       "size": 272537,
       "bytes": 272537
+    },
+    {
+      "path": "textures/okc_police_decal.png",
+      "version": "3.3.0",
+      "sha256": "bfa2bdc1300005f19e8472b660d763bfa48aa2e13a043a055de70095e749b731",
+      "size": 412929,
+      "bytes": 412929
     },
     {
       "path": "textures/okc_roadmap.jpg",
@@ -573,6 +706,13 @@
       "bytes": 900540
     },
     {
+      "path": "textures/okc_signs.png",
+      "version": "3.3.0",
+      "sha256": "08bf936682e9ab137664a57fdc34b584c18281630b6f2ddc49c5c5f58ab05db7",
+      "size": 1612692,
+      "bytes": 1612692
+    },
+    {
       "path": "textures/okc_storefronts.jpg",
       "version": "3.3.0",
       "sha256": "1484eb08714a1c0a470c0831e892dd606909e6ac7ad0ffd245d8b788cd8f7138",
@@ -582,23 +722,44 @@
     {
       "path": "textures/paver_diff.jpg",
       "version": "3.3.0",
-      "sha256": "8c79e94563a525af488457070289a78f1a5fa82e38fd3cca7116a2070faa0e1a",
-      "size": 345667,
-      "bytes": 345667
+      "sha256": "036e3d5acbf22c7e20149a0fcd5ac405d11af1725648ad49c114a04c4d80ed2b",
+      "size": 1438778,
+      "bytes": 1438778
     },
     {
       "path": "textures/paver_nor.jpg",
       "version": "3.3.0",
-      "sha256": "108dd7844a402bd3b841458b29628d5c089c73d68b31f02366e7abb981e5c2fb",
-      "size": 282606,
-      "bytes": 282606
+      "sha256": "3b3deaab5be4b834d0d0e7e096f4b3eb2185634b4f74347df4fc8967c11cd3d6",
+      "size": 1239404,
+      "bytes": 1239404
     },
     {
       "path": "textures/paver_rough.jpg",
       "version": "3.3.0",
-      "sha256": "10a25ba0517a589beaae648c98756a792311472d34f482305f5be48a2935bd5d",
-      "size": 96801,
-      "bytes": 96801
+      "sha256": "e737368e0db6db93a4f6c044a3ec0e57e2c93910e466b426e6236a195c28125c",
+      "size": 388388,
+      "bytes": 388388
+    },
+    {
+      "path": "textures/red_soil_diff.jpg",
+      "version": "3.3.0",
+      "sha256": "f8299a917b382a05d08882ed91a0a81ea775c2b6e7aab39c4508d93f7bb01e0a",
+      "size": 1638803,
+      "bytes": 1638803
+    },
+    {
+      "path": "textures/red_soil_nor.jpg",
+      "version": "3.3.0",
+      "sha256": "a7b999462cd0404d6c7d75ebac9429381ad07ff25a3f7019db555ced7abfff10",
+      "size": 1813936,
+      "bytes": 1813936
+    },
+    {
+      "path": "textures/red_soil_rough.jpg",
+      "version": "3.3.0",
+      "sha256": "1ca6f38aa1c73182444e54427944f0128fb44040d70349b18cf44992a9aa4c90",
+      "size": 776922,
+      "bytes": 776922
     },
     {
       "path": "textures/road_labels.png",
@@ -606,6 +767,27 @@
       "sha256": "97a82ff83fc4f69a33a9d83fbfc15f43963101bff59310798e5f993ba4e0b481",
       "size": 38810,
       "bytes": 38810
+    },
+    {
+      "path": "textures/siding_diff.jpg",
+      "version": "3.3.0",
+      "sha256": "3863883bf5bab431aeb126ca730a1ac744b7f526c46ad3a4beb12ba4dc0632d2",
+      "size": 1675525,
+      "bytes": 1675525
+    },
+    {
+      "path": "textures/siding_nor.jpg",
+      "version": "3.3.0",
+      "sha256": "2be7fe55174d57642b68eb27ee2e82ce7717dc3cec76d751247d9811753d6ed9",
+      "size": 694708,
+      "bytes": 694708
+    },
+    {
+      "path": "textures/siding_rough.jpg",
+      "version": "3.3.0",
+      "sha256": "6bce5678e9fd7bb2f5d9d8acf7d8242862c27864dc70032a3601b29f16a4f462",
+      "size": 1637779,
+      "bytes": 1637779
     },
     {
       "path": "textures/sky_equirect.jpg",
