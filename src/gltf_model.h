@@ -161,6 +161,7 @@ private:
         uint8_t surfaceTypeOverride) const;
 
     std::vector<PbrMaterial> m_materials;
+    std::vector<std::string> m_materialNames; // glTF material names, parallel to m_materials
     std::vector<GltfMesh> m_meshes;
     std::vector<GltfNode> m_nodes;
     std::vector<int> m_rootNodes;

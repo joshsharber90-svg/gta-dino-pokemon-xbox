@@ -62,7 +62,9 @@ def meshes(js, bn):
                 pos = acc(js, bn, prim['attributes']['POSITION'])
                 wp = (W @ np.c_[pos, np.ones(len(pos))].T).T[:, :3]
                 idx = acc(js, bn, prim['indices']).astype(int).ravel() if 'indices' in prim else np.arange(len(pos))
-                res.append((full, wp, idx.reshape(-1, 3)))
+                mi = prim.get('material', -1)
+                mname = js['materials'][mi].get('name', '') if 0 <= mi < len(js.get('materials', [])) else ''
+                res.append((full, wp, idx.reshape(-1, 3), mname))
         for c in n.get('children', []):
             walk(c, W)
     for r in js['scenes'][js.get('scene', 0)]['nodes']:
@@ -73,6 +75,12 @@ def is_wheel(nm):
     l = nm.lower()
     if any(k in l for k in ('steering', 'steer', 'dash', 'interior', 'cockpit')): return False
     return any(k in l for k in ('wheel', 'tire', 'tyre', '_rim', 'rim_', 'roda'))
+
+CABIN_KEYS = ('seat', 'carpet', 'interior', 'leather', 'dash', 'console', 'cockpit', 'floor', 'carbon_fibre_trim', 'steering')
+
+def is_cabin(node_name, mat_name):
+    n = node_name.lower(); m = mat_name.lower()
+    return any(k in n or k in m for k in CABIN_KEYS)
 
 def is_door(nm):
     l = nm.lower()
@@ -98,26 +106,30 @@ def check(path):
     allp = np.vstack([m[1] for m in ms])
     vMn = allp.min(0); vMx = allp.max(0)
     hasW = any(is_wheel(m[0]) for m in ms)
+    cabin = []
     W = max(0.2, vMx[0]-vMn[0]); H = max(0.2, vMx[1]-vMn[1]); L = max(0.2, vMx[2]-vMn[2])
     CX = 0.5*(vMn[0]+vMx[0]); CZ = 0.5*(vMn[2]+vMx[2])
     R = min(max(H*0.21, 0.28), 0.42); fZ = CZ + L*0.29; rZ = CZ - L*0.29
     verts = []; bones = []; tris = []; off = 0
-    for full, wp, idx in ms:
+    for full, wp, idx, mname in ms:
         nw = is_wheel(full); nd = is_door(full)
+        cab = is_cabin(full, mname)
+        cabin.extend([cab] * len(wp))
         for p in wp:
             dx = p[0]-CX; dz = p[2]-CZ; dy = p[1]-(vMn[1]+R)
             cyl = (not hasW) and abs(dx) > W*0.34 and p[1] < vMn[1]+R*1.92 and (np.hypot(dy, p[2]-fZ) < R*0.96 or np.hypot(dy, p[2]-rZ) < R*0.96)
             b = 0
             if nw or cyl:
                 b = 1 if dx < 0 and dz >= 0 else 2 if dx >= 0 and dz >= 0 else 3 if dx < 0 else 4
-            elif nd and p[0] < CX:
+            elif nd and p[0] < CX and not cab:
                 b = 5
             bones.append(b)
         tris.append(idx + off); off += len(wp); verts.append(wp)
-    V = np.vstack(verts); B = np.array(bones)
+    V = np.vstack(verts); B = np.array(bones); CAB = np.array(cabin, dtype=bool)
     piv = {b: V[B == b].mean(0) if (B == b).any() else None for b in range(1, 5)}
     named = int((B == 5).sum())
     door = named
+    cabinDoor = int(CAB[B == 5].sum()) if named else 0
     mode = 'named'
     mixed = 0
     if named == 0:
@@ -126,13 +138,13 @@ def check(path):
         rlZ = piv[3][2] if piv[3] is not None else rZ
         zF = flZ - 0.55; zR = flZ + 0.60*(rlZ - flZ)
         y0 = vMn[1] + H*0.24; y1 = vMn[1] + H*0.93
-        xcut = CX - 0.58*(W*0.5)
+        xcut = CX - 0.74*(W*0.5)
         planes = [(0, xcut, True), (2, zR, False), (2, zF, True), (1, y0, False), (1, y1, True)]
         door = 0
         for t in np.vstack(tris):
             p = [V[int(i)] for i in t]
             bb = [int(B[int(i)]) for i in t]
-            body = all(x == 0 for x in bb)
+            body = all(x == 0 for x in bb) and not any(bool(CAB[int(i)]) for i in t)
             arr = np.array(p)
             ov = body and arr[:, 0].min() <= xcut and arr[:, 2].max() >= zR and arr[:, 2].min() <= zF and arr[:, 1].max() >= y0 and arr[:, 1].min() <= y1
             if not ov:
@@ -143,7 +155,9 @@ def check(path):
                 inside, _ = clip(inside, ax, val, kl)
             if len(inside) >= 3:
                 door += len(inside)
-    ok = door > 0
+                if any(bool(CAB[int(i)]) for i in t):
+                    cabinDoor += len(inside)
+    ok = door > 0 and cabinDoor == 0
     notes = []
     for b in range(1, 5):
         if piv[b] is None:
@@ -155,7 +169,7 @@ def check(path):
     if piv[1] is not None and piv[2] is not None and abs(piv[1][2] - piv[2][2]) > 0.25:
         ok = False; notes.append('front axle pivots misaligned')
     ps = ' '.join(f"{n}:{'none' if piv[b] is None else np.round(piv[b], 3).tolist()}" for b, n in [(1, 'FL'), (2, 'FR'), (3, 'RL'), (4, 'RR')])
-    print(f"{'OK ' if ok else 'BAD'} {os.path.basename(path):22s} doorBone5={door:5d} ({mode}) {ps} {' '.join(notes)}")
+    print(f"{'OK ' if ok else 'BAD'} {os.path.basename(path):22s} doorBone5={door:5d} ({mode}) cabinInteriorOnDoor={cabinDoor} {ps} {' '.join(notes)}")
     return ok
 
 if __name__ == '__main__':

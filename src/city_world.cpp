@@ -2638,7 +2638,8 @@ void CityWorld::Draw(
                 bank = XMMatrixRotationZ(riderBankRoll) * XMMatrixRotationX(riderBankPitch);
                 saddlePos = gp.GetDinoSaddleWorldPos(rdSeat, riderBankRoll, riderBankPitch, lift);
                 float dinoH = gp.GetDinoEffectiveHeight(rdSeat);
-                float sScale = std::clamp(dinoH * 0.26f, 0.78f, 1.32f);
+                // Match the saddle mesh scale exactly (per-species saddleScale, clamp 0.24..1.90).
+                float sScale = std::clamp(dinoH * 0.26f * rdSp.saddleScale, 0.24f, 1.90f);
                 float seatTop = saddlePos.y + 0.16f * sScale;
                 const float rideHipHeight = 0.80f;
                 // Drop the rider origin along the banked up-axis so hips (~0.80 m) sit on the seat.

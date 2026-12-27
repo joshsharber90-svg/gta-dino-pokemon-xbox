@@ -188,6 +188,7 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
     std::vector<UvXform> matUvXforms(data->materials_count);
 
     m_materials.resize(data->materials_count);
+    m_materialNames.assign(data->materials_count, std::string());
     // v3.0.0 audit fix: upload each embedded glTF image ONCE per model and share the SRV
     // across every material that references it (deduplicates redundant texture loads).
     std::unordered_map<const cgltf_image*, ComPtr<ID3D11ShaderResourceView>> imageCache;
@@ -238,6 +239,7 @@ bool GltfModel::Load(ID3D11Device* device, ID3D11DeviceContext* ctx, const std::
         if (src.alpha_mode == cgltf_alpha_mode_mask)
             dst.alphaCutoff = src.alpha_cutoff;
 
+        if (src.name) m_materialNames[i] = src.name;
         if (src.name)
         {
             std::string mn(src.name);
@@ -1024,6 +1026,13 @@ void GltfModel::BuildBatches(ID3D11Device* device)
                l.find("tyre") != std::string::npos || l.find("_rim") != std::string::npos ||
                l.find("rim_") != std::string::npos || l.find("roda") != std::string::npos;
     };
+    auto isCabinInteriorName = [&](const std::string& nm) {
+        std::string l = toLowerStr(nm);
+        static const char* kKeys[] = { "seat", "carpet", "interior", "leather", "dash", "console",
+                                      "cockpit", "floor", "carbon_fibre_trim", "steering" };
+        for (const char* k : kKeys) if (l.find(k) != std::string::npos) return true;
+        return false;
+    };
     auto isDoorFLNodeName = [&](const std::string& nm) {
         std::string l = toLowerStr(nm);
         return l.find("door_fl") != std::string::npos || l.find("door_lf") != std::string::npos ||
@@ -1148,13 +1157,24 @@ void GltfModel::BuildBatches(ID3D11Device* device)
                             else if (dx < 0.0f && dz < 0.0f) boneIdx = 3;   // RL
                             else boneIdx = 4;                               // RR
                         }
-                        else if (namedDoorFL && v.pos.x < vehCX)
+                        else if (namedDoorFL && v.pos.x < vehCX &&
+                                 !isCabinInteriorName(fName) &&
+                                 !(prim.materialIndex >= 0 && prim.materialIndex < static_cast<int>(m_materialNames.size()) &&
+                                   isCabinInteriorName(m_materialNames[prim.materialIndex])))
                         {
                             boneIdx = 5; // Driver-side (-X) named front door (zero body tearing!)
                             doorMaxZ = std::max(doorMaxZ, v.pos.z);
                         }
                         v.joints[0] = boneIdx;
                         v.joints[1] = v.joints[2] = v.joints[3] = 0;
+                        if (boneIdx == 0)
+                        {
+                            const bool cabinMat = prim.materialIndex >= 0 &&
+                                prim.materialIndex < static_cast<int>(m_materialNames.size()) &&
+                                isCabinInteriorName(m_materialNames[prim.materialIndex]);
+                            if (isCabinInteriorName(fName) || cabinMat)
+                                v.joints[1] = 1; // temporary cabin marker; cleared after the door cut
+                        }
                         v.weights[0] = 1.0f;
                         v.weights[1] = v.weights[2] = v.weights[3] = 0.0f;
                         pivSum[boneIdx].x += v.pos.x;
@@ -1201,7 +1221,8 @@ void GltfModel::BuildBatches(ID3D11Device* device)
         const float doorZRear  = flZ + 0.60f * (rlZ - flZ);   // near the B-pillar
         const float doorYLow   = vMn.y + vehH * 0.24f;        // above the rocker sill
         const float doorYHigh  = vMn.y + vehH * 0.93f;        // below the roofline
-        const float doorXCut   = vehCX - 0.58f * (vehW * 0.5f); // outer left shell only (no seats/steering)
+        // Outer door shell only: keep the cut on the outer skin so cabin geometry stays put.
+        const float doorXCut   = vehCX - 0.74f * (vehW * 0.5f);
 
         struct ClipPlane { int axis; float value; bool keepLess; };
         const ClipPlane planes[5] = {
@@ -1288,7 +1309,8 @@ void GltfModel::BuildBatches(ID3D11Device* device)
                 const PbrVertex& a = g.verts[g.indices[t]];
                 const PbrVertex& b = g.verts[g.indices[t + 1]];
                 const PbrVertex& c = g.verts[g.indices[t + 2]];
-                const bool body = a.joints[0] == 0 && b.joints[0] == 0 && c.joints[0] == 0;
+                const bool cabin = a.joints[1] == 1 || b.joints[1] == 1 || c.joints[1] == 1;
+                const bool body = !cabin && a.joints[0] == 0 && b.joints[0] == 0 && c.joints[0] == 0;
                 const bool overlaps = body &&
                     std::min({ a.pos.x, b.pos.x, c.pos.x }) <= doorXCut &&
                     std::max({ a.pos.z, b.pos.z, c.pos.z }) >= doorZRear &&
@@ -1329,6 +1351,12 @@ void GltfModel::BuildBatches(ID3D11Device* device)
             for (uint32_t idx : g.indices) shadowIndices.push_back(sb + idx);
         }
         fallbackDoorBuilt = pivCnt[5] > 0;
+    }
+    if (useVehRig)
+    {
+        for (auto& g : groups)
+            for (auto& v : g.verts) v.joints[1] = 0;
+        for (auto& v : shadowVerts) v.joints[1] = 0;
     }
 
     for (auto& g : groups)
