@@ -201,7 +201,7 @@ public:
             {
                 bool anyMenuOpen = false;
                 bool anyActiveDriver = false;
-                for (int pi = 0; pi < activePlayers && pi < static_cast<int>(m_gameplay.players.size()); ++pi)
+                for (int pi = 0; pi < activePlayers && pi < MAX_LOCAL_PLAYERS; ++pi)
                 {
                     const auto& mp = m_gameplay.players[pi];
                     if (mp.menu != MenuMode::None) anyMenuOpen = true;
