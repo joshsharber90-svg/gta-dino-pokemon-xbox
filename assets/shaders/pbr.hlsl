@@ -14,6 +14,8 @@ cbuffer FrameCB : register(b0)
     float4   gFogColor;      // rgb = color, w = fog start
     float4   gSkyParams;     // x = dayFactor, y = cascadeSplitDist, z = ambientIntensity, w = nightLampBoost
     float4   gWeatherParams; // x = sunsetW, y = wetness, z = overcast, w = lightningFlash
+    float4   gDynLightPosRad[4]; // xyz = world pos, w = radius (muzzle flash & explosion lights)
+    float4   gDynLightCol[4];    // rgb = linear HDR color, w = intensity
 };
 
 cbuffer ObjectCB : register(b1)
@@ -743,12 +745,14 @@ float4 MainPS(VSOutput input) : SV_TARGET
 
         if (inWin)
         {
-            bool winBar = (abs(fx - 0.50f) < 0.025f) || (abs(fy - 0.52f) < 0.025f);
-            if (winBar)
+            // v3.3.0: Recessed architectural window frame + mullion bars + varied subtle interior lighting
+            bool winOuterFrame = (fx < 0.26f || fx > 0.74f || fy < 0.28f || fy > 0.74f);
+            bool winBar = (abs(fx - 0.50f) < 0.022f) || (abs(fy - 0.52f) < 0.022f);
+            if (winOuterFrame || winBar)
             {
-                albedo    = float3(0.14f, 0.14f, 0.15f);
-                metallic  = 0.15f;
-                roughness = 0.68f;
+                albedo    = winOuterFrame ? (wallCol * 0.45f + float3(0.06f, 0.06f, 0.07f)) : float3(0.14f, 0.14f, 0.15f);
+                metallic  = winOuterFrame ? 0.22f : 0.18f;
+                roughness = winOuterFrame ? 0.55f : 0.62f;
                 glassPaneStrength = 0.0f;
             }
             else
@@ -756,17 +760,26 @@ float4 MainPS(VSOutput input) : SV_TARGET
                 float floorIdx = floor(input.worldPos.y / floorH);
                 float bayIdx   = floor(along / bayW);
                 float wHash    = Hash21(float2(bayIdx + bldId * 37.0f, floorIdx * 2.3f));
-                albedo    = lerp(float3(0.06f, 0.08f, 0.10f), float3(0.14f, 0.16f, 0.18f), wHash);
-                metallic  = 0.04f;
-                roughness = 0.16f;
-                glassPaneStrength = 0.26f; // Subtle realistic window-pane glint ONLY!
+                float wHash2   = Hash21(float2(bayIdx * 5.3f + bldId * 13.0f, floorIdx * 7.1f));
+                float2 wUV     = float2((fx - 0.26f) / 0.48f, (fy - 0.28f) / 0.46f);
+                albedo    = lerp(float3(0.06f, 0.08f, 0.11f), float3(0.13f, 0.15f, 0.18f), wHash);
+                metallic  = 0.05f;
+                roughness = 0.14f;
+                glassPaneStrength = 0.30f;
 
-                float nightF  = saturate(gSkyParams.w) * (1.0f - saturate(gSkyParams.x));
-                float roomLit = step(0.52f, Hash21(float2(bayIdx * 2.7f + bldId * 51.0f, floorIdx * 4.1f)));
+                float nightF  = saturate(gSkyParams.w) * (1.0f - saturate(gSkyParams.x) * 0.85f);
+                float roomLit = step(0.64f, Hash21(float2(bayIdx * 2.7f + bldId * 51.0f, floorIdx * 4.1f)));
                 if (nightF > 0.05f && roomLit > 0.5f)
                 {
-                    extraEmissive    = nightF * (0.50f + 0.35f * wHash);
-                    extraEmissiveCol = float3(1.0f, 0.82f, 0.52f);
+                    // Realistic curtained / recessed interior gradient (brighter near ceiling, softer near sill)
+                    float blinds = smoothstep(0.0f, 0.18f, wUV.y) * (0.68f + 0.32f * smoothstep(0.25f, 0.85f, wUV.y));
+                    float curtain = (wHash2 > 0.68f) ? (1.0f - 0.45f * step(0.55f, abs(wUV.x - 0.5f) * 2.0f)) : 1.0f;
+                    float3 warmLamp  = float3(0.95f, 0.76f, 0.50f);
+                    float3 officeWht = float3(0.76f, 0.84f, 0.94f);
+                    float3 softAmber = float3(0.88f, 0.64f, 0.38f);
+                    float3 tint = (wHash2 < 0.45f) ? warmLamp : ((wHash2 < 0.78f) ? softAmber : officeWht);
+                    extraEmissive    = nightF * (0.18f + 0.26f * wHash) * blinds * curtain;
+                    extraEmissiveCol = tint;
                 }
             }
         }
@@ -878,9 +891,47 @@ float4 MainPS(VSOutput input) : SV_TARGET
     float3 R       = reflect(-V, N);
     float3 skySpec = SampleSkyColor(R);
     float  dayF    = gSkyParams.x;
-    // Warm golden direct sunlight contrasted with vibrant cool sky-blue fill in shaded areas + warm brick ground bounce
-    float3 skyUp      = lerp(float3(0.07f, 0.10f, 0.19f), float3(0.42f, 0.64f, 0.96f), dayF);
-    float3 groundDown = lerp(float3(0.04f, 0.05f, 0.07f), float3(0.28f, 0.23f, 0.18f), dayF);
+    // v3.3.0: Dynamic point lights (muzzle flashes & explosions illuminating hands, streets, cars & facades!)
+    [unroll]
+    for (int li = 0; li < 4; ++li)
+    {
+        float lRad = gDynLightPosRad[li].w;
+        float lInt = gDynLightCol[li].w;
+        if (lRad > 0.01f && lInt > 0.001f)
+        {
+            float3 toL = gDynLightPosRad[li].xyz - input.worldPos;
+            float distSq = dot(toL, toL);
+            float distL = sqrt(max(distSq, 1e-4f));
+            if (distL < lRad)
+            {
+                float3 Lp = toL / distL;
+                float u = saturate(1.0f - distL / lRad);
+                float atten = (u * u) / (1.0f + distSq * 0.08f);
+                float NdotLp = max(dot(N, Lp), 0.0f);
+                float3 Hp = normalize(V + Lp);
+                float NdotHp = max(dot(N, Hp), 0.0f);
+                float Dp = DistributionGGX(NdotHp, roughness);
+                float3 specP = (Dp * 0.25f) * F0;
+                Lo += (kD * albedo / PI + specP) * gDynLightCol[li].rgb * (lInt * atten * (0.20f + 0.80f * NdotLp));
+            }
+        }
+    }
+
+    // v3.3.0: Warm streetlight pools & lower-facade bounce at night so streets & buildings look alive, never pitch-black!
+    float nightStreet = saturate(gSkyParams.w) * (1.0f - dayF);
+    if (nightStreet > 0.02f && input.worldPos.y < 14.0f)
+    {
+        float2 lampCell = frac(input.worldPos.xz / 28.0f) - 0.5f;
+        float lampDist = length(lampCell) * 28.0f;
+        float pool = exp(-lampDist * lampDist * 0.014f);
+        float hFade = saturate(1.0f - input.worldPos.y / 14.0f);
+        float upBounce = 0.45f + 0.55f * saturate(N.y * 0.5f + 0.5f);
+        Lo += albedo * float3(1.0f, 0.76f, 0.46f) * (pool * hFade * upBounce * nightStreet * 0.42f);
+    }
+
+    // v3.3.0: Lifted day/night hemisphere ambient fill + urban night skyglow so shadows & night streets stay crisp & vibrant on TV!
+    float3 skyUp      = lerp(float3(0.22f, 0.28f, 0.42f), float3(0.54f, 0.74f, 1.00f), dayF);
+    float3 groundDown = lerp(float3(0.16f, 0.15f, 0.18f), float3(0.36f, 0.31f, 0.25f), dayF);
     float3 hemiIrradiance = lerp(groundDown, skyUp, N.y * 0.5f + 0.5f) * gSkyParams.z;
     // Cool sky tint boost in shadowed crevices so shaded brick/sidewalks look alive instead of flat gray
     float shadowCool = (1.0f - shadow) * dayF;

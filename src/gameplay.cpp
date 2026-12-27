@@ -36,6 +36,14 @@ static SfxId GetSpeciesRoarSfx(const DinoSpeciesDef& sp)
     return SfxId::DinoRoarLarge;
 }
 
+static void SmoothDinoYaw(float& yaw, float targetYaw, float turnSpeed, float dt)
+{
+    float diff = targetYaw - yaw;
+    while (diff > 3.14159265f) diff -= 6.28318530f;
+    while (diff < -3.14159265f) diff += 6.28318530f;
+    yaw += diff * std::min(1.0f, turnSpeed * dt);
+}
+
 static float WrapAngle(float a)
 {
     while (a > 3.14159265f) a -= 6.2831853f;
@@ -374,17 +382,17 @@ void GameplayState::InitVehicles()
         v.kind = kTrafficKinds[i % 11];
         switch (v.kind)
         {
-        case VehicleKind::SportsCoupe: v.maxSpeed = 42.0f; v.accelRate = 30.0f; v.turnRate = 2.85f; v.mass = 1.00f; v.maxHp = 100.0f; v.halfW = 0.96f; v.halfL = 2.22f; break;
-        case VehicleKind::MuscleCar:   v.maxSpeed = 36.0f; v.accelRate = 26.5f; v.turnRate = 2.55f; v.mass = 1.25f; v.maxHp = 120.0f; v.halfW = 1.02f; v.halfL = 2.30f; break;
-        case VehicleKind::SUV:         v.maxSpeed = 25.0f; v.accelRate = 16.5f; v.turnRate = 2.05f; v.mass = 1.85f; v.maxHp = 150.0f; v.halfW = 1.04f; v.halfL = 2.38f; break;
-        case VehicleKind::PickupTruck: v.maxSpeed = 24.0f; v.accelRate = 15.5f; v.turnRate = 1.95f; v.mass = 2.15f; v.maxHp = 170.0f; v.halfW = 1.05f; v.halfL = 2.48f; break;
-        case VehicleKind::StreetCoupe: v.maxSpeed = 40.0f; v.accelRate = 28.5f; v.turnRate = 2.75f; v.mass = 1.08f; v.maxHp = 110.0f; v.halfW = 0.96f; v.halfL = 2.22f; break;
-        case VehicleKind::Hatchback:   v.maxSpeed = 29.0f; v.accelRate = 21.5f; v.turnRate = 2.65f; v.mass = 0.95f; v.maxHp = 105.0f; v.halfW = 0.92f; v.halfL = 2.08f; break;
-        case VehicleKind::StationWagon:v.maxSpeed = 27.0f; v.accelRate = 18.5f; v.turnRate = 2.25f; v.mass = 1.35f; v.maxHp = 130.0f; v.halfW = 0.98f; v.halfL = 2.36f; break;
-        case VehicleKind::DeliveryVan: v.maxSpeed = 23.0f; v.accelRate = 14.5f; v.turnRate = 1.85f; v.mass = 2.30f; v.maxHp = 185.0f; v.halfW = 1.06f; v.halfL = 2.52f; break;
-        case VehicleKind::Minivan:     v.maxSpeed = 25.0f; v.accelRate = 16.5f; v.turnRate = 2.05f; v.mass = 1.65f; v.maxHp = 145.0f; v.halfW = 1.02f; v.halfL = 2.44f; break;
-        case VehicleKind::OffRoad4x4:  v.maxSpeed = 28.0f; v.accelRate = 19.5f; v.turnRate = 2.20f; v.mass = 2.00f; v.maxHp = 175.0f; v.halfW = 1.06f; v.halfL = 2.42f; break;
-        default:                       v.maxSpeed = 27.0f; v.accelRate = 19.0f; v.turnRate = 2.35f; v.mass = 1.15f; v.maxHp = 115.0f; v.halfW = 0.98f; v.halfL = 2.24f; break;
+        case VehicleKind::SportsCoupe: v.maxSpeed = 58.0f; v.accelRate = 38.0f; v.turnRate = 2.95f; v.mass = 1.00f; v.maxHp = 100.0f; v.halfW = 0.96f; v.halfL = 2.22f; break;
+        case VehicleKind::MuscleCar:   v.maxSpeed = 52.0f; v.accelRate = 34.0f; v.turnRate = 2.65f; v.mass = 1.25f; v.maxHp = 120.0f; v.halfW = 1.02f; v.halfL = 2.30f; break;
+        case VehicleKind::SUV:         v.maxSpeed = 38.0f; v.accelRate = 24.0f; v.turnRate = 2.15f; v.mass = 1.85f; v.maxHp = 150.0f; v.halfW = 1.04f; v.halfL = 2.38f; break;
+        case VehicleKind::PickupTruck: v.maxSpeed = 37.0f; v.accelRate = 23.0f; v.turnRate = 2.05f; v.mass = 2.15f; v.maxHp = 170.0f; v.halfW = 1.05f; v.halfL = 2.48f; break;
+        case VehicleKind::StreetCoupe: v.maxSpeed = 54.0f; v.accelRate = 36.0f; v.turnRate = 2.85f; v.mass = 1.08f; v.maxHp = 110.0f; v.halfW = 0.96f; v.halfL = 2.22f; break;
+        case VehicleKind::Hatchback:   v.maxSpeed = 42.0f; v.accelRate = 28.0f; v.turnRate = 2.75f; v.mass = 0.95f; v.maxHp = 105.0f; v.halfW = 0.92f; v.halfL = 2.08f; break;
+        case VehicleKind::StationWagon:v.maxSpeed = 40.0f; v.accelRate = 26.0f; v.turnRate = 2.35f; v.mass = 1.35f; v.maxHp = 130.0f; v.halfW = 0.98f; v.halfL = 2.36f; break;
+        case VehicleKind::DeliveryVan: v.maxSpeed = 34.0f; v.accelRate = 21.0f; v.turnRate = 1.95f; v.mass = 2.30f; v.maxHp = 185.0f; v.halfW = 1.06f; v.halfL = 2.52f; break;
+        case VehicleKind::Minivan:     v.maxSpeed = 36.0f; v.accelRate = 23.0f; v.turnRate = 2.15f; v.mass = 1.65f; v.maxHp = 145.0f; v.halfW = 1.02f; v.halfL = 2.44f; break;
+        case VehicleKind::OffRoad4x4:  v.maxSpeed = 40.0f; v.accelRate = 26.0f; v.turnRate = 2.30f; v.mass = 2.00f; v.maxHp = 175.0f; v.halfW = 1.06f; v.halfL = 2.42f; break;
+        default:                       v.maxSpeed = 42.0f; v.accelRate = 27.0f; v.turnRate = 2.45f; v.mass = 1.15f; v.maxHp = 115.0f; v.halfW = 0.98f; v.halfL = 2.24f; break;
         }
         v.hp = v.maxHp;
         v.speed = std::min(16.0f, v.maxSpeed * 0.45f);
@@ -419,12 +427,12 @@ void GameplayState::InitVehicles()
         v.isPolice = (v.kind == VehicleKind::PoliceInterceptor);
         switch (v.kind)
         {
-        case VehicleKind::SportsCoupe:       v.maxSpeed = 42.0f; v.accelRate = 30.0f; v.turnRate = 2.85f; v.mass = 1.00f; v.maxHp = 100.0f; v.halfW = 0.96f; v.halfL = 2.22f; break;
-        case VehicleKind::MuscleCar:         v.maxSpeed = 36.0f; v.accelRate = 26.5f; v.turnRate = 2.55f; v.mass = 1.25f; v.maxHp = 120.0f; v.halfW = 1.02f; v.halfL = 2.30f; break;
-        case VehicleKind::PoliceInterceptor: v.maxSpeed = 34.0f; v.accelRate = 24.5f; v.turnRate = 2.50f; v.mass = 1.45f; v.maxHp = 140.0f; v.halfW = 0.99f; v.halfL = 2.28f; break;
-        case VehicleKind::SUV:               v.maxSpeed = 25.0f; v.accelRate = 16.5f; v.turnRate = 2.05f; v.mass = 1.85f; v.maxHp = 150.0f; v.halfW = 1.04f; v.halfL = 2.38f; break;
-        case VehicleKind::PickupTruck:       v.maxSpeed = 24.0f; v.accelRate = 15.5f; v.turnRate = 1.95f; v.mass = 2.15f; v.maxHp = 170.0f; v.halfW = 1.05f; v.halfL = 2.48f; break;
-        default:                             v.maxSpeed = 27.0f; v.accelRate = 19.0f; v.turnRate = 2.35f; v.mass = 1.15f; v.maxHp = 115.0f; v.halfW = 0.98f; v.halfL = 2.24f; break;
+        case VehicleKind::SportsCoupe:       v.maxSpeed = 58.0f; v.accelRate = 38.0f; v.turnRate = 2.95f; v.mass = 1.00f; v.maxHp = 100.0f; v.halfW = 0.96f; v.halfL = 2.22f; break;
+        case VehicleKind::MuscleCar:         v.maxSpeed = 52.0f; v.accelRate = 34.0f; v.turnRate = 2.65f; v.mass = 1.25f; v.maxHp = 120.0f; v.halfW = 1.02f; v.halfL = 2.30f; break;
+        case VehicleKind::PoliceInterceptor: v.maxSpeed = 48.0f; v.accelRate = 32.0f; v.turnRate = 2.65f; v.mass = 1.45f; v.maxHp = 140.0f; v.halfW = 0.99f; v.halfL = 2.28f; break;
+        case VehicleKind::SUV:               v.maxSpeed = 38.0f; v.accelRate = 24.0f; v.turnRate = 2.15f; v.mass = 1.85f; v.maxHp = 150.0f; v.halfW = 1.04f; v.halfL = 2.38f; break;
+        case VehicleKind::PickupTruck:       v.maxSpeed = 37.0f; v.accelRate = 23.0f; v.turnRate = 2.05f; v.mass = 2.15f; v.maxHp = 170.0f; v.halfW = 1.05f; v.halfL = 2.48f; break;
+        default:                             v.maxSpeed = 42.0f; v.accelRate = 27.0f; v.turnRate = 2.45f; v.mass = 1.15f; v.maxHp = 115.0f; v.halfW = 0.98f; v.halfL = 2.24f; break;
         }
         v.hp = v.maxHp;
         v.speed = 0.0f;
@@ -691,26 +699,27 @@ struct VehTune
     float driveFront;  // driven axle load fraction for traction limit
     float suspHz;      // suspension natural frequency
     float zeta;        // damping ratio
-    float topSpeed;    // m/s real class top speed (power curve reference)
     // CRASH3 / Campbell coefficients (m/s and 1/s): front, rear, side
     float b0f, b1f, b0r, b1r, b0s, b1s;
+    float topSpeed;    // m/s real class top speed (v3.3.0: fixed field order to match initializers!)
 };
 
 static const VehTune& GetVehTune(VehicleKind k, bool isPolice)
 {
-    //                                  a0    brake  latG  ssf   roll  wb    cdA   kg    drvF  hz    zeta  b0f   b1f   b0r   b1r   b0s   b1s
-    static const VehTune kSedan   = { 3.53f,  9.08f, 0.84f, 1.40f, 4.0f, 2.80f, 0.65f, 1550.f, 0.60f, 1.3f, 0.30f, 1.78f, 23.7f, 1.90f, 20.4f, 0.95f, 29.2f , 55.88f };
-    static const VehTune kPickup  = { 3.62f,  8.14f, 0.74f, 1.22f, 5.5f, 3.70f, 0.95f, 2400.f, 0.55f, 1.1f, 0.30f, 1.59f, 19.5f, 1.57f, 26.1f, 0.88f, 17.7f , 49.17f };
-    static const VehTune kSUV     = { 3.73f,  8.42f, 0.78f, 1.20f, 6.0f, 2.95f, 0.95f, 2100.f, 1.00f, 1.1f, 0.30f, 1.69f, 20.7f, 1.67f, 27.8f, 0.92f, 18.5f , 53.64f };
-    static const VehTune kSports  = { 7.66f, 11.24f, 1.02f, 1.60f, 2.2f, 2.55f, 0.60f, 1500.f, 0.55f, 1.8f, 0.40f, 1.64f, 23.2f, 1.67f, 20.0f, 1.05f, 27.3f , 80.47f };
-    static const VehTune kMuscle  = { 6.10f, 10.25f, 0.90f, 1.45f, 3.2f, 2.95f, 0.68f, 1750.f, 0.55f, 1.5f, 0.34f, 1.57f, 22.2f, 1.59f, 19.1f, 0.99f, 25.7f , 71.53f };
-    static const VehTune kPolice  = { 4.79f,  9.44f, 0.87f, 1.40f, 3.8f, 3.05f, 0.70f, 1950.f, 1.00f, 1.4f, 0.34f, 1.70f, 20.7f, 1.75f, 17.4f, 1.06f, 29.0f , 67.06f };
-    static const VehTune kHatch   = { 3.05f,  8.75f, 0.82f, 1.38f, 4.2f, 2.60f, 0.66f, 1300.f, 0.60f, 1.3f, 0.30f, 1.62f, 25.4f, 1.64f, 24.0f, 1.01f, 26.9f , 51.41f };
-    static const VehTune kWagon   = { 3.83f,  8.95f, 0.83f, 1.40f, 4.2f, 2.85f, 0.70f, 1700.f, 1.00f, 1.3f, 0.30f, 1.70f, 22.6f, 1.81f, 19.5f, 0.93f, 28.6f , 62.59f };
-    static const VehTune kVan     = { 2.55f,  7.37f, 0.70f, 1.12f, 7.0f, 3.60f, 1.10f, 2600.f, 0.55f, 1.1f, 0.30f, 1.67f, 28.3f, 1.51f, 27.1f, 0.97f, 26.4f , 44.70f };
-    static const VehTune kMinivan = { 3.27f,  8.14f, 0.76f, 1.24f, 5.8f, 3.05f, 0.85f, 2000.f, 0.60f, 1.2f, 0.30f, 1.72f, 29.6f, 1.67f, 27.7f, 0.84f, 26.9f , 51.41f };
-    static const VehTune kStreet  = { 5.59f, 10.55f, 0.95f, 1.50f, 2.8f, 2.70f, 0.62f, 1450.f, 0.55f, 1.6f, 0.36f, 1.67f, 23.6f, 1.70f, 20.4f, 1.06f, 27.7f , 69.29f };
-    static const VehTune kOffroad = { 3.53f,  7.87f, 0.72f, 1.15f, 6.5f, 2.95f, 1.05f, 2100.f, 1.00f, 1.1f, 0.32f, 1.64f, 26.4f, 1.59f, 26.4f, 0.81f, 28.4f , 50.07f };
+    // v3.3.0: Punchy GTA-snappy launch acceleration (a0) & high lateral grip (latG) — zero sluggishness or ice-skating!
+    //                                  a0     brake   latG   ssf    roll  wb     cdA    kg      drvF   hz    zeta  b0f    b1f    b0r    b1r    b0s    b1s    topSpd
+    static const VehTune kSedan   = {  9.20f, 12.50f, 1.18f, 1.40f, 3.6f, 2.80f, 0.65f, 1550.f, 0.85f, 1.3f, 0.34f, 1.78f, 23.7f, 1.90f, 20.4f, 0.95f, 29.2f, 55.88f };
+    static const VehTune kPickup  = {  8.40f, 11.20f, 1.05f, 1.22f, 4.8f, 3.70f, 0.95f, 2400.f, 0.85f, 1.1f, 0.34f, 1.59f, 19.5f, 1.57f, 26.1f, 0.88f, 17.7f, 49.17f };
+    static const VehTune kSUV     = {  8.80f, 11.60f, 1.10f, 1.20f, 5.2f, 2.95f, 0.95f, 2100.f, 1.00f, 1.1f, 0.34f, 1.69f, 20.7f, 1.67f, 27.8f, 0.92f, 18.5f, 53.64f };
+    static const VehTune kSports  = { 15.80f, 15.50f, 1.45f, 1.60f, 2.0f, 2.55f, 0.60f, 1500.f, 0.95f, 1.8f, 0.42f, 1.64f, 23.2f, 1.67f, 20.0f, 1.05f, 27.3f, 80.47f };
+    static const VehTune kMuscle  = { 13.50f, 14.20f, 1.30f, 1.45f, 3.0f, 2.95f, 0.68f, 1750.f, 0.90f, 1.5f, 0.36f, 1.57f, 22.2f, 1.59f, 19.1f, 0.99f, 25.7f, 71.53f };
+    static const VehTune kPolice  = { 12.60f, 13.80f, 1.28f, 1.40f, 3.4f, 3.05f, 0.70f, 1950.f, 1.00f, 1.4f, 0.36f, 1.70f, 20.7f, 1.75f, 17.4f, 1.06f, 29.0f, 67.06f };
+    static const VehTune kHatch   = {  8.80f, 12.00f, 1.16f, 1.38f, 3.8f, 2.60f, 0.66f, 1300.f, 0.85f, 1.3f, 0.34f, 1.62f, 25.4f, 1.64f, 24.0f, 1.01f, 26.9f, 51.41f };
+    static const VehTune kWagon   = {  9.00f, 12.20f, 1.16f, 1.40f, 3.8f, 2.85f, 0.70f, 1700.f, 1.00f, 1.3f, 0.34f, 1.70f, 22.6f, 1.81f, 19.5f, 0.93f, 28.6f, 62.59f };
+    static const VehTune kVan     = {  7.40f, 10.50f, 1.02f, 1.12f, 6.0f, 3.60f, 1.10f, 2600.f, 0.80f, 1.1f, 0.34f, 1.67f, 28.3f, 1.51f, 27.1f, 0.97f, 26.4f, 44.70f };
+    static const VehTune kMinivan = {  8.20f, 11.20f, 1.08f, 1.24f, 5.0f, 3.05f, 0.85f, 2000.f, 0.85f, 1.2f, 0.34f, 1.72f, 29.6f, 1.67f, 27.7f, 0.84f, 26.9f, 51.41f };
+    static const VehTune kStreet  = { 14.50f, 14.80f, 1.38f, 1.50f, 2.5f, 2.70f, 0.62f, 1450.f, 0.92f, 1.6f, 0.38f, 1.67f, 23.6f, 1.70f, 20.4f, 1.06f, 27.7f, 69.29f };
+    static const VehTune kOffroad = {  8.80f, 11.20f, 1.08f, 1.15f, 5.6f, 2.95f, 1.05f, 2100.f, 1.00f, 1.1f, 0.34f, 1.64f, 26.4f, 1.59f, 26.4f, 0.81f, 28.4f, 50.07f };
     if (isPolice || k == VehicleKind::PoliceInterceptor) return kPolice;
     switch (k)
     {
@@ -1962,7 +1971,7 @@ void GameplayState::SpawnBloodBurst(const XMFLOAT3& pos, int count)
 void GameplayState::TriggerPlayerDown(PlayerState& p, const std::string& banner, bool bustedFine, AudioEngine& audio)
 {
     if (p.respawnTimer > 0.0f) return;
-    SpawnBloodBurst(p.pos, 14);
+    // v3.3.0: Real character collapse pose on ground — zero red-cube blood pile!
     if (bustedFine)
     {
         int fine = std::min(p.coins, cfg.policeBustedFine);
@@ -2333,7 +2342,7 @@ void GameplayState::UpdateWorldGameplay(
                 float chaseSpeed = std::clamp(sp.baseSpeed * 0.62f, 7.5f, cfg.predatorChaseSpeed);
                 wd.pos.x += (dx / dist) * chaseSpeed * dt;
                 wd.pos.z += (dz / dist) * chaseSpeed * dt;
-                wd.yaw = std::atan2(dx, dz);
+                SmoothDinoYaw(wd.yaw, std::atan2(dx, dz), 6.5f, dt);
             }
             else if (wd.attackCooldown <= 0.0f)
             {
@@ -2376,7 +2385,7 @@ void GameplayState::UpdateWorldGameplay(
                 float step = std::min(d, roamSpeed * dt);
                 wd.pos.x += (dx / d) * step;
                 wd.pos.z += (dz / d) * step;
-                wd.yaw = std::atan2(dx, dz);
+                SmoothDinoYaw(wd.yaw, std::atan2(dx, dz), 6.5f, dt);
                 wd.moveSpeed = roamSpeed;
                 wd.animTime += step / GetDinoStrideLength(wd.speciesIdx, 2);
             }
@@ -3127,7 +3136,7 @@ void GameplayState::UpdateWorldGameplay(
                             {
                                 rd.knockedOut = true;
                                 tp.ridingDinoIdx = -1;
-                                tp.toastText = species[rd.speciesIdx].name + " KNOCKED OUT! Pay " + std::to_string(GetDinoReviveCost(rd)) + "C in Dino Care!";
+                                tp.toastText = species[rd.speciesIdx].name + " KO! Revive ($" + std::to_string(GetDinoReviveCost(rd)) + ") in Dino Care";
                                 tp.toastTimer = 4.5f;
                             }
                         }
@@ -3161,7 +3170,7 @@ void GameplayState::UpdateWorldGameplay(
         {
             bool nearAnyP = false;
             for (int pi = 0; pi < activePlayers; ++pi)
-                if (physics::Dist2D(ped.pos, players[pi].pos) < 140.0f) { nearAnyP = true; break; }
+                if (physics::Dist2D(ped.pos, players[pi].pos) < 110.0f) { nearAnyP = true; break; }
             if (!nearAnyP) continue;
         }
         if (ped.hitFlashTimer > 0.0f) ped.hitFlashTimer -= dt;
@@ -3923,16 +3932,33 @@ void GameplayState::UpdateWorldGameplay(
             continue;
         }
 
-        bool obstacleAhead = false;
+        // v3.3.0: Skip O(N^2) obstacle & 402-AABB checks on distant AI traffic (>145m from all players) for 60 FPS split-screen!
+        bool nearPlayerVeh = false;
         for (int pi = 0; pi < activePlayers; ++pi)
-            if (physics::IsInForwardBox(v.pos, v.yaw, 9.5f, 2.2f, players[pi].pos, 1.2f)) obstacleAhead = true;
-        for (const auto& wd : wildDinos)
-            if (!wd.tamed && physics::IsInForwardBox(v.pos, v.yaw, 10.5f, 2.6f, wd.pos, 1.8f)) obstacleAhead = true;
-        for (size_t vj = 0; vj < vehicles.size(); ++vj)
-            if (vi != vj && physics::IsInForwardBox(v.pos, v.yaw, 8.8f, 2.0f, vehicles[vj].pos, 1.8f)) obstacleAhead = true;
+            if (physics::Dist2D(v.pos, players[pi].pos) < 145.0f) { nearPlayerVeh = true; break; }
 
-        float targetSpd = obstacleAhead ? 0.0f : v.maxSpeed;
-        v.speed += (targetSpd - v.speed) * std::min(1.0f, dt * (obstacleAhead ? 7.0f : 2.5f));
+        bool obstacleAhead = false;
+        if (nearPlayerVeh)
+        {
+            for (int pi = 0; pi < activePlayers; ++pi)
+                if (physics::IsInForwardBox(v.pos, v.yaw, 9.5f, 2.2f, players[pi].pos, 1.2f)) obstacleAhead = true;
+            if (!obstacleAhead)
+                for (const auto& wd : wildDinos)
+                    if (!wd.tamed && physics::IsInForwardBox(v.pos, v.yaw, 10.5f, 2.6f, wd.pos, 1.8f)) { obstacleAhead = true; break; }
+            if (!obstacleAhead)
+                for (size_t vj = 0; vj < vehicles.size(); ++vj)
+                    if (vi != vj && physics::IsInForwardBox(v.pos, v.yaw, 8.8f, 2.0f, vehicles[vj].pos, 1.8f)) { obstacleAhead = true; break; }
+        }
+
+        float prevSpd = v.speed;
+        float cruiseSpd = std::min(v.maxSpeed * 0.48f, 18.0f);
+        float targetSpd = obstacleAhead ? 0.0f : cruiseSpd;
+        v.speed += (targetSpd - v.speed) * std::min(1.0f, dt * (obstacleAhead ? 6.5f : 2.6f));
+        // v3.3.0: NPC vehicle braking nose-dive & suspension settle (#17)
+        float npcAccel = (v.speed - prevSpd) / std::max(dt, 0.005f);
+        float targetPitch = std::clamp(-npcAccel * 0.0085f, -0.065f, 0.075f);
+        v.bodyPitch += (targetPitch - v.bodyPitch) * std::min(1.0f, 8.0f * dt);
+
         const XMFLOAT2& wp = v.waypoints[v.nextWp];
         float dx = wp.x - v.pos.x, dz = wp.y - v.pos.z;
         float dist = std::sqrt(dx * dx + dz * dz);
@@ -3943,12 +3969,16 @@ void GameplayState::UpdateWorldGameplay(
             float diff = targetYaw - v.yaw;
             while (diff > 3.14159f) diff -= 6.28318f;
             while (diff < -3.14159f) diff += 6.28318f;
-            v.yaw += std::clamp(diff, -2.8f * dt, 2.8f * dt);
+            float yawStep = std::clamp(diff, -2.8f * dt, 2.8f * dt);
+            v.yaw += yawStep;
+            float targetSteer = std::clamp(diff * 0.85f, -0.52f, 0.52f);
+            v.steerAngle += (targetSteer - v.steerAngle) * std::min(1.0f, 9.0f * dt);
             XMFLOAT3 oldP = v.pos;
             v.pos.x += std::sin(v.yaw) * v.speed * dt;
             v.pos.z += std::cos(v.yaw) * v.speed * dt;
-            v.wheelSpin += v.speed * dt * 1.6f;
-            physics::ResolveSweptCircleVsAABBs(oldP, v.pos, 1.65f, colliders);
+            v.wheelSpin += (v.speed / 0.34f) * dt;
+            if (nearPlayerVeh)
+                physics::ResolveSweptCircleVsAABBs(oldP, v.pos, 1.65f, colliders);
         }
     }
 
@@ -6657,7 +6687,7 @@ void GameplayState::UpdatePlayer(
         {
             float ratio = std::clamp(fwdVel / vTop, 0.0f, 1.0f);
             Fdrive = throttle * mKg * a0 * std::clamp(1.0f - ratio * ratio, 0.06f, 1.0f);
-            float tractionMax = muSurface * tune.driveFront * mKg * 9.81f * 1.25f;
+            float tractionMax = muSurface * tune.driveFront * mKg * 9.81f * 2.25f;
             Fdrive = std::min(Fdrive, tractionMax);
         }
         float Fdrag = 0.5f * 1.225f * tune.cdA * fwdVel * std::fabs(fwdVel);
@@ -6694,23 +6724,23 @@ void GameplayState::UpdatePlayer(
         float steerMax = std::min(lockLow, lockSpeed + 0.09f);
         float steerCmd = std::clamp(in.moveX, -1.0f, 1.0f);
         float steerTarget = steerCmd * steerMax * (fwdVel >= -0.2f ? 1.0f : -1.0f);
-        float steerStep = 5.8f * dt;
+        float steerStep = 8.5f * dt;
         v.steerFiltered += std::clamp(steerTarget - v.steerFiltered, -steerStep, steerStep);
         float steer = v.steerFiltered;
-        // Polish: front wheels visually point in the steering-input direction even while reversing.
         v.steerAngle = steer * (fwdVel >= -0.2f ? 1.0f : -1.0f);
 
         float lf = tune.wheelbase * 0.48f, lr = tune.wheelbase * 0.52f;
         float yawRate = v.yawRate;
         float latAccelNow = 0.0f;
-        bool allowDrift = (handbrake && speedMag > 9.0f) || (speedMag > 18.0f && std::fabs(steerCmd) > 0.85f && throttle > 0.55f);
+        // v3.3.0: Reserve drifting for intentional handbrake (A/RB) so normal turning carves corners crisply with zero ice-skating!
+        bool allowDrift = (handbrake && speedMag > 8.0f);
 
         if (std::fabs(fwdVel) <= 8.5f || v.airborne || v.rolledOver)
         {
             float effWB = tune.wheelbase * 0.78f;
             float kin = (!v.airborne && !v.rolledOver) ? (fwdVel / effWB * std::tan(steer)) : 0.0f;
-            yawRate += (kin - yawRate) * std::min(1.0f, 16.0f * dt);
-            latVel *= std::exp(-15.0f * dt);
+            yawRate += (kin - yawRate) * std::min(1.0f, 18.0f * dt);
+            latVel *= std::exp(-20.0f * dt);
             latAccelNow = yawRate * fwdVel;
             if (v.rolledOver) { yawRate *= std::max(0.0f, 1.0f - 3.0f * dt); }
         }
@@ -6718,7 +6748,7 @@ void GameplayState::UpdatePlayer(
         {
             const int kSub = 4;
             const float subDt = dt / static_cast<float>(kSub);
-            float muPeak = tune.peakLatG * muSurface * (1.0f + 0.06f * static_cast<float>(v.tireTier)) * (allowDrift ? 1.05f : 1.38f);
+            float muPeak = tune.peakLatG * muSurface * (1.0f + 0.06f * static_cast<float>(v.tireTier)) * (allowDrift ? 1.05f : 1.95f);
             float Iz = mKg * (tune.wheelbase * 0.46f) * (tune.wheelbase * 0.46f);
             float cs = std::cos(steer);
             for (int si = 0; si < kSub; ++si)
@@ -6731,16 +6761,15 @@ void GameplayState::UpdatePlayer(
                 float dFz = mKg * axEst * hCG / tune.wheelbase;
                 float FzF = std::max(0.18f * mKg * 9.81f, mKg * 9.81f * (lr / tune.wheelbase) - dFz);
                 float FzR = std::max(0.18f * mKg * 9.81f, mKg * 9.81f * (lf / tune.wheelbase) + dFz);
-                float FyF = -PacejkaLat(slipF, muPeak * FzF, 9.5f, 1.28f, 0.97f);
-                float FyR = -PacejkaLat(slipR, muPeak * FzR, 10.5f, 1.28f, 0.97f);
-                if (handbrake && speedMag > 9.0f) FyR *= 0.40f;
-                else if (allowDrift) FyR *= 0.72f;
+                float FyF = -PacejkaLat(slipF, muPeak * FzF, 11.0f, 1.30f, 0.97f);
+                float FyR = -PacejkaLat(slipR, muPeak * FzR, 12.0f, 1.30f, 0.97f);
+                if (allowDrift) FyR *= 0.42f;
                 float ay = (FyF * cs + FyR) / mKg;
                 latAccelNow = ay;
                 latVel += (ay - yawRate * fwdVel) * subDt;
                 yawRate += ((lf * FyF * cs - lr * FyR) / Iz) * subDt;
-                yawRate = std::clamp(yawRate, -3.2f, 3.2f);
-                float latDamp = allowDrift ? 1.8f : 8.5f;
+                yawRate = std::clamp(yawRate, -3.4f, 3.4f);
+                float latDamp = allowDrift ? 2.2f : 18.5f;
                 latVel *= std::exp(-latDamp * subDt);
                 float bend = (v.wheelBend[0] + v.wheelBend[2]) - (v.wheelBend[1] + v.wheelBend[3]);
                 yawRate += bend * fwdVel * 0.12f * subDt;
@@ -6989,12 +7018,15 @@ void GameplayState::UpdatePlayer(
         }
         p.pos.y += p.velY * dt;
         if (p.pos.y > cfg.flightMaxAltitude) { p.pos.y = cfg.flightMaxAltitude; p.velY = std::min(0.0f, p.velY); }
-        if (p.pos.y <= supportY + 0.02f && !in.holdA)
+        // v3.3.0: Clean rooftop & ground landing cushion (zero vibration/spasm between flying and grounded!)
+        if (p.pos.y <= supportY + 0.18f && !in.holdA && p.velY <= 1.2f)
         {
             p.pos.y = supportY;
             p.velY = 0.0f;
             p.isFlying = false;
             p.grounded = true;
+            p.flightPitch *= 0.5f;
+            p.flightRoll  *= 0.5f;
         }
         // Bank into turns on the ground and in flight; pitch follows climbs/dives while airborne.
         float targetRoll = std::clamp(-in.moveX * (p.isFlying ? 0.56f : 0.38f), -0.56f, 0.56f);
@@ -7030,7 +7062,7 @@ void GameplayState::UpdatePlayer(
         p.isFlying = false;
         // Ground mounts bank smoothly into turns instead of snapping upright.
         bool ridingGround = (p.ridingDinoIdx >= 0 && p.ridingDinoIdx < static_cast<int>(p.dinos.size()));
-        float groundRoll = (ridingGround && p.isMoving) ? std::clamp(-in.moveX * 0.34f, -0.34f, 0.34f) : 0.0f;
+        float groundRoll = (ridingGround && p.isMoving) ? std::clamp(-in.moveX * 0.06f, -0.06f, 0.06f) : 0.0f;
         p.flightRoll += (groundRoll - p.flightRoll) * std::min(1.0f, 5.0f * dt);
         p.flightPitch += (0.0f - p.flightPitch) * std::min(1.0f, 4.0f * dt);
         p.glideBlend = 0.0f;
@@ -7346,7 +7378,7 @@ void GameplayState::UpdatePlayer(
             // Walk clip 1.033s, cycle ~1.9m (about 0.95m/step).
             const bool sprinting = p.isSprinting || actualSpeed > 6.2f;
             const float clipDur = sprinting ? 0.700f : 1.033f;
-            const float cycleDist = sprinting ? 3.70f : 1.90f;
+            const float cycleDist = sprinting ? 3.15f : 1.80f;
             p.animTime += dt * clipDur * (actualSpeed / cycleDist);
         }
 
@@ -7407,33 +7439,39 @@ void GameplayState::UpdatePlayer(
         p.pos.z = std::clamp(p.pos.z, WORLD_MIN_Z + 4.0f, WORLD_MAX_Z - 4.0f);
         float surfY = physics::GetSurfaceHeight(p.pos.x, p.pos.z, p.pos.y);
 
-        // v2.5: Flying Dinosaur Speed-Scaled Collision Damage (buildings, I-40 deck, hard ground dives!)
+        // v3.3.0: Clean rooftop landing & high-speed-only flyer collision (NEVER triggers on slow roof landings or dead/dismounted dinos!)
         if (p.isFlying && p.ridingDinoIdx >= 0 && p.ridingDinoIdx < static_cast<int>(p.dinos.size()))
         {
             auto& fd = p.dinos[p.ridingDinoIdx];
-            float flySpd = std::sqrt(p.velX * p.velX + p.velZ * p.velZ + p.velY * p.velY);
-            XMFLOAT3 preCol = p.pos;
-            bool hitWall = false;
-            for (const auto& ab : colliders)
+            if (!fd.knockedOut && fd.hp > 0.0f && fd.crashDamageCooldown <= 0.0f)
             {
-                if (p.pos.y < ab.maxPt.y + 0.5f && p.pos.y + 1.2f > ab.minPt.y &&
-                    p.pos.x + 1.4f > ab.minPt.x && p.pos.x - 1.4f < ab.maxPt.x &&
-                    p.pos.z + 1.4f > ab.minPt.z && p.pos.z - 1.4f < ab.maxPt.z)
-                { hitWall = true; break; }
-            }
-            bool hardGroundSlam = (p.pos.y <= surfY + 0.45f && p.velY < -8.0f);
-            if ((hitWall || hardGroundSlam) && flySpd > 8.0f)
-            {
-                float dmg = std::clamp((flySpd - 8.0f) * 2.8f, 6.0f, 55.0f);
-                fd.hp = std::max(1.0f, fd.hp - dmg);
-                p.hp  = std::max(5.0f, p.hp - dmg * 0.28f);
-                p.cameraShakeTimer = std::max(p.cameraShakeTimer, 0.35f);
-                p.velX *= -0.35f; p.velZ *= -0.35f; p.velY = std::max(2.5f, -p.velY * 0.25f);
-                if (hitWall) { p.pos.x = preCol.x - std::sin(p.yaw) * 1.6f; p.pos.z = preCol.z - std::cos(p.yaw) * 1.6f; }
-                p.toastText = "FLYER COLLISION! -" + std::to_string((int)dmg) + " DINO HP!";
-                p.toastTimer = 2.0f;
-                audio.Play(SfxId::BattleHit, 0.85f, 0.82f);
-                if (dmg >= 38.0f) { p.isFlying = false; p.ridingDinoIdx = -1; p.flightRoll = 0.0f; p.flightPitch = 0.0f; p.glideBlend = 0.0f; p.flapAmp = 0.0f; p.grounded = false; p.toastText = "HIGH-SPEED CRASH! UNSEATED!"; }
+                float flySpd = std::sqrt(p.velX * p.velX + p.velZ * p.velZ + p.velY * p.velY);
+                XMFLOAT3 preCol = p.pos;
+                bool hitWall = false;
+                for (const auto& ab : colliders)
+                {
+                    if (p.pos.y >= ab.maxPt.y - 0.85f) continue;
+                    if (p.pos.y + 1.2f > ab.minPt.y &&
+                        p.pos.x + 1.2f > ab.minPt.x && p.pos.x - 1.2f < ab.maxPt.x &&
+                        p.pos.z + 1.2f > ab.minPt.z && p.pos.z - 1.2f < ab.maxPt.z)
+                    { hitWall = true; break; }
+                }
+                bool hardGroundSlam = (p.pos.y <= surfY + 0.35f && p.velY < -14.0f);
+                if ((hitWall && flySpd > 14.5f) || hardGroundSlam)
+                {
+                    fd.crashDamageCooldown = 1.25f;
+                    float dmg = std::clamp((flySpd - 13.0f) * 2.4f, 6.0f, 45.0f);
+                    fd.hp = std::max(1.0f, fd.hp - dmg);
+                    fd.hitFlashTimer = 0.35f;
+                    p.hp  = std::max(5.0f, p.hp - dmg * 0.22f);
+                    p.cameraShakeTimer = std::max(p.cameraShakeTimer, 0.28f);
+                    p.velX *= -0.25f; p.velZ *= -0.25f; p.velY = std::max(1.5f, -p.velY * 0.20f);
+                    if (hitWall) { p.pos.x = preCol.x - std::sin(p.yaw) * 1.4f; p.pos.z = preCol.z - std::cos(p.yaw) * 1.4f; }
+                    p.toastText = "FLYER IMPACT! -" + std::to_string((int)dmg) + " DINO HP";
+                    p.toastTimer = 1.8f;
+                    audio.Play(SfxId::BattleHit, 0.72f, 0.82f);
+                    if (dmg >= 40.0f && flySpd > 26.0f) { p.isFlying = false; p.ridingDinoIdx = -1; p.flightRoll = 0.0f; p.flightPitch = 0.0f; p.glideBlend = 0.0f; p.flapAmp = 0.0f; p.grounded = false; p.toastText = "HIGH-SPEED CRASH! UNSEATED!"; }
+                }
             }
         }
 
@@ -7610,7 +7648,7 @@ void GameplayState::UpdatePlayer(
                 float step = dSpd * 1.15f * dt;
                 d.pos.x = std::clamp(d.pos.x + (dx / dl) * step, -cfg.cityGridHalfExtent + 5.0f, cfg.cityGridHalfExtent - 5.0f);
                 d.pos.z = std::clamp(d.pos.z + (dz / dl) * step, -cfg.cityGridHalfExtent + 5.0f, cfg.cityGridHalfExtent - 5.0f);
-                d.yaw = std::atan2(dx, dz);
+                SmoothDinoYaw(d.yaw, std::atan2(dx, dz), 7.5f, dt);
                 d.moveSpeed = dSpd * 1.15f;
                 d.animTime += step / GetDinoStrideLength(d.speciesIdx, d.stage);
                 physics::ResolveCircleVsAABBs(d.pos, bodyR, colliders);
@@ -7705,17 +7743,20 @@ void GameplayState::UpdatePlayer(
         {
             float dist = physics::Dist2D(d.pos, p.pos);
             float followDist = std::max(7.5f, bodyR * 3.4f + 4.5f) + static_cast<float>(i) * 2.4f;
-            if (dist > followDist)
+            if (dist > followDist + 1.8f)
             {
                 float dx = (p.pos.x - d.pos.x) / dist;
                 float dz = (p.pos.z - d.pos.z) / dist;
-                float moveStep = std::min(dist - followDist * 0.88f, dSpd * 0.92f * dt);
-                d.pos.x += dx * moveStep;
-                d.pos.z += dz * moveStep;
-                d.yaw = std::atan2(dx, dz);
-                d.moveSpeed = dSpd * 0.92f;
-                d.animTime += moveStep / GetDinoStrideLength(d.speciesIdx, d.stage);
-                physics::ResolveCircleVsAABBs(d.pos, bodyR, colliders);
+                float moveStep = std::min(dist - followDist, dSpd * 0.92f * dt);
+                if (moveStep > 0.015f)
+                {
+                    d.pos.x += dx * moveStep;
+                    d.pos.z += dz * moveStep;
+                    SmoothDinoYaw(d.yaw, std::atan2(dx, dz), 6.5f, dt);
+                    d.moveSpeed = dSpd * 0.92f;
+                    d.animTime += moveStep / GetDinoStrideLength(d.speciesIdx, d.stage);
+                    physics::ResolveCircleVsAABBs(d.pos, bodyR, colliders);
+                }
             }
             else
             {

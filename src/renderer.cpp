@@ -496,23 +496,37 @@ HRESULT Renderer::RenderFrame(
     D3D11_VIEWPORT svp = { 0, 0, static_cast<float>(SHADOW_SIZE), static_cast<float>(SHADOW_SIZE), 0.0f, 1.0f };
     m_ctx->RSSetViewports(1, &svp);
 
-    // Near cascade
+    // Near cascade (alpha-tested foliage shadows enabled within 45 m of nearCenter)
     {
         FrameCB fcb = {};
         XMStoreFloat4x4(&fcb.lightViewProjNear, lightVPNear);
         m_ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, &fcb, 0, 0);
         m_ctx->OMSetRenderTargets(0, nullptr, m_shadowNearDSV.Get());
         m_ctx->ClearDepthStencilView(m_shadowNearDSV.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
-        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_carDamageCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, true, false);
+        CityWorld::CullContext nearCull;
+        nearCull.camPos = nearCenter;
+        nearCull.cosHalfFov = -1.0f;
+        nearCull.activePlayers = activePlayers;
+        nearCull.isShadowPass = true;
+        nearCull.isFarShadow = false;
+        nearCull.allowAlphaMaskShadows = true;
+        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_carDamageCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, true, false, &nearCull);
     }
-    // Far cascade (ShadowVS reads gLightViewProjNear, so bind lightVPFar into that slot for the far render)
+    // Far cascade (1-draw m_shadowVB fast path; skip pedestrians & small props for 60 FPS split-screen)
     {
         FrameCB fcb = {};
         XMStoreFloat4x4(&fcb.lightViewProjNear, lightVPFar);
         m_ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, &fcb, 0, 0);
         m_ctx->OMSetRenderTargets(0, nullptr, m_shadowFarDSV.Get());
         m_ctx->ClearDepthStencilView(m_shadowFarDSV.Get(), D3D11_CLEAR_DEPTH, 1.0f, 0);
-        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_carDamageCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, true, false);
+        CityWorld::CullContext farCull;
+        farCull.camPos = farCenter;
+        farCull.cosHalfFov = -1.0f;
+        farCull.activePlayers = activePlayers;
+        farCull.isShadowPass = true;
+        farCull.isFarShadow = true;
+        farCull.allowAlphaMaskShadows = false;
+        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_carDamageCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, true, false, &farCull);
     }
 
     // =========================================================================
@@ -596,9 +610,10 @@ HRESULT Renderer::RenderFrame(
             if (mounted)
             {
                 XMFLOAT3 seat = gp.GetDinoSaddleWorldPos(p.dinos[p.ridingDinoIdx]);
-                riderHeight = (seat.y - p.pos.y) + 1.55f;
-                target = { seat.x, seat.y + 1.45f, seat.z };
-                float baseRide = std::clamp(8.4f + (seat.y - p.pos.y) * 1.25f, 9.2f, 18.0f);
+                const auto& rSp = gp.species[std::clamp(p.dinos[p.ridingDinoIdx].speciesIdx, 0, static_cast<int>(gp.species.size()) - 1)];
+                riderHeight = (seat.y - p.pos.y) + (rSp.canFly ? 2.05f : 1.55f);
+                target = { seat.x, seat.y + (rSp.canFly ? 1.95f : 1.45f), seat.z };
+                float baseRide = std::clamp((rSp.canFly ? 10.8f : 8.4f) + (seat.y - p.pos.y) * 1.25f, rSp.canFly ? 11.4f : 9.2f, 19.5f);
                 camDist = isFP ? 0.20f : (aimingNow ? baseRide * 0.60f : (baseRide * kRideScale[cm] + speedPullback * 0.85f));
             }
             else if (p.drivingVehicleIdx >= 0)
@@ -720,10 +735,47 @@ HRESULT Renderer::RenderFrame(
         fcb.sunColor = { sunRgb.x, sunRgb.y, sunRgb.z, 0.00048f };
         fcb.fogColor = { fogRgb.x, fogRgb.y, fogRgb.z, 380.0f };
         float skyDayF = std::clamp(dayFactor * (1.0f - gp.weather.overcast * 0.35f) + gp.weather.lightningFlash * 0.65f, 0.0f, 1.0f);
-        float ambInt  = std::max(0.32f, (0.38f + dayFactor * 0.62f) * gp.cfg.ambientIntensity * (1.0f - gp.weather.overcast * 0.22f) + gp.weather.lightningFlash * 0.45f);
+        // v3.3.0: Lifted global brightness & TV readability (both day shadow fill & readable night moonlight/skyglow)
+        float ambInt  = std::max(0.54f, (0.58f + dayFactor * 0.64f) * gp.cfg.ambientIntensity * (1.0f - gp.weather.overcast * 0.18f) + gp.weather.lightningFlash * 0.45f);
         fcb.skyParams     = { skyDayF, nearRadius, ambInt, nightLampBoost };
         fcb.weatherParams = { sunsetW, gp.weather.wetness, gp.weather.overcast, gp.weather.lightningFlash };
+
+        // v3.3.0: Pack up to 4 dynamic warm point lights (explosions first, then muzzle flashes)
+        int dli = 0;
+        for (const auto& ex : gp.explosions)
+        {
+            if (dli >= 4) break;
+            float t = std::clamp(ex.age / std::max(ex.maxAge, 0.1f), 0.0f, 1.0f);
+            if (t >= 0.72f) continue;
+            float fade = (1.0f - t / 0.72f);
+            fcb.dynLightPosRad[dli] = { ex.pos.x, ex.pos.y + 1.8f, ex.pos.z, std::max(20.0f, ex.maxRadius * 4.0f) };
+            fcb.dynLightCol[dli]    = { 1.0f, 0.64f, 0.26f, 14.0f * fade * fade };
+            ++dli;
+        }
+        for (const auto& mf : gp.muzzleFlashes)
+        {
+            if (dli >= 4) break;
+            fcb.dynLightPosRad[dli] = { mf.pos.x, mf.pos.y, mf.pos.z, 9.5f };
+            fcb.dynLightCol[dli]    = { 1.0f, 0.78f, 0.38f, 5.2f };
+            ++dli;
+        }
+
         m_ctx->UpdateSubresource(m_frameCB.Get(), 0, nullptr, &fcb, 0, 0);
+
+        // v3.3.0: Per-viewport camera-cone CullContext (eliminates cross-player & behind-camera skinning/draws!)
+        CityWorld::CullContext vpCull;
+        vpCull.camPos = camPos;
+        float fdx = target.x - camPos.x, fdz = target.z - camPos.z;
+        float flen = std::sqrt(fdx * fdx + fdz * fdz);
+        vpCull.camFwdXZ = (flen > 1e-4f) ? XMFLOAT2{ fdx / flen, fdz / flen } : XMFLOAT2{ std::sin(p.camYaw), std::cos(p.camYaw) };
+        float halfHFov = std::atan(std::tan(fov * 0.5f) * std::max(aspect, 1.0f)) + 0.28f;
+        vpCull.cosHalfFov = std::cos(std::min(halfHFov, 1.48f));
+        vpCull.nearBubble = 12.0f;
+        vpCull.activePlayers = activePlayers;
+        vpCull.viewportPlayerIdx = pi;
+        vpCull.isShadowPass = false;
+        vpCull.isFarShadow = false;
+        vpCull.allowAlphaMaskShadows = false;
 
         // 3a. Skybox
         m_ctx->RSSetState(m_rsSolid.Get());
@@ -739,12 +791,12 @@ HRESULT Renderer::RenderFrame(
         m_ctx->IASetInputLayout(m_pbrLayout.Get());
         m_ctx->VSSetShader(m_mainVS.Get(), nullptr, 0);
         m_ctx->PSSetShader(m_mainPS.Get(), nullptr, 0);
-        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_carDamageCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, false, false);
+        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_carDamageCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, false, false, &vpCull);
 
-        // 3c. Alpha-Blended Reflective Glass Pass
+        // 3c. Alpha-Blended Reflective Glass & Soft VFX Pass
         m_ctx->OMSetDepthStencilState(m_dsDepthReadOnly.Get(), 0);
         m_ctx->OMSetBlendState(m_bsAlpha.Get(), blendFactor, 0xFFFFFFFF);
-        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_carDamageCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, false, true);
+        world.Draw(m_ctx.Get(), m_objectCB.Get(), m_boneCB.Get(), m_carDamageCB.Get(), m_fallbackWhite.Get(), gp, activePlayers, false, true, &vpCull);
         m_ctx->OMSetBlendState(nullptr, blendFactor, 0xFFFFFFFF);
     }
 
@@ -765,7 +817,7 @@ HRESULT Renderer::RenderFrame(
 
     // 4a. Bloom Bright Extract (HDR -> Bloom[0])
     {
-        PostCB pc = { { 1.0f / m_bloomW, 1.0f / m_bloomH }, 1.15f, 0.35f, { 1, 0 }, 1.08f, 0.16f };
+        PostCB pc = { { 1.0f / m_bloomW, 1.0f / m_bloomH }, 1.15f, 0.35f, { 1, 0 }, 1.32f, 0.12f };
         m_ctx->UpdateSubresource(m_postCB.Get(), 0, nullptr, &pc, 0, 0);
         ID3D11RenderTargetView* rt = m_bloomRTV[0].Get();
         m_ctx->OMSetRenderTargets(1, &rt, nullptr);
@@ -778,7 +830,7 @@ HRESULT Renderer::RenderFrame(
     // 4b. Bloom Blur H (Bloom[0] -> Bloom[1])
     {
         m_ctx->PSSetShaderResources(0, 2, nullSRVs);
-        PostCB pc = { { 1.0f / m_bloomW, 1.0f / m_bloomH }, 1.15f, 0.35f, { 1.0f, 0.0f }, 1.08f, 0.16f };
+        PostCB pc = { { 1.0f / m_bloomW, 1.0f / m_bloomH }, 1.15f, 0.35f, { 1.0f, 0.0f }, 1.32f, 0.12f };
         m_ctx->UpdateSubresource(m_postCB.Get(), 0, nullptr, &pc, 0, 0);
         ID3D11RenderTargetView* rt = m_bloomRTV[1].Get();
         m_ctx->OMSetRenderTargets(1, &rt, nullptr);
@@ -790,7 +842,7 @@ HRESULT Renderer::RenderFrame(
     // 4c. Bloom Blur V (Bloom[1] -> Bloom[0])
     {
         m_ctx->PSSetShaderResources(0, 2, nullSRVs);
-        PostCB pc = { { 1.0f / m_bloomW, 1.0f / m_bloomH }, 1.15f, 0.35f, { 0.0f, 1.0f }, 1.08f, 0.16f };
+        PostCB pc = { { 1.0f / m_bloomW, 1.0f / m_bloomH }, 1.15f, 0.35f, { 0.0f, 1.0f }, 1.32f, 0.12f };
         m_ctx->UpdateSubresource(m_postCB.Get(), 0, nullptr, &pc, 0, 0);
         ID3D11RenderTargetView* rt = m_bloomRTV[0].Get();
         m_ctx->OMSetRenderTargets(1, &rt, nullptr);

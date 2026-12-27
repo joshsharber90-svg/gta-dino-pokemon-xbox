@@ -155,23 +155,28 @@ void AudioEngine::SynthesizeAll()
         return std::sin(TWO_PI * (640.0f + 220.0f * u) * t) * env * 0.45f;
     });
 
-    // GunPistol: sharp supersonic crack + tight mid punch
-    makeBuf(SfxId::GunPistol, 0.20f, [](float t, float u, auto& noise) {
-        float crack = std::exp(-u * 26.0f);
-        float body  = std::exp(-u * 11.0f);
-        float thump = std::sin(TWO_PI * (240.0f - 175.0f * u) * t) * 0.70f;
-        float snap  = noise() * (0.95f * crack + 0.35f * body);
-        return std::tanh((thump * body + snap) * 2.2f) * 0.95f;
+    // v3.3.0: GunPistol — crisp ballistic 9mm crack + tight low-end punch
+    makeBuf(SfxId::GunPistol, 0.22f, [lp = 0.0f](float t, float u, auto& noise) mutable {
+        float crack = std::exp(-u * 34.0f);
+        float body  = std::exp(-u * 10.5f);
+        float n = noise();
+        lp = lp * 0.65f + n * 0.35f;
+        float thump = std::sin(TWO_PI * (92.0f - 34.0f * u) * t) * 0.85f * body;
+        float snap  = n * 1.15f * crack + lp * 0.55f * body;
+        return std::tanh((thump + snap) * 2.3f) * 0.95f;
     });
 
-    // GunShotgun: massive low-end boom + wide roar + reverb tail
-    makeBuf(SfxId::GunShotgun, 0.42f, [](float t, float u, auto& noise) {
-        float blast = std::exp(-u * 9.5f);
-        float tail  = std::exp(-u * 4.5f);
-        float sub   = std::sin(TWO_PI * (125.0f - 85.0f * u) * t) * 0.95f;
-        float mid   = std::sin(TWO_PI * (290.0f - 210.0f * u) * t) * 0.45f;
-        float roar  = noise() * (0.95f * blast + 0.32f * tail);
-        return std::tanh((sub * blast + mid * blast + roar) * 2.5f) * 0.98f;
+    // v3.3.0: GunShotgun — authentic ballistic 12-gauge punch (sharp transient crack + deep 55Hz sub-bass boom + wide filtered roar, no synth sweep)
+    makeBuf(SfxId::GunShotgun, 0.46f, [lp = 0.0f](float t, float u, auto& noise) mutable {
+        float crack = std::exp(-u * 38.0f);
+        float blast = std::exp(-u * 8.2f);
+        float tail  = std::exp(-u * 3.8f);
+        float n = noise();
+        lp = lp * 0.72f + n * 0.28f;
+        float sub = std::sin(TWO_PI * (64.0f - 24.0f * std::min(1.0f, u * 2.5f)) * t) * 1.15f * blast;
+        float body = lp * (1.25f * blast + 0.42f * tail);
+        float snap = n * 1.10f * crack;
+        return std::tanh((sub + body + snap) * 2.4f) * 0.98f;
     });
 
     // GunRifle: crisp tactical rapid-fire crack
@@ -398,124 +403,3 @@ void AudioEngine::Play(SfxId id, float volume, float pitch)
     for (int k = 0; k < VOICE_POOL_SIZE; ++k)
     {
         int vi = (m_nextVoice + k) % VOICE_POOL_SIZE;
-        if (!m_voices[vi]) continue;
-        XAUDIO2_VOICE_STATE st = {};
-        m_voices[vi]->GetState(&st);
-        if (st.BuffersQueued == 0)
-        {
-            v = m_voices[vi];
-            m_nextVoice = (vi + 1) % VOICE_POOL_SIZE;
-            break;
-        }
-    }
-    if (!v)
-    {
-        v = m_voices[m_nextVoice];
-        m_nextVoice = (m_nextVoice + 1) % VOICE_POOL_SIZE;
-    }
-    if (!v) return;
-
-    v->Stop(0);
-    v->FlushSourceBuffers();
-    v->SetVolume(std::clamp(volume, 0.0f, 1.5f));
-    v->SetFrequencyRatio(std::clamp(pitch, 0.5f, 2.0f));
-
-    XAUDIO2_BUFFER xb = {};
-    xb.AudioBytes = static_cast<UINT32>(buf.size() * sizeof(int16_t));
-    xb.pAudioData = reinterpret_cast<const BYTE*>(buf.data());
-    xb.Flags = XAUDIO2_END_OF_STREAM;
-    if (SUCCEEDED(v->SubmitSourceBuffer(&xb)))
-        v->Start(0);
-}
-
-void AudioEngine::SetMasterVolume(float vol)
-{
-    m_masterVolume = std::clamp(vol, 0.0f, 1.5f);
-    if (m_master) m_master->SetVolume(m_masterVolume);
-}
-
-static bool LoadWavPcm16Mono(const std::string& path, std::vector<int16_t>& outSamples)
-{
-    std::ifstream f(path, std::ios::binary);
-    if (!f) return false;
-    char hdr[12];
-    if (!f.read(hdr, 12)) return false;
-    if (std::memcmp(hdr, "RIFF", 4) != 0 || std::memcmp(hdr + 8, "WAVE", 4) != 0) return false;
-
-    uint16_t channels = 1, bits = 16, fmtTag = 1;
-    while (f)
-    {
-        char cid[4]; uint32_t csz = 0;
-        if (!f.read(cid, 4) || !f.read(reinterpret_cast<char*>(&csz), 4)) break;
-        if (std::memcmp(cid, "fmt ", 4) == 0 && csz >= 16)
-        {
-            uint32_t sr = 0, br = 0; uint16_t ba = 0;
-            f.read(reinterpret_cast<char*>(&fmtTag), 2);
-            f.read(reinterpret_cast<char*>(&channels), 2);
-            f.read(reinterpret_cast<char*>(&sr), 4);
-            f.read(reinterpret_cast<char*>(&br), 4);
-            f.read(reinterpret_cast<char*>(&ba), 2);
-            f.read(reinterpret_cast<char*>(&bits), 2);
-            if (csz > 16) f.seekg(csz - 16, std::ios::cur);
-        }
-        else if (std::memcmp(cid, "data", 4) == 0 && fmtTag == 1 && bits == 16 && (channels == 1 || channels == 2) && csz > 0 && csz <= 4 * 1024 * 1024)
-        {
-            size_t total = csz / 2;
-            std::vector<int16_t> raw(total);
-            if (!f.read(reinterpret_cast<char*>(raw.data()), csz)) return false;
-            if (channels == 1)
-            {
-                outSamples = std::move(raw);
-            }
-            else
-            {
-                outSamples.resize(total / 2);
-                for (size_t i = 0; i < outSamples.size(); ++i)
-                    outSamples[i] = static_cast<int16_t>((static_cast<int>(raw[i * 2]) + static_cast<int>(raw[i * 2 + 1])) / 2);
-            }
-            return !outSamples.empty();
-        }
-        else
-        {
-            f.seekg(csz + (csz & 1), std::ios::cur);
-        }
-    }
-    return false;
-}
-
-void AudioEngine::LoadOverrides(const AssetResolver& resolver)
-{
-    static const char* kBundled[static_cast<int>(SfxId::Count)] = {
-        "audio/footstep.wav", "audio/dino_roar_large.wav", "audio/egg_hatch.wav",
-        "audio/tree_chop.wav", "audio/mineral_strike.wav", "audio/lasso_throw.wav",
-        "audio/battle_hit.wav", "audio/coin_reward.wav", "audio/ui_click.wav",
-        "audio/gun_pistol.wav", "audio/gun_shotgun.wav", "audio/gun_rifle.wav",
-        "audio/gun_sniper.wav", "audio/rocket_launch.wav", "audio/explosion.wav",
-        "audio/police_siren.wav", "audio/dino_stomp.wav", "audio/melee_swing.wav", "audio/reload_click.wav",
-        "audio/car_engine_loop.wav", "audio/tire_screech_loop.wav", "audio/car_horn.wav",
-        "audio/car_door_open.wav", "audio/car_door_close.wav", "audio/car_crash.wav",
-        "audio/dino_roar_large.wav", "audio/dino_chirp_raptor.wav", "audio/dino_bellow_herbivore.wav",
-        "audio/dino_screech_flyer.wav", "audio/dino_wing_flap.wav"
-    };
-    static const char* kOverrides[static_cast<int>(SfxId::Count)] = {
-        "sfx/footstep.wav", "sfx/dino_roar.wav", "sfx/egg_hatch.wav",
-        "sfx/tree_chop.wav", "sfx/mineral_strike.wav", "sfx/lasso_throw.wav",
-        "sfx/battle_hit.wav", "sfx/coin_reward.wav", "sfx/ui_click.wav",
-        "sfx/gun_pistol.wav", "sfx/gun_shotgun.wav", "sfx/gun_rifle.wav",
-        "sfx/gun_sniper.wav", "sfx/rocket_launch.wav", "sfx/explosion.wav",
-        "sfx/police_siren.wav", "sfx/dino_stomp.wav", "sfx/melee_swing.wav", "sfx/reload_click.wav",
-        "sfx/car_engine_loop.wav", "sfx/tire_screech_loop.wav", "sfx/car_horn.wav",
-        "sfx/car_door_open.wav", "sfx/car_door_close.wav", "sfx/car_crash.wav",
-        "sfx/dino_roar_large.wav", "sfx/dino_chirp_raptor.wav", "sfx/dino_bellow_herbivore.wav",
-        "sfx/dino_screech_flyer.wav", "sfx/dino_wing_flap.wav"
-    };
-    for (int i = 0; i < static_cast<int>(SfxId::Count); ++i)
-    {
-        std::vector<int16_t> loaded;
-        if (resolver.HasOverride(kOverrides[i]) && LoadWavPcm16Mono(resolver.Resolve(kOverrides[i]), loaded))
-            m_buffers[i].samples = std::move(loaded);
-        else if (LoadWavPcm16Mono(resolver.Resolve(kBundled[i]), loaded))
-            m_buffers[i].samples = std::move(loaded);
-    }
-    SubmitLoopVoices();
-}

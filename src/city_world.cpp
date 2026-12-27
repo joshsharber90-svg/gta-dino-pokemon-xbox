@@ -1768,21 +1768,28 @@ void CityWorld::DrawTexturedQuad(
     ctx->DrawIndexed(6, 0, 0);
 }
 
-// v3.0.0 audit fix: vehicle distance culling. High-poly traffic/parked cars beyond the cull
-// radius of every active player are skipped (tighter radius in 3P/4P split-screen and shadow passes).
-static bool VehicleBeyondCullDistance(const GameplayState& gp, int activePlayers, const XMFLOAT3& pos, bool shadowPass)
+// v3.3.0: Per-viewport camera-cone (frustum) + distance culling for locked 60 FPS in 1P-4P split-screen!
+static bool IsInViewCone(const CityWorld::CullContext& cc, const XMFLOAT3& pos, float maxDist, float nearBubbleOverride = -1.0f)
 {
-    const int players = std::max(1, activePlayers);
-    float maxDist = (players >= 3) ? 180.0f : 220.0f;
-    if (shadowPass) maxDist = std::min(maxDist, 120.0f);
-    float bestSq = 1e12f;
-    for (int pi = 0; pi < players && pi < MAX_LOCAL_PLAYERS; ++pi)
-    {
-        const float dx = pos.x - gp.players[pi].pos.x;
-        const float dz = pos.z - gp.players[pi].pos.z;
-        bestSq = std::min(bestSq, dx * dx + dz * dz);
-    }
-    return bestSq > maxDist * maxDist;
+    const float dx = pos.x - cc.camPos.x;
+    const float dz = pos.z - cc.camPos.z;
+    const float d2 = dx * dx + dz * dz;
+    if (d2 > maxDist * maxDist) return false;
+    if (cc.cosHalfFov <= -0.99f) return true; // shadow cascades use radial distance only
+    const float nb = (nearBubbleOverride >= 0.0f) ? nearBubbleOverride : cc.nearBubble;
+    if (d2 <= nb * nb) return true;
+    const float invD = 1.0f / std::sqrt(std::max(d2, 1e-4f));
+    const float dotF = (dx * cc.camFwdXZ.x + dz * cc.camFwdXZ.y) * invD;
+    return dotF >= cc.cosHalfFov;
+}
+
+static bool VehicleBeyondCullDistance(const CityWorld::CullContext& cc, const XMFLOAT3& pos, bool shadowPass)
+{
+    if (shadowPass && cc.isFarShadow) return true; // skip cars in far shadow cascade for 60 FPS split-screen
+    const int players = std::max(1, cc.activePlayers);
+    float maxDist = (players >= 3) ? 105.0f : ((players == 2) ? 130.0f : 165.0f);
+    if (shadowPass) maxDist = (players >= 2) ? 50.0f : 72.0f;
+    return !IsInViewCone(cc, pos, maxDist, 14.0f);
 }
 
 void CityWorld::DrawDetailedVehicle(
@@ -1868,8 +1875,18 @@ void CityWorld::Draw(
     const GameplayState& gp,
     int activePlayers,
     bool shadowPass,
-    bool transparentPass)
+    bool transparentPass,
+    const CullContext* cullPtr)
 {
+    CullContext defaultCull;
+    defaultCull.camPos = gp.players[0].pos;
+    defaultCull.cosHalfFov = -1.0f;
+    defaultCull.activePlayers = std::max(1, activePlayers);
+    defaultCull.isShadowPass = shadowPass;
+    defaultCull.isFarShadow = false;
+    defaultCull.allowAlphaMaskShadows = true;
+    const CullContext& cc = cullPtr ? *cullPtr : defaultCull;
+    const int splitN = std::max(1, cc.activePlayers);
     UINT stride = sizeof(PbrVertex), offset = 0;
 
     // 1. Batched Static City Meshes (~12 opaque + 1 glass draw call!)
@@ -1917,16 +1934,9 @@ void CityWorld::Draw(
                 float h = r.treeHeight;
                 float shake = (r.shakeTimer > 0.0f) ? (std::sin(r.shakeTimer * 48.0f) * 0.09f * (r.shakeTimer / 0.38f)) : 0.0f;
                 XMMATRIX tilt = XMMatrixRotationX(r.leanAngle + shake) * XMMatrixRotationY(r.fallYaw) * XMMatrixTranslation(r.pos.x, r.pos.y, r.pos.z);
-                // v3.0: Real Poly Haven CC0 3D-scanned Oak & Pine trees (distance-culled for locked 60 FPS on Xbox Series S)
-                float minDistSq = 1e9f;
-                for (int pi = 0; pi < std::max(1, activePlayers); ++pi)
-                {
-                    float dx = r.pos.x - gp.players[pi].pos.x;
-                    float dz = r.pos.z - gp.players[pi].pos.z;
-                    minDistSq = std::min(minDistSq, dx * dx + dz * dz);
-                }
-                float maxTreeDist = shadowPass ? 70.0f : 130.0f;
-                if (minDistSq <= maxTreeDist * maxTreeDist)
+                // v3.3.0: Per-viewport camera-cone + split-screen tree culling & near-only alpha-mask shadows
+                float maxTreeDist = shadowPass ? (cc.isFarShadow ? 0.0f : (splitN >= 2 ? 48.0f : 65.0f)) : (splitN >= 3 ? 88.0f : (splitN == 2 ? 105.0f : 120.0f));
+                if (maxTreeDist > 1.0f && IsInViewCone(cc, r.pos, maxTreeDist, 14.0f))
                 {
                     WorldPropKind tk = ((r.seed & 1u) == 0u) ? WorldPropKind::TreeOak : WorldPropKind::TreePine;
                     const GltfModel& tMdl = m_worldPropModels[static_cast<int>(tk)];
@@ -1934,7 +1944,9 @@ void CityWorld::Draw(
                     {
                         float sc = std::clamp(h / 7.2f, 0.72f, 1.38f);
                         XMMATRIX tw = XMMatrixScaling(sc, sc, sc) * tilt;
-                        tMdl.Draw(ctx, objectCB, boneCB, tw, fallbackWhite, shadowPass, false, { 1.0f, 1.0f, 1.0f, 1.0f });
+                        float d2 = (r.pos.x - cc.camPos.x) * (r.pos.x - cc.camPos.x) + (r.pos.z - cc.camPos.z) * (r.pos.z - cc.camPos.z);
+                        bool useAlphaMask = shadowPass && cc.allowAlphaMaskShadows && !cc.isFarShadow && (d2 <= 42.0f * 42.0f);
+                        tMdl.Draw(ctx, objectCB, boneCB, tw, fallbackWhite, shadowPass, false, { 1.0f, 1.0f, 1.0f, 1.0f }, nullptr, 0, useAlphaMask);
                     }
                 }
             }
@@ -1947,18 +1959,14 @@ void CityWorld::Draw(
         // v3.0: Real Poly Haven CC0 3D Street Props, Foliage & Rooftop HVACs (distance-culled for 60 FPS)
         for (const auto& wp : m_worldProps)
         {
+            if (shadowPass && cc.isFarShadow) break; // skip street props in far shadow cascade
             const GltfModel& mdl = m_worldPropModels[static_cast<int>(wp.kind)];
             if (!mdl.IsLoaded()) continue;
-            float minDistSq = 1e9f;
-            for (int pi = 0; pi < std::max(1, activePlayers); ++pi)
-            {
-                float dx = wp.pos.x - gp.players[pi].pos.x;
-                float dz = wp.pos.z - gp.players[pi].pos.z;
-                minDistSq = std::min(minDistSq, dx * dx + dz * dz);
-            }
             bool isTree = (wp.kind == WorldPropKind::TreeOak || wp.kind == WorldPropKind::TreePine);
-            float maxD = shadowPass ? (isTree ? 65.0f : 42.0f) : (isTree ? 120.0f : 72.0f);
-            if (minDistSq > maxD * maxD) continue;
+            float maxD = shadowPass
+                ? (isTree ? (splitN >= 2 ? 44.0f : 60.0f) : (splitN >= 2 ? 24.0f : 36.0f))
+                : (isTree ? (splitN >= 3 ? 85.0f : (splitN == 2 ? 100.0f : 115.0f)) : (splitN >= 3 ? 46.0f : (splitN == 2 ? 56.0f : 68.0f)));
+            if (!IsInViewCone(cc, wp.pos, maxD, 12.0f)) continue;
             XMMATRIX tilt = XMMatrixIdentity();
             if (!isTree && wp.kind != WorldPropKind::Hvac)
             {
@@ -1972,7 +1980,9 @@ void CityWorld::Draw(
                 }
             }
             XMMATRIX w = XMMatrixScaling(wp.scale, wp.scale, wp.scale) * tilt * XMMatrixRotationY(wp.yaw) * XMMatrixTranslation(wp.pos.x, wp.pos.y, wp.pos.z);
-            mdl.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, false, { 1.0f, 1.0f, 1.0f, 1.0f });
+            float d2p = (wp.pos.x - cc.camPos.x) * (wp.pos.x - cc.camPos.x) + (wp.pos.z - cc.camPos.z) * (wp.pos.z - cc.camPos.z);
+            bool useAlphaMask = shadowPass && cc.allowAlphaMaskShadows && !cc.isFarShadow && (d2p <= 42.0f * 42.0f);
+            mdl.Draw(ctx, objectCB, boneCB, w, fallbackWhite, shadowPass, false, { 1.0f, 1.0f, 1.0f, 1.0f }, nullptr, 0, useAlphaMask);
         }
 
         // Hidden Realistic Speckled Dinosaur Egg Nests (dino_egg.glb in twig nest ring!)
@@ -2009,7 +2019,7 @@ void CityWorld::Draw(
     {
         for (const auto& v : gp.vehicles)
         {
-            if (VehicleBeyondCullDistance(gp, activePlayers, v.pos, shadowPass)) continue;
+            if (VehicleBeyondCullDistance(cc, v.pos, shadowPass)) continue;
             DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, v.pos, v.yaw, v.wheelSpin, v.tint, v.isPolice, v.sirenPhase, shadowPass, false, v.kind, v.speed, v.steerAngle, &v);
         }
         // Persistent dark rubber drift/brake skidmarks on asphalt!
@@ -2068,15 +2078,20 @@ void CityWorld::Draw(
     }
 
     // 4. GTA 5 Interactive Pedestrians (walk, flee, fight-back, KO pose!)
-    if (m_playerModel.IsLoaded())
+    // v3.3.0: Skip during transparent pass & far shadow cascade; cull per viewport camera cone & cap skinned peds for 60 FPS split-screen!
+    if (!transparentPass && !(shadowPass && cc.isFarShadow) && m_playerModel.IsLoaded())
     {
+        const float pedMaxD = shadowPass
+            ? (splitN >= 2 ? 30.0f : 42.0f)
+            : (splitN >= 3 ? 56.0f : (splitN == 2 ? 70.0f : 88.0f));
+        const int maxSkinnedPeds = shadowPass ? (splitN >= 2 ? 12 : 20) : (splitN >= 3 ? 28 : (splitN == 2 ? 36 : 48));
+        int drawnPeds = 0;
         for (size_t pedIdx = 0; pedIdx < gp.pedestrians.size(); ++pedIdx)
         {
+            if (drawnPeds >= maxSkinnedPeds) break;
             const auto& ped = gp.pedestrians[pedIdx];
-            bool nearAny = false;
-            for (int pi = 0; pi < activePlayers; ++pi)
-                if (physics::Dist2D(ped.pos, gp.players[pi].pos) < (shadowPass ? 75.0f : 125.0f)) { nearAny = true; break; }
-            if (!nearAny) continue;
+            if (!IsInViewCone(cc, ped.pos, pedMaxD, 10.0f)) continue;
+            ++drawnPeds;
             int pAnim = (ped.state == PedState::Flee || ped.state == PedState::Fight) ? (m_playerRun >= 0 ? m_playerRun : m_playerWalk) : (m_playerWalk >= 0 ? m_playerWalk : 0);
             m_playerModel.UpdateAnimation(pAnim >= 0 ? pAnim : 0, ped.animTime);
             // Lifelike seeded per-NPC ambient routine (phone check, window-shopping, gesturing, breathing, look-at-threat!)
@@ -2234,7 +2249,7 @@ void CityWorld::Draw(
             bool flashA = (std::sin(pu.sirenPhase) >= 0.0f);
             if (pu.isCruiser)
             {
-                if (!VehicleBeyondCullDistance(gp, activePlayers, pu.pos, shadowPass))
+                if (!VehicleBeyondCullDistance(cc, pu.pos, shadowPass))
                     DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, { pu.pos.x, physics::GetSurfaceHeight(pu.pos.x, pu.pos.z, pu.pos.y), pu.pos.z }, pu.yaw, pu.animTime * 4.0f, { 0.10f, 0.12f, 0.16f, 1.0f }, true, pu.sirenPhase, shadowPass, transparentPass, VehicleKind::PoliceInterceptor, pu.moveSpeed, 0.0f, nullptr);
             }
             else
@@ -2409,26 +2424,7 @@ void CityWorld::Draw(
         }
     }
 
-    // 4a2b. Visceral Combat Blood Particles & Persistent Ground Splatter Decals
-    if (!transparentPass && gp.userGoreEffects && (!gp.bloodParticles.empty() || !gp.bloodDecals.empty()))
-    {
-        PbrMaterial bloodMat;
-        bloodMat.baseColorFactor = { 0.62f, 0.03f, 0.04f, 1.0f };
-        bloodMat.roughnessFactor = 0.25f;
-        for (const auto& bp : gp.bloodParticles)
-        {
-            DrawUnitBox(ctx, objectCB, fallbackWhite,
-                XMMatrixScaling(bp.size, bp.size, bp.size) * XMMatrixTranslation(bp.pos.x, bp.pos.y, bp.pos.z),
-                bloodMat, false);
-        }
-        for (const auto& bd : gp.bloodDecals)
-        {
-            float r = bd.radius * std::clamp(bd.life / 4.0f, 0.2f, 1.0f);
-            DrawUnitBox(ctx, objectCB, fallbackWhite,
-                XMMatrixScaling(r, 0.03f, r) * XMMatrixTranslation(bd.pos.x, bd.pos.y, bd.pos.z),
-                bloodMat, false);
-        }
-    }
+    // v3.3.0: Red-cube death/blood boxes removed! Subtle dark ground decals render as soft alpha quads in transparent pass.
 
     // 4a3. Street Coins & Glowing Rooftop/Alley Cash Stashes!
     if (!transparentPass)
@@ -2516,9 +2512,13 @@ void CityWorld::Draw(
     }
 
     // 5. Wild Dinosaurs (predators switch to Run animation when chasing!)
+    // v3.3.0: Skip during transparent pass & cull outside viewport view cone for 60 FPS split-screen!
+    if (!transparentPass)
     for (const auto& wd : gp.wildDinos)
     {
         if (wd.tamed) continue;
+        float wdMaxD = shadowPass ? (cc.isFarShadow ? 120.0f : 65.0f) : (splitN >= 3 ? 130.0f : 185.0f);
+        if (!IsInViewCone(cc, wd.pos, wdMaxD, 16.0f)) continue;
         GltfModel* mdl = GetSpeciesModel(gp, wd.speciesIdx);
         if (!mdl || !mdl->IsLoaded()) continue;
         const auto& sp = gp.species[std::clamp(wd.speciesIdx, 0, static_cast<int>(gp.species.size()) - 1)];
@@ -2543,6 +2543,7 @@ void CityWorld::Draw(
         { 0.82f, 1.12f, 0.82f, 1.0f },
         { 1.15f, 0.86f, 0.78f, 1.0f }
     };
+    if (!transparentPass)
     for (int pi = 0; pi < activePlayers; ++pi)
     {
         const auto& p = gp.players[pi];
@@ -2606,24 +2607,43 @@ void CityWorld::Draw(
                 }
                 else if (p.swingAnimKind == 4)
                 {
-                    float ext = std::sin(t * 3.14159f);
-                    ubp.chestEuler = { 0.10f, -ext * 0.38f, 0.0f };
-                    ubp.armLEuler = { 0.75f + ext * 0.95f, 0.10f, 0.0f }; ubp.foreArmLEuler = { 0.85f * (1.0f - ext * 0.85f), 0.0f, 0.0f };
-                    ubp.armREuler = { 0.85f, -0.20f, 0.0f }; ubp.foreArmREuler = { 1.15f, 0.0f, 0.0f };
+                    // v3.3.0: Weight-shifted full-body left jab (coil -> hip/torso twist + lead shoulder drive -> recovery)
+                    float coil   = std::clamp(t / 0.22f, 0.0f, 1.0f);
+                    float snap   = std::sin(std::clamp((t - 0.15f) / 0.60f, 0.0f, 1.0f) * 3.14159f);
+                    float sCoil  = coil * coil * (3.0f - 2.0f * coil);
+                    ubp.spineEuler    = { 0.12f * snap, 0.16f * sCoil - 0.42f * snap, -0.06f * snap };
+                    ubp.chestEuler    = { 0.16f * snap, 0.22f * sCoil - 0.62f * snap, -0.08f * snap };
+                    ubp.headEuler     = { -0.08f * snap, 0.32f * snap, 0.0f };
+                    ubp.armLEuler     = { 0.68f + snap * 1.05f, 0.18f - 0.12f * snap, -0.12f * snap };
+                    ubp.foreArmLEuler = { std::max(0.08f, 1.05f * (1.0f - snap * 0.92f)), 0.0f, 0.0f };
+                    ubp.armREuler     = { 0.92f - 0.18f * snap, -0.28f, 0.10f };
+                    ubp.foreArmREuler = { 1.28f, 0.0f, 0.0f };
                 }
                 else if (p.swingAnimKind == 5)
                 {
-                    float ext = std::sin(t * 3.14159f);
-                    ubp.chestEuler = { 0.14f, ext * 0.48f, 0.0f };
-                    ubp.armREuler = { 0.80f + ext * 0.98f, -0.10f, 0.0f }; ubp.foreArmREuler = { 0.85f * (1.0f - ext * 0.85f), 0.0f, 0.0f };
-                    ubp.armLEuler = { 0.85f, 0.22f, 0.0f }; ubp.foreArmLEuler = { 1.15f, 0.0f, 0.0f };
+                    // v3.3.0: Weight-shifted full-body right cross/hook (rear hip load -> explosive torso whip -> follow-through)
+                    float coil   = std::clamp(t / 0.26f, 0.0f, 1.0f);
+                    float snap   = std::sin(std::clamp((t - 0.18f) / 0.64f, 0.0f, 1.0f) * 3.14159f);
+                    float sCoil  = coil * coil * (3.0f - 2.0f * coil);
+                    ubp.spineEuler    = { 0.18f * snap, -0.28f * sCoil + 0.56f * snap, 0.10f * snap };
+                    ubp.chestEuler    = { 0.20f * snap, -0.36f * sCoil + 0.78f * snap, 0.12f * snap };
+                    ubp.headEuler     = { -0.10f * snap, -0.38f * snap, 0.0f };
+                    ubp.armREuler     = { 0.72f + snap * 1.12f, -0.22f + 0.34f * snap, 0.18f * snap };
+                    ubp.foreArmREuler = { std::max(0.10f, 1.10f * (1.0f - snap * 0.88f)), 0.0f, 0.0f };
+                    ubp.armLEuler     = { 0.92f - 0.24f * snap, 0.32f, -0.12f };
+                    ubp.foreArmLEuler = { 1.32f, 0.0f, 0.0f };
                 }
                 else
                 {
+                    // v3.3.0: Full-body rising uppercut / haymaker with dip & shoulder follow-through
                     float ext = std::sin(t * 3.14159f);
-                    ubp.chestEuler = { -0.12f + ext * 0.32f, ext * 0.62f, 0.0f };
-                    ubp.armREuler = { 0.45f + ext * 1.75f, -0.25f, 0.25f }; ubp.foreArmREuler = { 1.1f * (1.0f - ext * 0.4f), 0.0f, 0.0f };
-                    ubp.armLEuler = { 0.90f, 0.30f, 0.0f };
+                    ubp.spineEuler    = { -0.14f + ext * 0.28f, -0.25f + ext * 0.68f, 0.10f * ext };
+                    ubp.chestEuler    = { -0.18f + ext * 0.42f, -0.30f + ext * 0.88f, 0.12f * ext };
+                    ubp.headEuler     = { -0.10f * ext, -0.32f * ext, 0.0f };
+                    ubp.armREuler     = { 0.35f + ext * 1.85f, -0.25f + 0.35f * ext, 0.28f };
+                    ubp.foreArmREuler = { 1.15f * (1.0f - ext * 0.45f), 0.0f, 0.0f };
+                    ubp.armLEuler     = { 0.95f, 0.32f, -0.10f };
+                    ubp.foreArmLEuler = { 1.25f, 0.0f, 0.0f };
                 }
             }
             else if (p.doorPushTimer > 0.0f)
@@ -2651,8 +2671,11 @@ void CityWorld::Draw(
             else if (magIdx >= 0 && !(playerRunning && !p.isAiming))
             {
                 ubp.active = true;
-                float kick = p.weaponRecoil * 0.38f;
-                float aimLift = p.isAiming ? (1.56f - p.camPitch * 0.65f) : 1.06f;
+                float swayT = gp.lastTimeOfDay * 3600.0f + static_cast<float>(pi) * 1.7f;
+                float idleSwayX = std::sin(swayT * 1.85f) * (p.isAiming ? 0.012f : 0.022f);
+                float idleSwayY = std::cos(swayT * 1.25f) * (p.isAiming ? 0.010f : 0.018f);
+                float kick = p.weaponRecoil * 0.46f;
+                float aimLift = (p.isAiming ? (1.56f - p.camPitch * 0.65f) : 1.06f) + idleSwayX;
                 // v3.2.0: Steady two-handed handgun & rifle aiming stance pointing directly along the aim ray!
                 ubp.spineEuler = { p.forwardLean * 0.6f, 0.0f, 0.0f };
                 ubp.chestEuler = { p.isAiming ? 0.06f : p.forwardLean * 0.4f, p.isAiming ? 0.22f : 0.08f, 0.0f };
@@ -2734,7 +2757,25 @@ void CityWorld::Draw(
                 riderPos = { p.pos.x, p.pos.y - 0.50f, p.pos.z };
                 bank = XMMatrixRotationZ(wd.buckRoll) * XMMatrixRotationX(wd.buckPitch);
             }
-            XMMATRIX downed = (p.respawnTimer > 0.0f) ? (XMMatrixRotationX(1.52f) * XMMatrixTranslation(0.0f, 0.28f, 0.0f)) : XMMatrixIdentity();
+            // v3.3.0: Real eased full-body collapse/knockdown onto pavement until respawn (zero red-cube pile!)
+            float collapseFrac = 0.0f;
+            if (p.respawnTimer > 0.0f)
+            {
+                float elapsedDown = std::clamp(3.0f - p.respawnTimer, 0.0f, 0.48f) / 0.48f;
+                collapseFrac = elapsedDown * elapsedDown * (3.0f - 2.0f * elapsedDown);
+                ubp.active = true;
+                ubp.spineEuler    = { 0.22f * collapseFrac, 0.14f * collapseFrac, 0.08f * collapseFrac };
+                ubp.chestEuler    = { 0.18f * collapseFrac, -0.10f * collapseFrac, 0.0f };
+                ubp.headEuler     = { 0.32f * collapseFrac, 0.24f * collapseFrac, 0.18f * collapseFrac };
+                ubp.armREuler     = { 0.35f * collapseFrac, -0.45f * collapseFrac, 0.55f * collapseFrac };
+                ubp.foreArmREuler = { 0.42f * collapseFrac, 0.0f, 0.0f };
+                ubp.armLEuler     = { 0.28f * collapseFrac,  0.52f * collapseFrac, -0.48f * collapseFrac };
+                ubp.foreArmLEuler = { 0.38f * collapseFrac, 0.0f, 0.0f };
+                m_playerModel.ApplyUpperBodyPose(ubp);
+            }
+            XMMATRIX downed = (p.respawnTimer > 0.0f)
+                ? (XMMatrixRotationX(1.52f * collapseFrac) * XMMatrixTranslation(0.0f, 0.20f * collapseFrac, 0.0f))
+                : XMMatrixIdentity();
             // On-foot keeps yaw+pi (verified facing travel). Mounted rider matches dinosaur/saddle yaw.
             float humanYaw = mounted ? p.yaw : (p.yaw + 3.14159f);
             XMMATRIX w = downed * bank * XMMatrixRotationY(humanYaw) * XMMatrixTranslation(riderPos.x, riderPos.y, riderPos.z);
@@ -2929,7 +2970,8 @@ void CityWorld::Draw(
             float bankPitch = riddenHere ? p.flightPitch : 0.0f;
             if (riddenHere && !sp.canFly)
                 bankRoll = p.flightRoll;
-            XMMATRIX bank = XMMatrixRotationZ(bankRoll) * XMMatrixRotationX(bankPitch);
+            float flinch = (d.hitFlashTimer > 0.0f) ? (std::sin(d.hitFlashTimer * 36.0f) * 0.14f * std::clamp(d.hitFlashTimer / 0.35f, 0.0f, 1.0f)) : 0.0f;
+            XMMATRIX bank = XMMatrixRotationZ(bankRoll + flinch) * XMMatrixRotationX(bankPitch - std::fabs(flinch) * 0.5f);
             float liftY = (sp.canFly && !(riddenHere && p.isFlying) && d.pos.y <= physics::GetTerrainHeight(d.pos.x, d.pos.z) + 0.6f) ? 0.42f : 0.0f;
             if (riddenHere && sp.canFly && !p.isFlying) liftY = 0.42f;
             XMMATRIX w = XMMatrixScaling(sc, sc, sc) * bank * XMMatrixRotationY(d.yaw) * XMMatrixTranslation(d.pos.x, d.pos.y + liftY, d.pos.z);
@@ -2954,29 +2996,30 @@ void CityWorld::Draw(
         }
     }
 
-    // 7. Combat & Destruction VFX: Muzzle Flashes, Tracers, Flying 3D RPG Rockets, Dust, Sparks & Multi-Stage Explosions!
+    // 7. Combat & Destruction VFX: Flying 3D RPG Rockets & Directional Metallic Sparks (Muzzle flashes & thin tracers render semi-transparently below!)
     if (!shadowPass && !transparentPass)
     {
-        PbrMaterial flashMat; flashMat.baseColorFactor = { 1.0f, 0.90f, 0.38f, 1.0f }; flashMat.emissiveBoost = 5.5f;
-        for (const auto& mf : gp.muzzleFlashes)
-            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(mf.size, mf.size, mf.size) * XMMatrixTranslation(mf.pos.x, mf.pos.y, mf.pos.z), flashMat, false);
-
         for (const auto& bt : gp.bulletTracers)
         {
-            PbrMaterial trMat; trMat.baseColorFactor = bt.color; trMat.emissiveBoost = bt.isRocket ? 4.2f : 3.2f;
+            if (!bt.isRocket) continue;
+            PbrMaterial rktMat; rktMat.baseColorFactor = { 0.22f, 0.26f, 0.20f, 1.0f }; rktMat.metallicFactor = 0.65f; rktMat.roughnessFactor = 0.35f;
             float yaw = std::atan2(bt.vel.x, bt.vel.z);
-            float thick = bt.isRocket ? 0.22f : 0.07f;
             DrawUnitBox(ctx, objectCB, fallbackWhite,
-                XMMatrixScaling(thick, thick, bt.length) * XMMatrixRotationY(yaw) * XMMatrixTranslation(bt.pos.x, bt.pos.y, bt.pos.z),
-                trMat, false);
+                XMMatrixScaling(0.11f, 0.11f, 0.58f) * XMMatrixRotationY(yaw) * XMMatrixTranslation(bt.pos.x, bt.pos.y, bt.pos.z),
+                rktMat, false);
         }
 
+        // Directional elongated sparks & concrete debris chips (no flat white circles/cubes!)
         for (const auto& sp : gp.impactSparks)
         {
-            PbrMaterial spMat; spMat.baseColorFactor = sp.color; spMat.emissiveBoost = 3.5f;
-            DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(sp.size, sp.size, sp.size) * XMMatrixTranslation(sp.pos.x, sp.pos.y, sp.pos.z), spMat, false);
+            PbrMaterial spMat; spMat.baseColorFactor = sp.color; spMat.emissiveBoost = 3.8f;
+            float syaw = std::atan2(sp.vel.x, sp.vel.z);
+            float sLen = std::clamp(std::sqrt(sp.vel.x * sp.vel.x + sp.vel.z * sp.vel.z) * 0.035f, 0.05f, 0.26f);
+            float sThk = std::clamp(sp.size * 0.45f, 0.018f, 0.055f);
+            DrawUnitBox(ctx, objectCB, fallbackWhite,
+                XMMatrixScaling(sThk, sThk, sLen) * XMMatrixRotationY(syaw) * XMMatrixTranslation(sp.pos.x, sp.pos.y, sp.pos.z),
+                spMat, false);
         }
-
     }
 
     // 7. v3.0 Transparent Pass: Multi-Material Vehicle Tinted Glass + Soft Ground Contact Shadows + Soft Billowing Smoke/Fire/Dust Billboards (ZERO CUBE SMOKE!)
@@ -2985,7 +3028,7 @@ void CityWorld::Draw(
         // Vehicle transparent tinted glass windows & soft radial ground contact shadows
         for (const auto& v : gp.vehicles)
         {
-            if (VehicleBeyondCullDistance(gp, activePlayers, v.pos, false)) continue;
+            if (VehicleBeyondCullDistance(cc, v.pos, false)) continue;
             DrawDetailedVehicle(ctx, objectCB, boneCB, carDamageCB, fallbackWhite, v.pos, v.yaw, v.wheelSpin, v.tint, v.isPolice, v.sirenPhase, false, true, v.kind, v.speed, v.steerAngle, &v);
         }
 
@@ -3027,35 +3070,75 @@ void CityWorld::Draw(
                 if (ped.state == PedState::KnockedOut) continue;
                 // Polish: cull pedestrian contact shadows farther than 85 m from every active
                 // player (4P split-screen GPU budget) without dropping shadows near other players.
-                bool nearAnyPlayer = false;
-                for (int spi = 0; spi < activePlayers && spi < MAX_LOCAL_PLAYERS; ++spi)
-                {
-                    float sdx = ped.pos.x - gp.players[spi].pos.x, sdz = ped.pos.z - gp.players[spi].pos.z;
-                    if (sdx * sdx + sdz * sdz <= 85.0f * 85.0f) { nearAnyPlayer = true; break; }
-                }
-                if (!nearAnyPlayer) continue;
+                if (!IsInViewCone(cc, ped.pos, splitN >= 2 ? 48.0f : 65.0f, 10.0f)) continue;
                 float gy = physics::GetSurfaceHeight(ped.pos.x, ped.pos.z, ped.pos.y);
                 XMMATRIX shW = XMMatrixScaling(1.15f, 1.15f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixTranslation(ped.pos.x, gy + 0.04f, ped.pos.z);
                 DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.52f });
             }
         }
 
-        // Camera-facing soft wispy smoke/tire-smoke/exhaust/fire billowing billboards (ZERO cubes!)
-        XMFLOAT3 refCam = gp.players[0].pos;
-        float refYaw = gp.players[0].camYaw;
+        // Camera-facing soft wispy smoke/tire-smoke/exhaust/fire/muzzle billboards & sleek golden-white tracers (ZERO cubes!)
+        XMFLOAT3 refCam = cc.camPos;
+        float refYaw = std::atan2(cc.camFwdXZ.x, cc.camFwdXZ.y);
         auto drawSmokePuff = [&](const XMFLOAT3& pos, float sz, const XMFLOAT4& col, float emBoost, float spin) {
             float dx = refCam.x - pos.x, dz = refCam.z - pos.z;
             float billYaw = (dx * dx + dz * dz > 0.01f) ? std::atan2(dx, dz) : refYaw;
-            // Crossed dual-billboard puffs so smoke looks volumetric from any camera/split-screen angle!
             XMMATRIX w1 = XMMatrixScaling(sz, sz, 1.0f) * XMMatrixRotationZ(spin) * XMMatrixRotationY(billYaw) * XMMatrixTranslation(pos.x, pos.y, pos.z);
             XMMATRIX w2 = XMMatrixScaling(sz * 0.92f, sz * 0.92f, 1.0f) * XMMatrixRotationZ(-spin * 0.7f) * XMMatrixRotationY(billYaw + 1.05f) * XMMatrixTranslation(pos.x, pos.y, pos.z);
             DrawTexturedQuad(ctx, objectCB, m_smokeSRV.Get(), fallbackWhite, w1, col, emBoost);
             DrawTexturedQuad(ctx, objectCB, m_smokeSRV.Get(), fallbackWhite, w2, { col.x, col.y, col.z, col.w * 0.65f }, emBoost);
         };
 
+        // v3.3.0: Layered fiery muzzle flash burst (white-hot core + warm orange-amber star flare)
+        for (const auto& mf : gp.muzzleFlashes)
+        {
+            if (!IsInViewCone(cc, mf.pos, 95.0f, 8.0f)) continue;
+            float coreSz = mf.size * 0.65f;
+            float outerSz = mf.size * 1.45f;
+            drawSmokePuff(mf.pos, outerSz, { 1.0f, 0.56f, 0.14f, 0.85f }, 5.5f, mf.life * 45.0f);
+            drawSmokePuff(mf.pos, coreSz,  { 1.0f, 0.96f, 0.82f, 0.95f }, 8.5f, -mf.life * 32.0f);
+        }
+
+        // v3.3.0: Sleek, fast, semi-transparent golden-white tracer streaks (replaces thick slow white cylinders!)
+        for (const auto& bt : gp.bulletTracers)
+        {
+            if (bt.isRocket)
+            {
+                drawSmokePuff(bt.pos, 0.55f, { 1.0f, 0.68f, 0.22f, 0.85f }, 5.2f, bt.life * 20.0f);
+                continue;
+            }
+            if (!IsInViewCone(cc, bt.pos, 140.0f, 10.0f)) continue;
+            float yaw = std::atan2(bt.vel.x, bt.vel.z);
+            float hLen = std::sqrt(bt.vel.x * bt.vel.x + bt.vel.z * bt.vel.z);
+            float pitch = -std::atan2(bt.vel.y, std::max(hLen, 0.01f));
+            float streakLen = std::clamp(bt.length * 1.65f, 1.4f, 4.8f);
+            float streakW   = 0.028f;
+            XMMATRIX trRot = XMMatrixRotationX(pitch) * XMMatrixRotationY(yaw) * XMMatrixTranslation(bt.pos.x, bt.pos.y, bt.pos.z);
+            // Crossed 2-plane thin glowing streak visible from all angles
+            DrawTexturedQuad(ctx, objectCB, fallbackWhite, fallbackWhite,
+                XMMatrixScaling(streakW, streakLen, 1.0f) * XMMatrixRotationX(1.570796f) * trRot,
+                { 1.0f, 0.92f, 0.64f, 0.78f }, 6.5f);
+            DrawTexturedQuad(ctx, objectCB, fallbackWhite, fallbackWhite,
+                XMMatrixScaling(streakW, streakLen, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixRotationZ(1.570796f) * trRot,
+                { 1.0f, 0.84f, 0.42f, 0.62f }, 5.2f);
+        }
+
+        // Subtle soft ground decals (zero red cubes!)
+        if (m_contactShadowSRV && gp.userGoreEffects)
+        {
+            for (const auto& bd : gp.bloodDecals)
+            {
+                if (!IsInViewCone(cc, bd.pos, 48.0f, 8.0f)) continue;
+                float r = bd.radius * std::clamp(bd.life / 4.0f, 0.25f, 1.0f);
+                XMMATRIX dw = XMMatrixScaling(r * 1.6f, r * 1.6f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixTranslation(bd.pos.x, bd.pos.y + 0.03f, bd.pos.z);
+                DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, dw, { 0.36f, 0.03f, 0.03f, 0.42f });
+            }
+        }
+
         for (size_t di = 0; di < gp.dustPlumes.size(); ++di)
         {
             const auto& dp = gp.dustPlumes[di];
+            if (!IsInViewCone(cc, dp.pos, 110.0f, 10.0f)) continue;
             float lifeK = std::clamp(dp.life / 1.15f, 0.0f, 1.0f);
             float expand = 1.0f + (1.0f - lifeK) * 1.45f;
             float sz = std::max(0.45f, dp.size * 2.15f * expand);
@@ -3064,15 +3147,21 @@ void CityWorld::Draw(
             drawSmokePuff(dp.pos, sz, { 0.84f, 0.83f, 0.80f, alpha }, 0.0f, spin);
         }
 
+        // v3.3.0: Multi-layered fiery explosions (incandescent white-yellow flash core + orange fireball + rising dark smoke)
         for (size_t ei = 0; ei < gp.explosions.size(); ++ei)
         {
             const auto& ex = gp.explosions[ei];
             float t = std::clamp(ex.age / std::max(ex.maxAge, 0.1f), 0.0f, 1.0f);
             float r = ex.maxRadius * (0.55f + t * 1.35f);
             float fade = std::clamp(1.0f - t, 0.0f, 1.0f);
-            if (t < 0.55f)
-                drawSmokePuff({ ex.pos.x, ex.pos.y + r * 0.35f, ex.pos.z }, r * 2.2f, { 1.0f, 0.58f, 0.14f, fade * 0.92f }, 3.8f, t * 2.4f);
-            drawSmokePuff({ ex.pos.x, ex.pos.y + r * (0.45f + t * 0.55f), ex.pos.z }, r * 2.65f, { 0.24f, 0.22f, 0.21f, fade * 0.78f }, 0.0f, -t * 1.6f);
+            if (t < 0.28f)
+            {
+                float coreF = 1.0f - (t / 0.28f);
+                drawSmokePuff({ ex.pos.x, ex.pos.y + r * 0.28f, ex.pos.z }, r * 1.45f, { 1.0f, 0.96f, 0.78f, coreF * 0.96f }, 9.0f, t * 3.8f);
+            }
+            if (t < 0.58f)
+                drawSmokePuff({ ex.pos.x, ex.pos.y + r * 0.38f, ex.pos.z }, r * 2.25f, { 1.0f, 0.52f, 0.12f, fade * 0.92f }, 4.6f, t * 2.4f);
+            drawSmokePuff({ ex.pos.x, ex.pos.y + r * (0.50f + t * 0.75f), ex.pos.z }, r * 2.85f, { 0.22f, 0.20f, 0.19f, fade * 0.82f }, 0.0f, -t * 1.6f);
         }
     }
 }

@@ -155,7 +155,8 @@ private:
         bool transparentPass,
         const XMFLOAT4& tintMul,
         const HumanAppearance* appearance,
-        uint8_t surfaceTypeOverride = 0) const;
+        uint8_t surfaceTypeOverride = 0,
+        bool allowAlphaMaskShadow = true) const;
     void UploadNodePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB) const;
     void UploadVehiclePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB, float wheelSpin, float steerAngle, float driverDoorAngle, float rearWheelSpin = -1e9f,
         float bodyRoll = 0.0f,
@@ -169,7 +170,8 @@ private:
         bool shadowPass,
         bool transparentPass,
         const XMFLOAT4& tintMul,
-        uint8_t surfaceTypeOverride) const;
+        uint8_t surfaceTypeOverride,
+        bool allowAlphaMaskShadow = true) const;
 
     std::vector<PbrMaterial> m_materials;
     std::vector<std::string> m_materialNames; // glTF material names, parallel to m_materials

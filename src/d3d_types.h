@@ -34,6 +34,8 @@ struct alignas(16) FrameCB
     XMFLOAT4   fogColor;    // rgb = color, w = fog start
     XMFLOAT4   skyParams;     // x = dayFactor(0..1), y = cascadeSplitDist, z = ambientIntensity, w = nightLampBoost
     XMFLOAT4   weatherParams; // x = sunsetW(0..1), y = wetness(0..1), z = overcast(0..1), w = lightningFlash(0..1)
+    XMFLOAT4   dynLightPosRad[4]; // xyz = world pos, w = radius (muzzle flashes & explosions)
+    XMFLOAT4   dynLightCol[4];    // rgb = linear HDR color, w = intensity
 };
 
 struct alignas(16) ObjectCB

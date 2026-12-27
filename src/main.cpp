@@ -136,7 +136,7 @@ public:
             auto now = std::chrono::steady_clock::now();
             float dt = std::chrono::duration<float>(now - prevTime).count();
             prevTime = now;
-            dt = std::clamp(dt, 0.001f, 0.05f);
+            dt = std::clamp(dt, 0.001f, 0.066f);
             totalTime += dt;
 
             // Advance Day/Night cycle smoothly (driven by game_config.json!)

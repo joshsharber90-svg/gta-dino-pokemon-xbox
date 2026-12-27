@@ -521,6 +521,7 @@ void GltfModel::UpdateAnimation(int animIndex, float timeSec)
     }
     const GltfAnimation& anim = m_animations[animIndex];
     if (anim.duration <= 0.0001f) { ComputeWorldMatrices(); return; }
+    if (!std::isfinite(timeSec)) timeSec = 0.0f;
     float t = std::fmod(timeSec, anim.duration);
     if (t < 0.0f) t += anim.duration;
 
@@ -717,16 +718,17 @@ void GltfModel::ApplyFlyerWingPose(float flapPhase, float flapAmp, float glideBl
     // Asymmetric pterosaur wingbeat: powerful downstroke, slower recovery upstroke.
     float s = std::sin(flapPhase);
     float asym = s + 0.22f * std::sin(2.0f * flapPhase - 0.55f);
-    // Outer wing segments lag behind the shoulder for fluid aero flex.
-    float outerLag = std::sin(flapPhase - 0.85f) + 0.18f * std::sin(2.0f * (flapPhase - 0.85f));
-    float tipLag   = std::sin(flapPhase - 1.45f);
+    // v3.3.0: Multi-segment organic wing flex (shoulder -> elbow -> wrist/finger phase lag + camber twist)
+    float outerLag = std::sin(flapPhase - 0.95f) + 0.24f * std::sin(2.0f * (flapPhase - 0.95f));
+    float tipLag   = std::sin(flapPhase - 1.75f) + 0.16f * std::sin(2.0f * (flapPhase - 1.75f));
+    float wristPitch = std::cos(flapPhase - 0.65f) * 0.18f;
     float thermal  = std::sin(timeSec * 1.35f) * 0.045f + std::cos(timeSec * 0.82f) * 0.03f;
 
     float activeFlap = flapAmp * (1.0f - glideBlend * 0.86f);
     float glideDihedral = glideBlend * (0.14f - std::clamp(pitch, -0.35f, 0.45f) * 0.35f);
-    float innerAngle = asym * activeFlap * 0.62f + glideDihedral + thermal * glideBlend;
-    float outerAngle = outerLag * activeFlap * 0.40f + glideDihedral * 0.35f - thermal * 0.8f * glideBlend;
-    float tipAngle   = tipLag * activeFlap * 0.22f;
+    float innerAngle = asym * activeFlap * 0.56f + glideDihedral + thermal * glideBlend;
+    float outerAngle = outerLag * activeFlap * 0.52f + glideDihedral * 0.30f - thermal * 0.8f * glideBlend;
+    float tipAngle   = tipLag * activeFlap * 0.38f + wristPitch * activeFlap;
     float wingSweep  = std::cos(flapPhase) * activeFlap * 0.18f - std::max(0.0f, pitch) * 0.28f;
     float bodyHeave  = -std::sin(flapPhase - 0.42f) * activeFlap * 0.14f;
     float bodyPitch  = std::cos(flapPhase - 0.3f) * activeFlap * 0.06f;
@@ -1514,7 +1516,10 @@ void GltfModel::DrawLegacy(
         {
             const GltfSkin& skin = m_skins[node.skinIndex];
             BoneCB bcb = {};
-            XMMATRIX invNodeWorld = XMMatrixInverse(nullptr, XMLoadFloat4x4(&node.worldMatrix));
+            XMVECTOR detV;
+            XMMATRIX nodeM = XMLoadFloat4x4(&node.worldMatrix);
+            XMMATRIX invNodeWorld = XMMatrixInverse(&detV, nodeM);
+            if (std::fabs(XMVectorGetX(detV)) < 1e-6f) invNodeWorld = XMMatrixIdentity();
             size_t count = std::min<size_t>(skin.joints.size(), MAX_BONES);
             for (size_t j = 0; j < count; ++j)
             {
@@ -1633,7 +1638,8 @@ void GltfModel::Draw(
     bool transparentPass,
     const XMFLOAT4& tintMul,
     const HumanAppearance* appearance,
-    uint8_t surfaceTypeOverride) const
+    uint8_t surfaceTypeOverride,
+    bool allowAlphaMaskShadow) const
 {
     if (!m_batched)
     {
@@ -1645,7 +1651,7 @@ void GltfModel::Draw(
         UploadVehiclePalette(ctx, boneCB, 0.0f, 0.0f, 0.0f);
     else if (m_batchesUseNodePalette)
         UploadNodePalette(ctx, boneCB);
-    DrawBatchesOnly(ctx, objectCB, rootWorld, fallbackWhite, shadowPass, transparentPass, tintMul, surfaceTypeOverride);
+    DrawBatchesOnly(ctx, objectCB, rootWorld, fallbackWhite, shadowPass, transparentPass, tintMul, surfaceTypeOverride, allowAlphaMaskShadow);
 }
 
 void GltfModel::UploadVehiclePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB, float wheelSpin, float steerAngle, float driverDoorAngle, float rearWheelSpin, float bodyRoll, float bodyPitch, float suspHeave) const
@@ -1717,7 +1723,8 @@ void GltfModel::DrawBatchesOnly(
     bool shadowPass,
     bool transparentPass,
     const XMFLOAT4& tintMul,
-    uint8_t surfaceTypeOverride) const
+    uint8_t surfaceTypeOverride,
+    bool allowAlphaMaskShadow) const
 {
     UINT stride = sizeof(PbrVertex);
     UINT offset = 0;
@@ -1734,7 +1741,7 @@ void GltfModel::DrawBatchesOnly(
         // v3.2.0 audit fix: alpha-tested foliage (tree_oak / tree_pine / bush) draws per material
         // batch so ShadowPS gets the leaf base-color texture + alphaCutoff (dappled leaf shadows)
         // and ShadowVS gets alphaCutoff so ApplyFoliageWind sways the shadow with the leaves.
-        if (m_hasAlphaMask)
+        if (m_hasAlphaMask && allowAlphaMaskShadow)
         {
             for (const auto& b : m_batches)
             {

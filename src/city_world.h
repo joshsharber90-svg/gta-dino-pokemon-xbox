@@ -95,6 +95,19 @@ public:
     bool Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const AssetResolver& resolver, GameplayState& gp);
     void RebuildStaticCityGeometry(ID3D11Device* device, const AssetResolver& resolver, GameplayState& gp);
     void UpdateAI(float dt, float totalTime, const GameplayState& gp, int activePlayers);
+    struct CullContext
+    {
+        XMFLOAT3 camPos = { 0, 0, 0 };
+        XMFLOAT2 camFwdXZ = { 0, 1 };
+        float    cosHalfFov = -1.0f; // <= -0.99 disables cone test (shadow cascades)
+        float    nearBubble = 12.0f;
+        int      activePlayers = 1;
+        int      viewportPlayerIdx = 0;
+        bool     isShadowPass = false;
+        bool     isFarShadow = false;
+        bool     allowAlphaMaskShadows = true;
+    };
+
     void Draw(
         ID3D11DeviceContext* ctx,
         ID3D11Buffer* objectCB,
@@ -104,7 +117,8 @@ public:
         const GameplayState& gp,
         int activePlayers,
         bool shadowPass,
-        bool transparentPass
+        bool transparentPass,
+        const CullContext* cull = nullptr
     );
 
     // Drop cached GPU models so Init can reload them on a fresh device.

@@ -953,74 +953,60 @@ void HudRenderer::DrawPlayerViewportHud(
         return;
     }
 
+    // v3.3.0: Sleek, compact, translucent dark-glass HUD pill (zero chunky blue box or button-hint clutter!)
     bool mounted = (p.ridingDinoIdx >= 0 && p.ridingDinoIdx < static_cast<int>(p.dinos.size()));
-    float panelH = mounted ? 156.0f : 122.0f;
-    DrawRect(vp.x + pad, vp.y + pad, 326.0f, panelH, { 0.04f, 0.07f, 0.12f, 0.84f });
-    DrawRect(vp.x + pad, vp.y + pad, 326.0f, 24.0f, { 0.10f, 0.24f, 0.42f, 0.92f });
-    static const char* kCamShort[4] = { "WIDE", "FAR", "CLOSE", "1ST" };
-    DrawText(vp.x + pad + 10, vp.y + pad + 5, sc * 0.92f,
-        "P" + std::to_string(p.playerIndex + 1) + " LV" + std::to_string(p.level) + "  $" + std::to_string(p.coins) + "  RS:" + kCamShort[std::clamp(p.cameraMode, 0, 3)],
-        { 0.98f, 0.90f, 0.46f, 1 });
+    bool splitMode = (activePlayers > 1 || vp.h < 600.0f);
+    float panelW = splitMode ? 236.0f : 272.0f;
+    float panelH = mounted ? (splitMode ? 104.0f : 118.0f) : (splitMode ? 80.0f : 94.0f);
+    static const XMFLOAT4 kPAccent[4] = {
+        { 0.20f, 0.92f, 0.46f, 0.95f }, { 0.26f, 0.78f, 1.00f, 0.95f },
+        { 1.00f, 0.78f, 0.20f, 0.95f }, { 0.96f, 0.40f, 0.76f, 0.95f }
+    };
+    XMFLOAT4 accent = kPAccent[std::clamp(p.playerIndex, 0, 3)];
+    DrawRect(vp.x + pad - 1, vp.y + pad - 1, panelW + 2, panelH + 2, { 1.0f, 1.0f, 1.0f, 0.10f });
+    DrawRect(vp.x + pad, vp.y + pad, panelW, panelH, { 0.04f, 0.055f, 0.085f, 0.54f });
+    DrawRect(vp.x + pad, vp.y + pad, 3.0f, panelH, accent);
 
+    DrawText(vp.x + pad + 10, vp.y + pad + 5, sc * 0.84f,
+        "P" + std::to_string(p.playerIndex + 1) + " LV" + std::to_string(p.level) + "  $" + std::to_string(p.coins),
+        { 0.98f, 0.92f, 0.52f, 0.98f });
+
+    float barW = panelW - 52.0f;
     float hpFrac = std::clamp(p.hp / std::max(p.maxHp, 1.0f), 0.0f, 1.0f);
-    DrawText(vp.x + pad + 10, vp.y + pad + 30, sc * 0.65f, "HP", { 0.80f, 0.95f, 0.82f, 1 });
-    DrawRect(vp.x + pad + 38, vp.y + pad + 30, 148, 10, { 0.25f, 0.08f, 0.08f, 0.92f });
-    DrawRect(vp.x + pad + 38, vp.y + pad + 30, 148 * hpFrac, 10, { 0.22f, 0.88f, 0.36f, 1.0f });
+    DrawText(vp.x + pad + 10, vp.y + pad + 24, sc * 0.58f, "HP", { 0.82f, 0.96f, 0.84f, 0.95f });
+    DrawRect(vp.x + pad + 36, vp.y + pad + 24, barW, 8, { 0.18f, 0.06f, 0.06f, 0.65f });
+    DrawRect(vp.x + pad + 36, vp.y + pad + 24, barW * hpFrac, 8, { 0.24f, 0.90f, 0.38f, 0.96f });
 
     float stFrac = std::clamp(p.stamina / 100.0f, 0.0f, 1.0f);
-    DrawText(vp.x + pad + 10, vp.y + pad + 44, sc * 0.65f, "ST", { 0.72f, 0.90f, 1.0f, 1 });
-    DrawRect(vp.x + pad + 38, vp.y + pad + 44, 148, 8, { 0.08f, 0.14f, 0.24f, 0.92f });
-    DrawRect(vp.x + pad + 38, vp.y + pad + 44, 148 * stFrac, 8, { 0.28f, 0.76f, 1.0f, 1.0f });
+    DrawText(vp.x + pad + 10, vp.y + pad + 36, sc * 0.58f, "ST", { 0.74f, 0.92f, 1.0f, 0.95f });
+    DrawRect(vp.x + pad + 36, vp.y + pad + 36, barW, 6, { 0.06f, 0.12f, 0.20f, 0.65f });
+    DrawRect(vp.x + pad + 36, vp.y + pad + 36, barW * stFrac, 6, { 0.30f, 0.78f, 1.0f, 0.96f });
 
-    int magIdx = GameplayState::GetWeaponMagIndex(p.equippedTool);
-    if (magIdx >= 0)
-    {
-        if (p.reloadTimer > 0.0f)
-        {
-            float rf = 1.0f - std::clamp(p.reloadTimer / std::max(p.reloadDuration, 0.1f), 0.0f, 1.0f);
-            DrawText(vp.x + pad + 196, vp.y + pad + 29, sc * 0.68f, "RELOAD", { 1.0f, 0.82f, 0.28f, 1 });
-            DrawRect(vp.x + pad + 196, vp.y + pad + 43, 118, 9, { 0.18f, 0.14f, 0.08f, 0.9f });
-            DrawRect(vp.x + pad + 196, vp.y + pad + 43, 118 * rf, 9, { 1.0f, 0.78f, 0.20f, 1.0f });
-        }
-        else
-        {
-            int curM = p.magAmmo[magIdx];
-            int maxM = GameplayState::GetWeaponMagSize(p.equippedTool);
-            DrawText(vp.x + pad + 196, vp.y + pad + 30, sc * 0.88f,
-                std::to_string(curM) + "/" + std::to_string(maxM),
-                curM == 0 ? XMFLOAT4{ 1.0f, 0.35f, 0.30f, 1.0f } : XMFLOAT4{ 1.0f, 0.94f, 0.62f, 1.0f });
-            DrawText(vp.x + pad + 196, vp.y + pad + 45, sc * 0.58f, "[X] RELOAD", { 0.75f, 0.84f, 0.94f, 0.9f });
-        }
-    }
-
-    float nextY = vp.y + pad + 58.0f;
+    float nextY = vp.y + pad + 48.0f;
     if (mounted)
     {
         const auto& rd = p.dinos[p.ridingDinoIdx];
         float dHp = std::clamp(rd.hp / std::max(rd.maxHp, 1.0f), 0.0f, 1.0f);
         float dSt = std::clamp(rd.stamina / std::max(rd.maxStamina, 1.0f), 0.0f, 1.0f);
-        DrawText(vp.x + pad + 10, nextY, sc * 0.65f, "DINO", { 1.0f, 0.78f, 0.32f, 1 });
-        DrawRect(vp.x + pad + 54, nextY, 132, 10, { 0.26f, 0.14f, 0.06f, 0.92f });
-        DrawRect(vp.x + pad + 54, nextY, 132 * dHp, 10, { 0.96f, 0.58f, 0.16f, 1.0f });
-        DrawRect(vp.x + pad + 54, nextY + 13, 132, 8, { 0.16f, 0.18f, 0.08f, 0.92f });
-        DrawRect(vp.x + pad + 54, nextY + 13, 132 * dSt, 8, { 0.96f, 0.88f, 0.26f, 1.0f });
-        nextY += 28.0f;
+        DrawText(vp.x + pad + 10, nextY, sc * 0.56f, "DINO", { 1.0f, 0.80f, 0.36f, 0.95f });
+        DrawRect(vp.x + pad + 48, nextY, barW - 12.0f, 7, { 0.22f, 0.12f, 0.05f, 0.65f });
+        DrawRect(vp.x + pad + 48, nextY, (barW - 12.0f) * dHp, 7, { 0.96f, 0.58f, 0.18f, 0.96f });
+        DrawRect(vp.x + pad + 48, nextY + 10, barW - 12.0f, 5, { 0.14f, 0.16f, 0.07f, 0.65f });
+        DrawRect(vp.x + pad + 48, nextY + 10, (barW - 12.0f) * dSt, 5, { 0.96f, 0.88f, 0.28f, 0.96f });
+        nextY += 22.0f;
     }
 
-    DrawText(vp.x + pad + 10, nextY, sc * 0.78f,
-        std::string("TOOL[LB/RB]: ") + GameplayState::GetToolName(p.equippedTool),
-        { 0.92f, 0.96f, 1.0f, 1 });
+    DrawText(vp.x + pad + 10, nextY, sc * 0.68f,
+        GameplayState::GetToolName(p.equippedTool),
+        { 0.94f, 0.97f, 1.0f, 0.96f });
     if (!p.dinos.empty())
     {
         const auto& d = p.dinos[std::clamp(p.activeDinoIdx, 0, (int)p.dinos.size() - 1)];
-        static const char* kCmdShort[4] = { "PROTECT", "STAY", "FLEE", "ATTACK" };
-        DrawText(vp.x + pad + 10, nextY + 16, sc * 0.72f,
-            "DINO: " + SafeSpecies(gp, d.speciesIdx).name + " [" + kCmdShort[std::clamp(d.command, 0, 3)] + "]",
-            { 0.58f, 0.96f, 0.65f, 1 });
+        static const char* kCmdShort[4] = { "PROT", "STAY", "FLEE", "ATK" };
+        DrawText(vp.x + pad + 10, nextY + 14, sc * 0.62f,
+            SafeSpecies(gp, d.speciesIdx).name + " [" + kCmdShort[std::clamp(d.command, 0, 3)] + "]",
+            { 0.60f, 0.96f, 0.68f, 0.95f });
     }
-    DrawText(vp.x + pad + 10, nextY + 32, sc * 0.64f,
-        "DPAD-U:INV  D:CARE  R:CMD  L:MAP  Y:RIDE",
-        { 0.76f, 0.86f, 0.96f, 0.92f });
 
     // v2.4: Bareback Bucking / Rodeo Taming Balance Bar & Progress HUD!
     if (p.tamingWildIdx >= 0 && p.tamingWildIdx < static_cast<int>(gp.wildDinos.size()))
@@ -1159,37 +1145,52 @@ void HudRenderer::DrawPlayerViewportHud(
         DrawRect(bx, by + 20, bw * frac, 12, { 0.96f, 0.24f, 0.18f, 1 });
     }
 
-    // Pulsing Crimson Blood Vignette / Edge Flash when taking damage or HP < 35%!
-    if (gp.userGoreEffects && (p.damageFlashTimer > 0.0f || (p.hp > 0.0f && p.hp < p.maxHp * 0.35f)))
+    // v3.3.0: Soft, layered translucent crimson edge vignette strictly clipped to this player's viewport
+    if (gp.userGoreEffects && (p.damageFlashTimer > 0.0f || (p.hp > 0.0f && p.hp < p.maxHp * 0.30f)))
     {
-        float lowFrac = (p.hp < p.maxHp * 0.35f) ? (0.35f - p.hp / std::max(p.maxHp, 1.0f)) : 0.0f;
-        float alpha = std::clamp(p.damageFlashTimer * 0.85f + lowFrac * 1.1f, 0.0f, 0.58f);
-        float edge = std::min(vp.w, vp.h) * 0.045f;
-        XMFLOAT4 redEdge = { 0.82f, 0.04f, 0.04f, alpha };
-        DrawRect(vp.x, vp.y, vp.w, edge, redEdge);
-        DrawRect(vp.x, vp.y + vp.h - edge, vp.w, edge, redEdge);
-        DrawRect(vp.x, vp.y + edge, edge, vp.h - edge * 2.0f, redEdge);
-        DrawRect(vp.x + vp.w - edge, vp.y + edge, edge, vp.h - edge * 2.0f, redEdge);
+        float lowFrac = (p.hp < p.maxHp * 0.30f) ? (0.30f - p.hp / std::max(p.maxHp, 1.0f)) : 0.0f;
+        float alpha = std::clamp(p.damageFlashTimer * 0.48f + lowFrac * 0.72f, 0.0f, 0.34f);
+        float e1 = std::min(vp.w, vp.h) * 0.028f;
+        float e2 = e1 * 1.8f;
+        XMFLOAT4 redOut = { 0.76f, 0.04f, 0.04f, alpha };
+        XMFLOAT4 redIn  = { 0.76f, 0.04f, 0.04f, alpha * 0.38f };
+        DrawRect(vp.x, vp.y, vp.w, e1, redOut);
+        DrawRect(vp.x, vp.y + vp.h - e1, vp.w, e1, redOut);
+        DrawRect(vp.x, vp.y + e1, e1, vp.h - e1 * 2.0f, redOut);
+        DrawRect(vp.x + vp.w - e1, vp.y + e1, e1, vp.h - e1 * 2.0f, redOut);
+        DrawRect(vp.x + e1, vp.y + e1, vp.w - e1 * 2.0f, e2 - e1, redIn);
+        DrawRect(vp.x + e1, vp.y + vp.h - e2, vp.w - e1 * 2.0f, e2 - e1, redIn);
     }
 
-    // Per-player 2.5s Knocked Out / Busted Respawn Banner
+    // Per-player Respawn Banner (auto-scaled to never overflow 4P split-screen!)
     if (p.respawnTimer > 0.0f)
     {
-        float bw = std::min(vp.w * 0.72f, 440.0f);
+        std::string rTxt = p.respawnBanner.empty() ? "KNOCKED OUT! RESPAWNING..." : p.respawnBanner;
+        float maxW = vp.w - 36.0f;
+        float rSc = sc * 0.98f;
+        float estW = static_cast<float>(rTxt.size()) * 6.5f * rSc + 32.0f;
+        if (estW > maxW && estW > 1.0f) rSc *= (maxW / estW);
+        float bw = std::min(maxW, static_cast<float>(rTxt.size()) * 6.5f * rSc + 32.0f);
         float bx = vp.x + (vp.w - bw) * 0.5f;
         float by = vp.y + vp.h * 0.42f;
-        DrawRect(bx, by, bw, 58.0f, { 0.18f, 0.03f, 0.04f, 0.92f });
-        DrawText(bx + 18, by + 18, sc * 1.05f, p.respawnBanner.empty() ? "KNOCKED OUT! RESPAWNING..." : p.respawnBanner, { 1.0f, 0.88f, 0.82f, 1.0f });
+        DrawRect(bx, by, bw, 46.0f, { 0.16f, 0.03f, 0.04f, 0.86f });
+        DrawRect(bx, by, bw, 2.0f, { 0.96f, 0.28f, 0.22f, 0.95f });
+        DrawText(bx + 16, by + 15, rSc, rTxt, { 1.0f, 0.90f, 0.86f, 1.0f });
     }
 
-    // Bottom toast notification
+    // Bottom toast notification (auto-scaled to fit cleanly inside narrow 4P split-screen!)
     if (p.toastTimer > 0.0f && !p.toastText.empty())
     {
-        float tw = static_cast<float>(p.toastText.size()) * 6.5f * sc + 24.0f;
+        float maxW = vp.w - 28.0f;
+        float tSc = sc * 0.88f;
+        float estW = static_cast<float>(p.toastText.size()) * 6.5f * tSc + 24.0f;
+        if (estW > maxW && estW > 1.0f) tSc *= (maxW / estW);
+        float tw = std::min(maxW, static_cast<float>(p.toastText.size()) * 6.5f * tSc + 24.0f);
         float tx = vp.x + (vp.w - tw) * 0.5f;
         float ty = vp.y + vp.h - 46.0f;
-        DrawRect(tx, ty, tw, 30.0f, { 0.06f, 0.10f, 0.16f, 0.86f });
-        DrawText(tx + 12, ty + 7, sc, p.toastText, { 0.95f, 0.98f, 1.0f, 1.0f });
+        DrawRect(tx, ty, tw, 26.0f, { 0.045f, 0.065f, 0.105f, 0.78f });
+        DrawRect(tx, ty, 3.0f, 26.0f, { 0.98f, 0.84f, 0.30f, 0.95f });
+        DrawText(tx + 12, ty + 6, tSc, p.toastText, { 0.96f, 0.98f, 1.0f, 1.0f });
     }
 
     // v2.5: Classic GTA Wanted Stars cleanly in the TOP-RIGHT corner of the player's viewport when active!

@@ -8,7 +8,7 @@
   <Identity
     Name="GtaDinoPokemonXbox"
     Publisher="CN=GtaDinoPokemonDev"
-    Version="3.2.0.0"
+    Version="3.3.0.0"
     ProcessorArchitecture="x64" />
 
   <mp:PhoneIdentity PhoneProductId="d8a4b210-6e5f-4c21-9b34-1234567890ab" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>

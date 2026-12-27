@@ -297,8 +297,16 @@ namespace physics
     XMFLOAT3 ClampCameraAgainstAABBs(const XMFLOAT3& target, const XMFLOAT3& desiredCam, const std::vector<AABB>& colliders)
     {
         XMFLOAT3 dir = { desiredCam.x - target.x, desiredCam.y - target.y, desiredCam.z - target.z };
+        float totalLen = std::sqrt(dir.x * dir.x + dir.y * dir.y + dir.z * dir.z);
+        if (totalLen < 0.05f) return { desiredCam.x, std::max(0.95f, desiredCam.y), desiredCam.z };
+
+        // v3.3.0: Safe minimum pull-in distance (1.55 m) with smooth vertical & shoulder lift
+        // when pinched against a wall so the camera NEVER clips inside the player's head/torso.
+        const float minSafeDist = std::min(totalLen, 1.55f);
+        const float minT = std::clamp(minSafeDist / totalLen, 0.28f, 1.0f);
         float bestT = 1.0f;
-        const int steps = 16;
+        bool hitWall = false;
+        const int steps = 20;
         for (int s = 1; s <= steps; ++s)
         {
             float t = static_cast<float>(s) / static_cast<float>(steps);
@@ -309,12 +317,33 @@ namespace physics
                 if (p.x > b.minPt.x - 0.35f && p.x < b.maxPt.x + 0.35f &&
                     p.z > b.minPt.z - 0.35f && p.z < b.maxPt.z + 0.35f)
                 {
-                    bestT = std::max(0.22f, t - 0.08f);
-                    return { target.x + dir.x * bestT, std::max(0.8f, target.y + dir.y * bestT), target.z + dir.z * bestT };
+                    bestT = std::max(minT, t - 0.07f);
+                    hitWall = true;
+                    break;
                 }
             }
+            if (hitWall) break;
         }
-        return { desiredCam.x, std::max(0.8f, desiredCam.y), desiredCam.z };
+        XMFLOAT3 out = {
+            target.x + dir.x * bestT,
+            std::max(0.95f, target.y + dir.y * bestT),
+            target.z + dir.z * bestT
+        };
+        if (hitWall && bestT * totalLen < 2.2f)
+        {
+            float pinch = 1.0f - std::clamp((bestT * totalLen - minSafeDist) / std::max(0.1f, 2.2f - minSafeDist), 0.0f, 1.0f);
+            // Smooth over-the-shoulder & vertical clearance when backed tight into a corner
+            float horizLen = std::sqrt(dir.x * dir.x + dir.z * dir.z);
+            if (horizLen > 0.05f)
+            {
+                float rx = -dir.z / horizLen;
+                float rz =  dir.x / horizLen;
+                out.x += rx * (0.42f * pinch);
+                out.z += rz * (0.42f * pinch);
+            }
+            out.y += 0.38f * pinch;
+        }
+        return out;
     }
 
     float Dist2D(const XMFLOAT3& a, const XMFLOAT3& b)
