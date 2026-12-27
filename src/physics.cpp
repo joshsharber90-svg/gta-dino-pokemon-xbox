@@ -826,13 +826,13 @@ namespace physics
                     anchor.y,
                     anchor.z + std::cos(ang) * r
                 };
-                float gY = GetGroundHeight(cand.x, cand.z, anchor.y);
+                float gY = GetSurfaceHeight(cand.x, cand.z, anchor.y);
                 float roofY = GetRoofSupportY(cand, entityRadius, anchor.y, colliders);
                 cand.y = (anchor.y > gY + 1.8f && roofY > gY + 1.0f) ? roofY : gY;
                 if (isClear(cand)) return cand;
             }
         }
-        XMFLOAT3 fallback = { anchor.x - std::cos(yaw) * 2.2f, GetGroundHeight(anchor.x, anchor.z, anchor.y), anchor.z + std::sin(yaw) * 2.2f };
+        XMFLOAT3 fallback = { anchor.x - std::cos(yaw) * 2.2f, GetSurfaceHeight(anchor.x, anchor.z, anchor.y), anchor.z + std::sin(yaw) * 2.2f };
         ResolveCircleVsAABBsGrid(fallback, entityRadius, colliders, bldGrid);
         return fallback;
     }

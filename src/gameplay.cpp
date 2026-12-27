@@ -2483,7 +2483,7 @@ void GameplayState::UpdateWorldGameplay(
 
         // Solid circle-vs-AABB building collision for every wild dino!
         XMFLOAT3 beforeCol = wd.pos;
-        physics::ResolveDinoChainVsAABBs(wd.pos, wd.yaw, sp.modelScale * 0.95f, sp.canFly, wd.animTime, colliders, &bldGrid);
+        physics::ResolveDinoChainVsAABBs(wd.pos, wd.yaw, std::clamp(sp.targetHeight / 3.0f, 0.7f, 2.4f), sp.canFly, wd.animTime, colliders, &bldGrid);
         {
             static thread_local std::vector<int> dinoVehs;
             vehGrid.QueryRadius(wd.pos.x, wd.pos.z, bodyRad + 4.5f, dinoVehs);
@@ -2491,7 +2491,7 @@ void GameplayState::UpdateWorldGameplay(
             {
                 if (vi < 0 || vi >= static_cast<int>(vehicles.size())) continue;
                 const auto& vv = vehicles[static_cast<size_t>(vi)];
-                physics::ResolveDinoChainVsOBB(wd.pos, wd.yaw, sp.modelScale * 0.95f, sp.canFly, wd.animTime, vv.pos, vv.yaw, vv.halfW, vv.halfL);
+                physics::ResolveDinoChainVsOBB(wd.pos, wd.yaw, std::clamp(sp.targetHeight / 3.0f, 0.7f, 2.4f), sp.canFly, wd.animTime, vv.pos, vv.yaw, vv.halfW, vv.halfL);
             }
         }
         float pushX = wd.pos.x - beforeCol.x;
@@ -7023,11 +7023,11 @@ void GameplayState::UpdatePlayer(
                 DustPlume dp;
                 dp.pos = { v.pos.x + fx * (v.halfL * 0.85f), v.pos.y + 1.05f, v.pos.z + fz * (v.halfL * 0.85f) };
                 dp.vel = { v.velX * 0.25f, 2.2f, v.velZ * 0.25f };
-                dp.radius = 0.55f;
-                dp.maxRadius = (v.hp < v.maxHp * 0.28f) ? 2.4f : 1.7f;
-                dp.age = 0.0f;
-                dp.maxAge = 1.15f;
-                dp.alpha = 0.62f;
+                dp.size = 0.55f;
+                dp.life = 1.15f;
+                dp.maxLife = 1.15f;
+                dp.drag = 1.2f;
+                dp.growth = (v.hp < v.maxHp * 0.28f) ? 1.55f : 1.05f;
                 dustPlumes.push_back(dp);
             }
         }
