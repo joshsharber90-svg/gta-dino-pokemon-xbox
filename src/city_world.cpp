@@ -3986,7 +3986,7 @@ void CityWorld::Draw(
                     float lPitch = -std::atan2(ly, lHoriz);
                     PbrMaterial laserMat;
                     laserMat.baseColorFactor = { 1.0f, 0.08f, 0.08f, 0.92f };
-                    laserMat.emissiveFactor  = { 3.2f, 0.12f, 0.12f };
+                    laserMat.emissiveBoost   = 3.2f;
                     laserMat.roughnessFactor = 0.2f;
                     XMMATRIX laserW = XMMatrixScaling(0.014f, 0.014f, lLen)
                         * XMMatrixRotationX(lPitch) * XMMatrixRotationY(lYaw)

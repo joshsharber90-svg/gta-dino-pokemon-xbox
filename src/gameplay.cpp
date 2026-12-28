@@ -1680,7 +1680,7 @@ void GameplayState::TriggerRpgExplosion(const XMFLOAT3& pos, const XMFLOAT3& nor
             v.shoveVelZ += nz * 16.5f * falloff;
             v.velX += nx * 11.5f * falloff;
             v.velZ += nz * 11.5f * falloff;
-            v.velY = std::max(v.velY, 4.8f * falloff);
+            v.suspAirVel = std::max(v.suspAirVel, 4.8f * falloff);
             v.airborne = true;
             v.rollOverVel = std::max(v.rollOverVel, 1.15f * falloff);
             v.rollOverDir = (nx >= 0.0f) ? 1.0f : -1.0f;
