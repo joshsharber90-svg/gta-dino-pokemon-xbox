@@ -22,10 +22,23 @@ def bclear(x, z):
 def rclear(x, z):
     return min(min(abs(x - a), abs(z - a)) for a in ROADS)
 
+def _const(name):
+    ph = open(os.path.join(ROOT, 'src/physics.h')).read()
+    mm = re.search(r'\b' + name + r'\s*=\s*(-?[\d.]+)f', ph)
+    assert mm, name
+    return float(mm.group(1))
+
+# v4.3.0 fix: Oklahoma River + Bricktown density canal corridors from the single source of truth (src/physics.h)
+RIVER_Z = _const('kOklahomaRiverZ'); RIVER_HW = _const('kOklahomaRiverHalfW')
+CANAL_X = _const('kBricktownCanalX'); CANAL_Z = _const('kBricktownCanalZ')
+CANAL_HW = _const('kBricktownCanalHalfW'); CANAL_HL = _const('kBricktownCanalHalfLen')
+
 def water(x, z):
     return ((abs(x - 408.0) <= 7.8 and abs(z + 90.0) <= 104.0) or
             (abs(x + 457.5) <= 18.5 and abs(z + 222.5) <= 10.5) or
-            (abs(x + 310.5) <= 15.5 and abs(z - 198.0) <= 9.5))
+            (abs(x + 310.5) <= 15.5 and abs(z - 198.0) <= 9.5) or
+            (abs(z - RIVER_Z) <= RIVER_HW + 1.5) or
+            (abs(x - CANAL_X) <= CANAL_HW + 4.0 and abs(z - CANAL_Z) <= CANAL_HL + 2.0))
 
 gp = open(os.path.join(ROOT, 'src/gameplay.cpp')).read()
 blk = gp[gp.index('kOkcHiddenEggSpots[kNumHiddenEggSpots] = {'):]

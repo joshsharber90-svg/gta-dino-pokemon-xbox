@@ -472,8 +472,8 @@ void HudRenderer::DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, c
         // Center battle ring divider
         DrawRect(mx + mapSize * 0.5f - 1.5f, my + 18.0f, 3.0f, mapSize - 36.0f, { 0.96f, 0.84f, 0.36f, 0.75f });
         // Player blip inside arena
-        float ax = std::clamp((p.pos.x - 2000.0f) / 68.0f, -0.42f, 0.42f);
-        float az = std::clamp(p.pos.z / 68.0f, -0.42f, 0.42f);
+        float ax = std::clamp((p.pos.x - GameplayState::ARENA_INST_X) / 68.0f, -0.42f, 0.42f);
+        float az = std::clamp((p.pos.z - GameplayState::ARENA_INST_Z) / 68.0f, -0.42f, 0.42f);
         float pxA = mx + mapSize * (0.5f + ax);
         float pyA = my + mapSize * (0.5f + az);
         DrawRect(pxA - 4.0f, pyA - 4.0f, 8.0f, 8.0f, { 1.0f, 1.0f, 1.0f, 1.0f });

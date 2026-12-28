@@ -290,7 +290,8 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
     }
 
     // 1.5x Major OKC Arterials (-540..+540) + 3D Intersection Street Sign Poles!
-    const float okcAvenues[] = { -540.0f, -360.0f, -180.0f, 0.0f, 180.0f, 360.0f, 540.0f };
+    // v4.3.0 fix: intersection sign poles placed on the 1:1 road grid (physics::kOkcRoadCoords)
+    const float (&okcAvenues)[15] = physics::kOkcRoadCoords;
     for (float ax : okcAvenues)
     {
         for (float az : okcAvenues)
@@ -775,7 +776,7 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
                     if (physics::Dist2D({ bx, 0, bz }, gp.devonTowerPos) < 48.0f) continue;
                     if (physics::Dist2D({ bx, 0, bz }, { 0.0f, 0.0f, -204.0f }) < 34.0f) continue;
                     // v4.3.0: Enforce citywide >= 4.5m building-to-road setback against all 1:1 uncompressed OKC streets!
-                    static const float kOkcRoads1to1[15] = { -982.2f,-810.8f,-675.6f,-540.6f,-406.5f,-270.3f,-136.2f,0.0f,134.1f,269.1f,404.3f,539.4f,673.5f,809.7f,980.0f };
+                    const float (&kOkcRoads1to1)[15] = physics::kOkcRoadCoords;
                     constexpr float kMinWallFromRoadCenter = 17.5f; // 13.0m road half-width + 4.5m sidewalk/curb setback
                     bool roadIntrusion = false;
                     for (float rc : kOkcRoads1to1)
@@ -1062,15 +1063,16 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
     }
 
     // v3.0: Slender Realistic OKC Cobra-Head Streetlamps (dark galvanized pole + outreach arm + compact LED luminaire)
-    for (float p = -360.0f; p <= 360.0f; p += 60.0f)
+    for (float p = -540.0f; p <= 540.0f; p += 60.0f)
     {
-        for (float av : { -120.0f, 0.0f, 120.0f })
+        // v4.3.0 fix: lamps line the 1:1 downtown roads, pole on the sidewalk (15.6m from centerline, road half-width 13m)
+        for (float av : { physics::kOkcRoadCoords[6], physics::kOkcRoadCoords[7], physics::kOkcRoadCoords[8] })
         {
-            float ly = physics::GetTerrainHeight(p, av + 10.5f);
-            AddBatchedBox(buckets, StaticMatBucket::LampPole, { p, ly + 3.6f, av + 10.5f }, { 0.16f, 7.2f, 0.16f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::LampPole, { p, ly + 7.15f, av + 9.6f }, { 0.10f, 0.10f, 1.85f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::LampPole, { p, ly + 7.18f, av + 8.65f }, { 0.36f, 0.11f, 0.52f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::LampGlow, { p, ly + 7.10f, av + 8.65f }, { 0.26f, 0.05f, 0.38f }, false);
+            float ly = physics::GetTerrainHeight(p, av + 15.6f);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { p, ly + 3.6f, av + 15.6f }, { 0.16f, 7.2f, 0.16f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { p, ly + 7.15f, av + 14.7f }, { 0.10f, 0.10f, 1.85f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampPole, { p, ly + 7.18f, av + 13.75f }, { 0.36f, 0.11f, 0.52f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::LampGlow, { p, ly + 7.10f, av + 13.75f }, { 0.26f, 0.05f, 0.38f }, false);
         }
     }
 
@@ -1153,11 +1155,12 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
             b.indices.push_back(base+0); b.indices.push_back(base+2); b.indices.push_back(base+1);
             b.indices.push_back(base+0); b.indices.push_back(base+3); b.indices.push_back(base+2);
         };
-        addRoadLabel(-90.8f, 40.0f, 0.0f, 0);   // OMAHA
-        addRoadLabel(-180.2f, -40.0f, 0.0f, 1); // NEBRASKA
-        addRoadLabel(30.0f, 179.4f, 1.5708f, 2); // OKLAHOMA RIVER BLVD
+        // v4.3.0 fix: painted labels centered on the 1:1 road centerlines (physics::kOkcRoadCoords)
+        addRoadLabel(physics::kOkcRoadCoords[6], 40.0f, 0.0f, 0);    // OMAHA (x=-136.2)
+        addRoadLabel(physics::kOkcRoadCoords[5], -40.0f, 0.0f, 1);   // NEBRASKA (x=-270.3)
+        addRoadLabel(30.0f, physics::kOkcRoadCoords[9], 1.5708f, 2); // OKLAHOMA RIVER BLVD (z=269.1)
         addRoadLabel(40.0f, 0.0f, 1.5708f, 3);
-        addRoadLabel(-40.0f, 89.4f, 1.5708f, 4);
+        addRoadLabel(-40.0f, physics::kOkcRoadCoords[8], 1.5708f, 4); // z=134.1
 
         // v3.5.0: Authentic Street-Level Oklahoma City Interstate Shields (I-35, I-40, I-240, US-77),
         // Green OKC Street-Name Signs on weathered galvanized posts, and Oklahoma red-clay soil shoulders.
@@ -1194,34 +1197,39 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
             }
         };
         // Major OKC downtown & Bricktown intersections (strictly on sidewalk corners, x/z offset ±14.2m from road centerline)
+        // v4.3.0 fix: next intersections out from Broadway & Reno on the 1:1 grid (x=-136.2 / +134.1, z=-136.2 / +134.1)
+        constexpr float kSigW_X = physics::kOkcRoadCoords[6], kSigE_X = physics::kOkcRoadCoords[8];
+        constexpr float kSigW = kSigW_X + 14.2f; // -122.0 (east sidewalk corner of the x=-136.2 road)
+        constexpr float kSigE = kSigE_X - 14.2f; // +119.9 (west sidewalk corner of the x=+134.1 road)
         addOkcSignPost(-14.2f,  14.2f, 0.0f,    0.01953f, 0.01953f, 0.22461f, 0.29297f, 1.35f, 1.35f, 3.85f); // I-35 Oklahoma shield
         addOkcSignPost( 14.2f, -14.2f, 1.5708f, 0.23926f, 0.01953f, 0.44434f, 0.29297f, 1.35f, 1.35f, 3.85f); // I-40 Oklahoma shield
         addOkcSignPost(-14.2f, -14.2f, 0.0f,    0.01953f, 0.55208f, 0.48828f, 0.64974f, 2.55f, 0.40f, 3.45f); // N Robinson Ave
         addOkcSignPost( 14.2f,  14.2f, 1.5708f, 0.01953f, 0.44531f, 0.48828f, 0.54297f, 2.55f, 0.40f, 3.45f); // W Reno Ave
-        addOkcSignPost( 75.8f,  14.2f, 0.0f,    0.51172f, 0.44531f, 0.98047f, 0.54297f, 2.55f, 0.40f, 3.45f); // E Sheridan Ave (Bricktown Canal)
-        addOkcSignPost(-75.8f,  14.2f, 0.0f,    0.45898f, 0.01953f, 0.71533f, 0.29297f, 1.45f, 1.16f, 3.85f); // I-240 Oklahoma shield
-        addOkcSignPost(-75.8f, -14.2f, 1.5708f, 0.01953f, 0.33854f, 0.48828f, 0.43620f, 2.55f, 0.40f, 3.45f); // SE 83rd St (WD Distributing)
-        addOkcSignPost( 75.8f, -75.8f, 0.0f,    0.37500f, 0.66667f, 0.62500f, 1.00000f, 1.35f, 1.35f, 3.85f); // US-77 Oklahoma shield
-        addOkcSignPost( 75.8f,  75.8f, 1.5708f, 0.51172f, 0.33854f, 0.98047f, 0.43620f, 2.55f, 0.40f, 3.45f); // S Eastern Ave
-        addOkcSignPost(-75.8f,  75.8f, 0.0f,    0.51172f, 0.55208f, 0.98047f, 0.64974f, 2.55f, 0.40f, 3.45f); // Mickey Mantle Dr
-        addOkcSignPost( 14.2f,  75.8f, 0.0f,    0.71680f, 0.02604f, 0.98047f, 0.29948f, 1.55f, 1.20f, 3.75f); // OKC guide: Oklahoma City / Bricktown / SE 83rd St
+        addOkcSignPost(  kSigE,  14.2f, 0.0f,    0.51172f, 0.44531f, 0.98047f, 0.54297f, 2.55f, 0.40f, 3.45f); // E Sheridan Ave (Bricktown Canal)
+        addOkcSignPost(  kSigW,  14.2f, 0.0f,    0.45898f, 0.01953f, 0.71533f, 0.29297f, 1.45f, 1.16f, 3.85f); // I-240 Oklahoma shield
+        addOkcSignPost(  kSigW, -14.2f, 1.5708f, 0.01953f, 0.33854f, 0.48828f, 0.43620f, 2.55f, 0.40f, 3.45f); // SE 83rd St (WD Distributing)
+        addOkcSignPost(  kSigE,   kSigW, 0.0f,    0.37500f, 0.66667f, 0.62500f, 1.00000f, 1.35f, 1.35f, 3.85f); // US-77 Oklahoma shield
+        addOkcSignPost(  kSigE,   kSigE, 1.5708f, 0.51172f, 0.33854f, 0.98047f, 0.43620f, 2.55f, 0.40f, 3.45f); // S Eastern Ave
+        addOkcSignPost(  kSigW,   kSigE, 0.0f,    0.51172f, 0.55208f, 0.98047f, 0.64974f, 2.55f, 0.40f, 3.45f); // Mickey Mantle Dr
+        addOkcSignPost( 14.2f,   kSigE, 0.0f,    0.71680f, 0.02604f, 0.98047f, 0.29948f, 1.55f, 1.20f, 3.75f); // OKC guide: Oklahoma City / Bricktown / SE 83rd St
 
         // v4.0.0: Synchronized 3-Color OKC Traffic Signals at 12 major intersections (galvanized mast-arm poles at ±13.5m curb corners, 6.2m arm clearance!)
         m_trafficSignals.clear();
         struct SigSeed { float x, z, off; };
+        // v4.3.0 fix: every signal sits on a real 1:1 intersection (physics::kOkcRoadCoords)
         static const SigSeed kOkcTrafficIntersections[12] = {
             {    0.0f,    0.0f, 0.0f }, // Broadway & Reno
-            {  -90.0f,    0.0f, 4.5f }, // Robinson & Reno
-            {   90.0f,    0.0f, 9.0f }, // Oklahoma & Reno (Bricktown)
-            {  -90.0f,  -90.0f, 2.0f }, // Robinson & Sheridan
-            {    0.0f,  -90.0f, 6.5f }, // Broadway & Sheridan
-            {   90.0f,  -90.0f, 11.0f }, // Oklahoma & Sheridan
-            { -360.0f, -180.0f, 3.0f }, // Walker & Main
-            { -450.0f, -360.0f, 7.5f }, // Classen & NW 6th (Devon Tower)
-            {    0.0f, -540.0f, 1.5f }, // Broadway & NW 16th (Auto Alley)
-            {   90.0f,  540.0f, 5.0f }, // Oklahoma & SE 83rd (WD Distributing)
-            { -360.0f,  180.0f, 8.0f }, // Walker & I-40 Service (Scissortail Park)
-            {  180.0f,  -90.0f, 12.5f } // Walnut & Sheridan (Bricktown Canal)
+            {  -136.2f,    0.0f, 4.5f }, // Robinson & Reno
+            {   134.1f,    0.0f, 9.0f }, // Oklahoma & Reno (Bricktown)
+            {  -136.2f,  -136.2f, 2.0f }, // Robinson & Sheridan
+            {    0.0f,  -136.2f, 6.5f }, // Broadway & Sheridan
+            {   134.1f,  -136.2f, 11.0f }, // Oklahoma & Sheridan
+            { -406.5f, -270.3f, 3.0f }, // Walker & Main
+            { -540.6f, -406.5f, 7.5f }, // Classen & NW 6th (Devon Tower)
+            {    0.0f, -540.6f, 1.5f }, // Broadway & NW 16th (Auto Alley)
+            {   134.1f,  539.4f, 5.0f }, // Oklahoma & SE 83rd (WD Distributing)
+            { -406.5f,  269.1f, 8.0f }, // Walker & I-40 Service (Scissortail Park)
+            {  269.1f,  -136.2f, 12.5f } // Walnut & Sheridan (Bricktown Canal)
         };
         for (const auto& sg : kOkcTrafficIntersections)
         {
@@ -1299,12 +1307,12 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
                 b.indices.push_back(base+0); b.indices.push_back(base+2); b.indices.push_back(base+3);
             }
         };
-        addOverheadGantry(  45.0f,  180.0f, false, 0.23926f, 0.01953f, 0.44434f, 0.29297f); // I-40 Oklahoma shield
-        addOverheadGantry(  90.0f,  495.0f, true,  0.01953f, 0.33854f, 0.48828f, 0.43620f); // SE 83rd St
-        addOverheadGantry(-225.0f,  180.0f, false, 0.23926f, 0.01953f, 0.44434f, 0.29297f); // I-40 Oklahoma shield
+        addOverheadGantry(  45.0f,  269.1f, false, 0.23926f, 0.01953f, 0.44434f, 0.29297f); // I-40 Oklahoma shield
+        addOverheadGantry( 134.1f,  495.0f, true,  0.01953f, 0.33854f, 0.48828f, 0.43620f); // SE 83rd St
+        addOverheadGantry(-225.0f,  269.1f, false, 0.23926f, 0.01953f, 0.44434f, 0.29297f); // I-40 Oklahoma shield
         addOverheadGantry(   0.0f, -495.0f, true,  0.37500f, 0.66667f, 0.62500f, 1.00000f); // US-77 Oklahoma shield
-        addOverheadGantry( 225.0f,  -90.0f, false, 0.51172f, 0.44531f, 0.98047f, 0.54297f); // E Sheridan Ave
-        addOverheadGantry(-360.0f, -405.0f, true,  0.01953f, 0.55208f, 0.48828f, 0.64974f); // N Robinson Ave
+        addOverheadGantry( 225.0f, -136.2f, false, 0.51172f, 0.44531f, 0.98047f, 0.54297f); // E Sheridan Ave
+        addOverheadGantry(-406.5f, -405.0f, true,  0.01953f, 0.55208f, 0.48828f, 0.64974f); // N Robinson Ave
 
         // Authentic Oklahoma red-clay soil shoulders & park beds along outer road verges
         for (float rx : { -198.0f, -108.0f, 108.0f, 198.0f })
@@ -1343,16 +1351,18 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
     // River & Bricktown Canal + bridges, and 2,400+ lush trees & shrub clusters!
     // =========================================================================
     {
-        static const float kOkcRoads[15] = {
-            -654.8f,-540.5f,-450.4f,-360.4f,-271.0f,-180.2f,-90.8f,
-            0.0f,89.4f,179.4f,269.5f,359.6f,449.0f,539.8f,653.3f
-        };
+        // v4.3.0 fix: single source of truth = physics::kOkcRoadCoords (1:1 uncompressed OKC grid)
+        const float (&kOkcRoads)[15] = physics::kOkcRoadCoords;
+        constexpr float kRiverZ = physics::kOklahomaRiverZ;
         auto nearAnyRoad = [&](float px, float pz, float pad) -> bool {
             for (int i = 0; i < 15; ++i)
             {
                 if (std::fabs(px - kOkcRoads[i]) < pad || std::fabs(pz - kOkcRoads[i]) < pad) return true;
             }
             if (std::fabs(pz - 125.0f) < pad + 4.0f) return true; // I-40 corridor
+            if (std::fabs(pz - physics::kOklahomaRiverZ) < physics::kOklahomaRiverHalfW + 2.0f) return true; // Oklahoma River
+            if (std::fabs(px - physics::kBricktownCanalX) < physics::kBricktownCanalHalfW + 4.0f &&
+                std::fabs(pz - physics::kBricktownCanalZ) < physics::kBricktownCanalHalfLen + 2.0f) return true; // Bricktown Canal
             return false;
         };
         auto insideAnyBuilding = [&](float px, float pz, float pad) -> bool {
@@ -1365,25 +1375,27 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
             return false;
         };
 
-        // 1) Oklahoma River (z=268, width=36m) + Bricktown Canal + Concrete Bridges
+        // 1) Oklahoma River (mid-block, width=34m) + Bricktown Canal + Concrete Bridges
         {
-            float riverY = physics::GetTerrainHeight(0.0f, 268.0f) - 0.18f;
-            AddBatchedBox(buckets, StaticMatBucket::Water, { 0.0f, riverY, 268.0f }, { 1420.0f, 0.35f, 34.0f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::Concrete, { 0.0f, riverY + 0.22f, 250.0f }, { 1420.0f, 0.45f, 2.6f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::Concrete, { 0.0f, riverY + 0.22f, 286.0f }, { 1420.0f, 0.45f, 2.6f }, false);
-            // Bricktown Canal running N-S east of downtown
-            float canalY = physics::GetTerrainHeight(134.0f, 10.0f) - 0.14f;
-            AddBatchedBox(buckets, StaticMatBucket::Water, { 134.0f, canalY, 10.0f }, { 12.0f, 0.30f, 175.0f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::BrickPaver, { 126.2f, canalY + 0.24f, 10.0f }, { 3.6f, 0.38f, 178.0f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::BrickPaver, { 141.8f, canalY + 0.24f, 10.0f }, { 3.6f, 0.38f, 178.0f }, false);
+            constexpr float kCanalX = physics::kBricktownCanalX, kCanalZ = physics::kBricktownCanalZ;
+            constexpr float kCanalLen = physics::kBricktownCanalHalfLen * 2.0f;
+            float riverY = physics::GetTerrainHeight(0.0f, kRiverZ) - 0.18f;
+            AddBatchedBox(buckets, StaticMatBucket::Water, { 0.0f, riverY, kRiverZ }, { 1420.0f, 0.35f, physics::kOklahomaRiverHalfW * 2.0f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::Concrete, { 0.0f, riverY + 0.22f, kRiverZ - 18.0f }, { 1420.0f, 0.45f, 2.6f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::Concrete, { 0.0f, riverY + 0.22f, kRiverZ + 18.0f }, { 1420.0f, 0.45f, 2.6f }, false);
+            // Bricktown Canal running N-S, mid-block between the x=0 and x=134.1 1:1 roads
+            float canalY = physics::GetTerrainHeight(kCanalX, kCanalZ) - 0.14f;
+            AddBatchedBox(buckets, StaticMatBucket::Water, { kCanalX, canalY, kCanalZ }, { physics::kBricktownCanalHalfW * 2.0f, 0.30f, kCanalLen }, false);
+            AddBatchedBox(buckets, StaticMatBucket::BrickPaver, { kCanalX - 7.8f, canalY + 0.24f, kCanalZ }, { 3.6f, 0.38f, kCanalLen + 3.0f }, false);
+            AddBatchedBox(buckets, StaticMatBucket::BrickPaver, { kCanalX + 7.8f, canalY + 0.24f, kCanalZ }, { 3.6f, 0.38f, kCanalLen + 3.0f }, false);
             // Concrete road bridges over Oklahoma River at every N-S arterial
             for (int i = 0; i < 15; ++i)
             {
                 float rx = kOkcRoads[i];
-                float by = physics::GetTerrainHeight(rx, 268.0f) + 0.25f;
-                AddBatchedBox(buckets, StaticMatBucket::Asphalt, { rx, by, 268.0f }, { 16.0f, 0.45f, 40.0f }, false);
-                AddBatchedBox(buckets, StaticMatBucket::Concrete, { rx - 8.8f, by + 0.55f, 268.0f }, { 1.2f, 1.15f, 40.0f }, false);
-                AddBatchedBox(buckets, StaticMatBucket::Concrete, { rx + 8.8f, by + 0.55f, 268.0f }, { 1.2f, 1.15f, 40.0f }, false);
+                float by = physics::GetTerrainHeight(rx, kRiverZ) + 0.25f;
+                AddBatchedBox(buckets, StaticMatBucket::Asphalt, { rx, by, kRiverZ }, { 16.0f, 0.45f, 40.0f }, false);
+                AddBatchedBox(buckets, StaticMatBucket::Concrete, { rx - 8.8f, by + 0.55f, kRiverZ }, { 1.2f, 1.15f, 40.0f }, false);
+                AddBatchedBox(buckets, StaticMatBucket::Concrete, { rx + 8.8f, by + 0.55f, kRiverZ }, { 1.2f, 1.15f, 40.0f }, false);
             }
         }
 
@@ -1392,17 +1404,18 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
         {
             for (int iz = 0; iz < 14; ++iz)
             {
-                float x0 = kOkcRoads[ix] + 10.2f;
-                float x1 = kOkcRoads[ix + 1] - 10.2f;
-                float z0 = kOkcRoads[iz] + 10.2f;
-                float z1 = kOkcRoads[iz + 1] - 10.2f;
+                float x0 = kOkcRoads[ix] + physics::kSidewalkOuterHalf;
+                float x1 = kOkcRoads[ix + 1] - physics::kSidewalkOuterHalf;
+                float z0 = kOkcRoads[iz] + physics::kSidewalkOuterHalf;
+                float z1 = kOkcRoads[iz + 1] - physics::kSidewalkOuterHalf;
                 float bw = x1 - x0;
                 float bd = z1 - z0;
                 if (bw < 22.0f || bd < 22.0f) continue;
                 float cx = 0.5f * (x0 + x1);
                 float cz = 0.5f * (z0 + z1);
                 if (std::fabs(cz - 125.0f) < 28.0f) continue; // I-40
-                if (std::fabs(cz - 268.0f) < 28.0f) continue; // Oklahoma River
+                if (std::fabs(cz - kRiverZ) < 28.0f) continue; // Oklahoma River
+                if (std::fabs(cx - physics::kBricktownCanalX) < 16.0f && std::fabs(cz - physics::kBricktownCanalZ) < physics::kBricktownCanalHalfLen + 16.0f) continue; // Bricktown Canal
                 if (physics::Dist2D({ cx, 0, cz }, gp.arenaCenter) < gp.arenaRadius + 24.0f) continue;
                 // Keep Myriad Gardens (-45,45) and Scissortail Park (-195,140) lush grass parks!
                 bool isPark = (physics::Dist2D({ cx, 0, cz }, { -45.0f, 0, 45.0f }) < 58.0f) ||
@@ -1484,13 +1497,13 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
         for (int r = 0; r < 15; ++r)
         {
             float roadPos = kOkcRoads[r];
-            for (float along = -640.0f; along <= 640.0f; along += 28.0f)
+            for (float along = -980.0f; along <= 980.0f; along += 28.0f)
             {
                 for (int side = -1; side <= 1; side += 2)
                 {
-                    float tx = roadPos + side * 12.6f;
+                    float tx = roadPos + side * 15.6f; // sidewalk center (road half-width 13.0m)
                     float tz = along + (nextRand() - 0.5f) * 4.5f;
-                    if (!nearAnyRoad(tx, tz, 10.6f) && !insideAnyBuilding(tx, tz, 2.6f) && std::fabs(tz - 268.0f) > 20.0f)
+                    if (!nearAnyRoad(tx, tz, physics::kRoadHalfWidth) && !insideAnyBuilding(tx, tz, 2.6f) && std::fabs(tz - kRiverZ) > 20.0f)
                     {
                         float gy = physics::GetTerrainHeight(tx, tz);
                         float sc = 0.88f + nextRand() * 0.52f;
@@ -1499,8 +1512,8 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
                         denseTreesPlaced++;
                     }
                     float tx2 = along + (nextRand() - 0.5f) * 4.5f;
-                    float tz2 = roadPos + side * 12.6f;
-                    if (!nearAnyRoad(tx2, tz2, 10.6f) && !insideAnyBuilding(tx2, tz2, 2.6f) && std::fabs(tz2 - 268.0f) > 20.0f)
+                    float tz2 = roadPos + side * 15.6f; // sidewalk center (road half-width 13.0m)
+                    if (!nearAnyRoad(tx2, tz2, physics::kRoadHalfWidth) && !insideAnyBuilding(tx2, tz2, 2.6f) && std::fabs(tz2 - kRiverZ) > 20.0f)
                     {
                         float gy = physics::GetTerrainHeight(tx2, tz2);
                         float sc = 0.86f + nextRand() * 0.50f;
@@ -1512,17 +1525,17 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
             }
         }
         // B. Dense real CC0 3D trees & bushes filling yards, Scissortail Park, Myriad Botanical Gardens & Oklahoma River banks
-        for (float gx = -645.0f; gx <= 645.0f; gx += 26.0f)
+        for (float gx = -975.0f; gx <= 975.0f; gx += 26.0f)
         {
-            for (float gz = -645.0f; gz <= 645.0f; gz += 26.0f)
+            for (float gz = -975.0f; gz <= 975.0f; gz += 26.0f)
             {
                 float tx = gx + (nextRand() - 0.5f) * 14.0f;
                 float tz = gz + (nextRand() - 0.5f) * 14.0f;
-                if (nearAnyRoad(tx, tz, 11.8f)) continue;
+                if (nearAnyRoad(tx, tz, physics::kRoadHalfWidth)) continue;
                 if (insideAnyBuilding(tx, tz, 2.8f)) continue;
-                if (std::fabs(tz - 268.0f) < 19.0f) continue;
+                if (std::fabs(tz - kRiverZ) < 19.0f) continue;
                 if (physics::Dist2D({ tx, 0, tz }, gp.arenaCenter) < gp.arenaRadius + 16.0f) continue;
-                bool isParkOrBank = (std::fabs(tz - 268.0f) < 38.0f) ||
+                bool isParkOrBank = (std::fabs(tz - kRiverZ) < 38.0f) ||
                                     (physics::Dist2D({ tx, 0, tz }, { -45.0f, 0, 45.0f }) < 64.0f) ||
                                     (physics::Dist2D({ tx, 0, tz }, { -195.0f, 0, 140.0f }) < 74.0f);
                 if (!isParkOrBank && nextRand() > 0.65f) continue;

@@ -9,10 +9,7 @@
 
 namespace {
 // v4.3.0: True 1:1 uncompressed Oklahoma City road grid (15 N-S & 15 E-W streets, ~135m real OKC blocks)
-static constexpr float kOkcRoads1to1[15] = {
-    -982.2f, -810.8f, -675.6f, -540.6f, -406.5f, -270.3f, -136.2f, 0.0f,
-     134.1f,  269.1f,  404.3f,  539.4f,  673.5f,  809.7f,  980.0f
-};
+static constexpr const float (&kOkcRoads1to1)[15] = physics::kOkcRoadCoords;
 static bool IsOnPavedRoadOrLot(float x, float z)
 {
     for (float r : kOkcRoads1to1)
@@ -470,10 +467,7 @@ void GameplayState::InitVehicles()
     // v4.1.0: Additional parked cars lining the 19 downtown/commercial asphalt parking lots & curbs
     // (strictly >36m from initial player spawn so cars never pop in right in front of players!)
     {
-        static const float kLotRoads[15] = {
-            -982.2f,-810.8f,-675.6f,-540.6f,-406.5f,-270.3f,-136.2f,
-            0.0f,134.1f,269.1f,404.3f,539.4f,673.5f,809.7f,980.0f
-        };
+        const float (&kLotRoads)[15] = physics::kOkcRoadCoords;
         static const VehicleKind kLotKinds[10] = {
             VehicleKind::Sedan, VehicleKind::SUV, VehicleKind::PickupTruck, VehicleKind::Hatchback,
             VehicleKind::MuscleCar, VehicleKind::StreetCoupe, VehicleKind::Minivan,
@@ -484,12 +478,12 @@ void GameplayState::InitVehicles()
         {
             for (int iz = 0; iz < 14; ++iz)
             {
-                float x0 = kLotRoads[ix] + 10.2f, x1 = kLotRoads[ix + 1] - 10.2f;
-                float z0 = kLotRoads[iz] + 10.2f, z1 = kLotRoads[iz + 1] - 10.2f;
+                float x0 = kLotRoads[ix] + physics::kSidewalkOuterHalf, x1 = kLotRoads[ix + 1] - physics::kSidewalkOuterHalf;
+                float z0 = kLotRoads[iz] + physics::kSidewalkOuterHalf, z1 = kLotRoads[iz + 1] - physics::kSidewalkOuterHalf;
                 float bw = x1 - x0, bd = z1 - z0;
                 if (bw <= 44.0f || bd <= 44.0f) continue;
                 float cx = 0.5f * (x0 + x1), cz = 0.5f * (z0 + z1);
-                if (std::fabs(cz - 125.0f) < 28.0f || std::fabs(cz - 268.0f) < 28.0f) continue;
+                if (std::fabs(cz - 125.0f) < 28.0f || std::fabs(cz - physics::kOklahomaRiverZ) < 28.0f) continue;
                 if (((ix + iz) & 1) != 0) continue;
                 if (std::hypot(cx + 140.0f, cz + 110.0f) >= 320.0f) continue;
                 float lotW = bw * 0.42f, lotD = bd * 0.36f;
@@ -758,6 +752,17 @@ bool GameplayState::GetWaterSurfaceY(float x, float z, float& outWaterY) const
     // 3. Scissortail Park Pond
     if (std::fabs(x - (scissortailPos.x - 18.0f)) <= 15.5f && std::fabs(z - (scissortailPos.z - 12.0f)) <= 9.5f)
     { outWaterY = 0.12f; return true; }
+    // 4. Oklahoma River (E-W mid-block corridor, bridges carry the N-S 1:1 roads across)
+    if (std::fabs(x) <= 710.0f && std::fabs(z - physics::kOklahomaRiverZ) <= physics::kOklahomaRiverHalfW)
+    {
+        bool onBridge = false;
+        for (float rc : physics::kOkcRoadCoords) if (std::fabs(x - rc) <= 8.0f) { onBridge = true; break; }
+        if (!onBridge) { outWaterY = physics::GetTerrainHeight(x, z) - 0.18f; return true; }
+    }
+    // 5. Bricktown density canal (N-S mid-block corridor)
+    if (std::fabs(x - physics::kBricktownCanalX) <= physics::kBricktownCanalHalfW &&
+        std::fabs(z - physics::kBricktownCanalZ) <= physics::kBricktownCanalHalfLen)
+    { outWaterY = physics::GetTerrainHeight(x, z) - 0.14f; return true; }
     return false;
 }
 
@@ -1125,20 +1130,20 @@ static const XMFLOAT2 kOkcHiddenEggSpots[kNumHiddenEggSpots] = {
     // v3.1.0 audit fix: every spot verified >= 4 m from all 402 okc_layout.json building footprints
     // and >= 16 m from every one of the 15 road centerlines (road width 26 m), and outside water.
     {  -328.0f,  -164.0f }, {  -287.0f,  -287.0f }, {  -344.0f,  -308.0f }, {  -244.0f,  -118.0f },
-    {  -138.0f,  -245.0f }, {   -73.0f,  -152.0f }, {  -217.0f,   -61.0f }, {  -335.0f,   -42.0f },
-    {  -154.0f,   -74.0f }, {   -74.0f,  -296.0f }, {  -255.0f,  -214.0f }, {  -418.0f,  -224.0f },
+    {  -152.8f,  -242.4f }, {   -73.5f,  -152.9f }, {  -217.0f,   -61.0f }, {  -335.0f,   -42.0f },
+    {  -154.0f,   -74.0f }, {   -74.0f,  -296.0f }, {  -253.2f,  -214.8f }, {  -423.0f,  -223.6f },
     {   292.0f,   -62.0f }, {   253.0f,  -160.0f }, {   286.0f,    73.0f }, {   225.0f,   -26.0f },
-    {   342.0f,  -121.0f }, {   378.0f,   -46.0f }, {   342.0f,    59.0f }, {   242.0f,  -228.0f },
+    {   340.6f,  -119.6f }, {   378.0f,   -46.0f }, {   340.6f,    57.6f }, {   242.0f,  -228.0f },
     {   343.0f,  -251.0f }, {   424.0f,    26.0f }, {   286.0f,  -114.0f }, {   336.0f,   112.0f },
-    {  -154.0f,   249.0f }, {  -407.0f,    23.0f }, {  -316.0f,   318.0f }, {   -72.0f,   294.0f },
-    {  -234.0f,   218.0f }, {  -114.0f,   200.0f }, {  -255.0f,   286.0f }, {   -62.0f,   227.0f },
+    {  -154.0f,   249.0f }, {  -423.0f,    23.7f }, {  -313.0f,   328.6f }, {   -72.0f,   294.0f },
+    {  -234.0f,   218.0f }, {  -115.3f,   204.8f }, {  -253.6f,   287.4f }, {   -56.2f,   225.5f },
     {  -340.0f,   158.0f }, {  -200.0f,   339.0f }, {  -212.0f,   112.0f }, {  -292.0f,   106.0f },
-    {   118.0f,   114.0f }, {    42.0f,   122.0f }, {   -58.0f,   122.0f }, {   208.0f,   118.0f },
-    {  -386.0f,   114.0f }, {   312.0f,   112.0f }, {    38.0f,  -432.0f }, {   108.0f,  -396.0f },
-    {  -255.0f,  -377.0f }, {   -44.0f,  -468.0f }, {   142.0f,  -334.0f }, {  -134.0f,  -382.0f },
+    {   118.0f,   114.0f }, {    43.7f,   117.3f }, {   -56.3f,   117.3f }, {   208.0f,   118.0f },
+    {  -386.0f,   114.0f }, {   312.0f,   112.0f }, {    38.0f,  -432.0f }, {   108.4f,  -390.0f },
+    {  -253.2f,  -377.8f }, {   -48.6f,  -469.9f }, {   150.7f,  -336.2f }, {  -119.1f,  -383.5f },
     {  -320.0f,  -434.0f }, {    48.0f,  -518.0f }, {   242.0f,  -318.0f }, {   -74.0f,  -512.0f },
-    {   160.0f,  -467.0f }, {  -434.0f,  -380.0f }, {   236.0f,   252.0f }, {    72.0f,   401.0f },
-    {   161.0f,   433.0f }, {   392.0f,   200.0f }, {   -28.0f,   384.0f }, {   109.0f,   340.0f },
+    {   160.0f,  -467.0f }, {  -434.0f,  -380.0f }, {   236.0f,   252.0f }, {    68.5f,   387.5f },
+    {   161.0f,   433.0f }, {   387.5f,   205.3f }, {   -28.0f,   384.0f }, {   109.0f,   340.0f },
     {  -107.0f,   433.0f }, {   218.0f,   380.0f }, {   309.0f,   286.0f }, {    24.0f,   465.0f },
 };
 
@@ -1916,8 +1921,7 @@ void GameplayState::EnsureEggsOutsideColliders(const std::vector<AABB>& collider
     // width 26 m -> half-width 13 m) with >= 16 m clearance from each centerline, outside every
     // building collider (>= 4 m), and out of water. Pushing off one road can land on a crossing
     // road or inside a building, so iterate until stable.
-    static const float kRoads[15] = { -654.8f, -540.5f, -450.4f, -360.4f, -271.0f, -180.2f, -90.8f, 0.0f,
-                                      89.4f, 179.4f, 269.5f, 359.6f, 449.0f, 539.8f, 653.3f };
+    const float (&kRoads)[15] = physics::kOkcRoadCoords; // v4.3.0 fix: 1:1 road grid (single source of truth)
     constexpr float kEggRoadClear = 16.0f;
     constexpr float kEggBuildingClear = 4.0f;
     auto pushOffRoads = [&](XMFLOAT3& p) {
@@ -2317,29 +2321,29 @@ void GameplayState::InitPedestrians()
         { "Russell Westbrook", "Russell Westbrook: 'Why Not?! Triple-double energy all over OKC!'",
           -36.0f, 36.0f, 16.0f, 0, {0.46f,0.30f,0.20f,1}, {0.07f,0.06f,0.06f,1}, {0.92f,0.36f,0.10f,1}, {0.12f,0.22f,0.44f,1}, {0.92f,0.92f,0.94f,1} },
         { "Blake Shelton", "Blake Shelton: 'Welcome to Oklahoma, y'all! Grab a cold one in Bricktown!'",
-          223.0f, -68.0f, 4.0f, 3, {0.90f,0.73f,0.60f,1}, {0.26f,0.20f,0.15f,1}, {0.28f,0.36f,0.22f,1}, {0.18f,0.28f,0.44f,1}, {0.32f,0.20f,0.12f,1} },
+          207.3f, -71.0f, 4.0f, 3, {0.90f,0.73f,0.60f,1}, {0.26f,0.20f,0.15f,1}, {0.28f,0.36f,0.22f,1}, {0.18f,0.28f,0.44f,1}, {0.32f,0.20f,0.12f,1} },
         { "Garth Brooks", "Garth Brooks: 'I got friends in low places... and a T-Rex on Main St!'",
-          48.0f, -149.0f, 10.0f, 3, {0.91f,0.74f,0.61f,1}, {0.22f,0.16f,0.12f,1}, {0.14f,0.14f,0.16f,1}, {0.16f,0.24f,0.38f,1}, {0.24f,0.16f,0.10f,1} },
+          45.8f, -159.8f, 10.0f, 3, {0.91f,0.74f,0.61f,1}, {0.22f,0.16f,0.12f,1}, {0.14f,0.14f,0.16f,1}, {0.16f,0.24f,0.38f,1}, {0.24f,0.16f,0.10f,1} },
         { "Reba McEntire", "Reba McEntire: 'Fancy meeting you here in Myriad Gardens, sugar!'",
-          -290.0f, -150.0f, 3.0f, 0, {0.94f,0.79f,0.68f,1}, {0.72f,0.22f,0.10f,1}, {0.58f,0.12f,0.22f,1}, {0.14f,0.14f,0.18f,1}, {0.28f,0.16f,0.12f,1} },
+          -290.6f, -152.9f, 3.0f, 0, {0.94f,0.79f,0.68f,1}, {0.72f,0.22f,0.10f,1}, {0.58f,0.12f,0.22f,1}, {0.14f,0.14f,0.18f,1}, {0.28f,0.16f,0.12f,1} },
         { "Snoop Dogg", "Snoop Dogg: 'Fo shizzle! Cruisin' Bricktown Canal with a chill Brachiosaurus!'",
-          236.0f, -66.0f, 4.0f, 2, {0.42f,0.27f,0.18f,1}, {0.06f,0.06f,0.06f,1}, {0.12f,0.36f,0.78f,1}, {0.12f,0.36f,0.78f,1}, {0.92f,0.82f,0.22f,1} },
+          245.0f, -66.0f, 4.0f, 2, {0.42f,0.27f,0.18f,1}, {0.06f,0.06f,0.06f,1}, {0.12f,0.36f,0.78f,1}, {0.12f,0.36f,0.78f,1}, {0.92f,0.82f,0.22f,1} },
         { "Eminem", "Eminem: 'Snap back to reality — oh, there goes a Velociraptor!'",
-          26.0f, -386.0f, 12.0f, 1, {0.94f,0.80f,0.69f,1}, {0.18f,0.14f,0.10f,1}, {0.18f,0.19f,0.22f,1}, {0.16f,0.17f,0.20f,1}, {0.88f,0.88f,0.90f,1} },
+          26.2f, -381.0f, 12.0f, 1, {0.94f,0.80f,0.69f,1}, {0.18f,0.14f,0.10f,1}, {0.18f,0.19f,0.22f,1}, {0.16f,0.17f,0.20f,1}, {0.88f,0.88f,0.90f,1} },
         { "Post Malone", "Post Malone: 'Whoa, that dino is sick! Let's grab tacos in Bricktown!'",
-          218.0f, -70.0f, 3.0f, 3, {0.92f,0.77f,0.65f,1}, {0.22f,0.16f,0.11f,1}, {0.78f,0.70f,0.56f,1}, {0.20f,0.28f,0.42f,1}, {0.36f,0.24f,0.14f,1} },
+          208.2f, -71.9f, 3.0f, 3, {0.92f,0.77f,0.65f,1}, {0.22f,0.16f,0.11f,1}, {0.78f,0.70f,0.56f,1}, {0.20f,0.28f,0.42f,1}, {0.36f,0.24f,0.14f,1} },
         { "Taylor Swift", "Taylor Swift: 'Are you ready for it? OKC's wildest Dino Era!'",
-          -212.0f, 148.0f, 18.0f, 0, {0.95f,0.82f,0.72f,1}, {0.86f,0.74f,0.44f,1}, {0.16f,0.22f,0.52f,1}, {0.16f,0.22f,0.52f,1}, {0.85f,0.85f,0.88f,1} },
+          -219.5f, 222.6f, 18.0f, 0, {0.95f,0.82f,0.72f,1}, {0.86f,0.74f,0.44f,1}, {0.16f,0.22f,0.52f,1}, {0.16f,0.22f,0.52f,1}, {0.85f,0.85f,0.88f,1} },
         { "Dwayne The Rock Johnson", "The Rock: 'Can you smell what OKC is cookin'?! Stay swole!'",
-          -24.0f, -148.0f, 10.0f, 0, {0.74f,0.54f,0.40f,1}, {0.10f,0.09f,0.08f,1}, {0.12f,0.13f,0.15f,1}, {0.18f,0.22f,0.28f,1}, {0.14f,0.14f,0.16f,1} },
+          -25.5f, -159.9f, 10.0f, 0, {0.74f,0.54f,0.40f,1}, {0.10f,0.09f,0.08f,1}, {0.12f,0.13f,0.15f,1}, {0.18f,0.22f,0.28f,1}, {0.14f,0.14f,0.16f,1} },
         { "Keanu Reeves", "Keanu Reeves: 'Whoa... you're breathtaking! And so is that Stegosaurus.'",
-          -141.0f, -247.0f, 4.0f, 0, {0.90f,0.74f,0.62f,1}, {0.09f,0.08f,0.08f,1}, {0.10f,0.10f,0.12f,1}, {0.10f,0.10f,0.12f,1}, {0.08f,0.08f,0.10f,1} },
+          -153.9f, -248.5f, 4.0f, 0, {0.90f,0.74f,0.62f,1}, {0.09f,0.08f,0.08f,1}, {0.10f,0.10f,0.12f,1}, {0.10f,0.10f,0.12f,1}, {0.08f,0.08f,0.10f,1} },
         { "Willie Nelson", "Willie Nelson: 'On the road again — right through Oklahoma City!'",
           -297.0f, -158.0f, 8.0f, 3, {0.88f,0.70f,0.57f,1}, {0.74f,0.72f,0.68f,1}, {0.24f,0.36f,0.54f,1}, {0.18f,0.26f,0.40f,1}, {0.32f,0.22f,0.14f,1} },
         { "Dolly Parton", "Dolly Parton: 'Working 9 to 5 and taming dinosaurs in Oklahoma!'",
-          -154.0f, 152.0f, 12.0f, 0, {0.95f,0.82f,0.72f,1}, {0.92f,0.82f,0.52f,1}, {0.88f,0.34f,0.58f,1}, {0.92f,0.90f,0.92f,1}, {0.90f,0.88f,0.90f,1} },
+          -110.2f, 108.1f, 12.0f, 0, {0.95f,0.82f,0.72f,1}, {0.92f,0.82f,0.52f,1}, {0.88f,0.34f,0.58f,1}, {0.92f,0.90f,0.92f,1}, {0.90f,0.88f,0.90f,1} },
         { "Travis Kelce", "Travis Kelce: 'Alright nah! Shoutout to WD Distributing in South OKC!'",
-          63.0f, 383.0f, 10.0f, 1, {0.90f,0.73f,0.60f,1}, {0.24f,0.18f,0.12f,1}, {0.80f,0.12f,0.14f,1}, {0.16f,0.18f,0.24f,1}, {0.92f,0.82f,0.18f,1} },
+          64.6f, 380.5f, 10.0f, 1, {0.90f,0.73f,0.60f,1}, {0.24f,0.18f,0.12f,1}, {0.80f,0.12f,0.14f,1}, {0.16f,0.18f,0.24f,1}, {0.92f,0.82f,0.18f,1} },
     };
     for (size_t ci = 0; ci < std::size(kCelebs); ++ci)
     {
@@ -3255,9 +3259,10 @@ void GameplayState::UpdateWorldGameplay(
         for (const auto& pu : policeUnits) if (pu.isPatrolling) ++patrolCount;
         if (patrolCount < 6 && static_cast<int>(policeUnits.size()) < cfg.policeMaxUnits * 2)
         {
+            // v4.3.0 fix: patrol cruisers spawn on 1:1 road centerlines (physics::kOkcRoadCoords)
             static const XMFLOAT3 kPatrolSpawns[6] = {
-                {    0.0f, 0.0f, -180.0f }, {  180.0f, 0.0f,    0.0f }, { -180.0f, 0.0f,  180.0f },
-                {  -90.0f, 0.0f, -360.0f }, {   90.0f, 0.0f,  180.0f }, {    0.0f, 0.0f, -720.0f }
+                {    0.0f, 0.0f, -270.3f }, {  269.1f, 0.0f,    0.0f }, { -270.3f, 0.0f,  269.1f },
+                { -136.2f, 0.0f, -406.5f }, {  134.1f, 0.0f,  269.1f }, {    0.0f, 0.0f, -810.8f }
             };
             PoliceUnit pu;
             pu.isPatrolling = true; pu.targetPlayerIdx = -1;
@@ -3318,7 +3323,10 @@ void GameplayState::UpdateWorldGameplay(
             pu.aimTimer = 1.1f;
             pu.burstLeft = 2;
             // Exact 15 real OKC arterial road coordinates matching CityWorld & okc_layout.json
-            static const float kRoadCoords[15] = { -654.8f, -540.5f, -450.4f, -360.4f, -271.0f, -180.2f, -90.8f, 0.0f, 89.4f, 179.4f, 269.5f, 359.6f, 449.0f, 539.8f, 653.3f };
+            static const float kRoadCoords[15] = { // v4.3.0 fix: 1:1 road grid == physics::kOkcRoadCoords
+                physics::kOkcRoadCoords[0], physics::kOkcRoadCoords[1], physics::kOkcRoadCoords[2], physics::kOkcRoadCoords[3], physics::kOkcRoadCoords[4],
+                physics::kOkcRoadCoords[5], physics::kOkcRoadCoords[6], physics::kOkcRoadCoords[7], physics::kOkcRoadCoords[8], physics::kOkcRoadCoords[9],
+                physics::kOkcRoadCoords[10], physics::kOkcRoadCoords[11], physics::kOkcRoadCoords[12], physics::kOkcRoadCoords[13], physics::kOkcRoadCoords[14] };
             // v4.1.0: Grounded road-only police spawning: >=48m from ALL players, y=groundY, verified clear of buildings, vehicles & other police
             float sx = 0.0f, sz = 0.0f;
             float spawnRad = pu.isCruiser ? 2.4f : 0.85f;
@@ -3327,8 +3335,8 @@ void GameplayState::UpdateWorldGameplay(
             {
                 float ang = static_cast<float>(existing + attempt) * 0.5236f + totalTime * 0.25f;
                 float dist = 75.0f + static_cast<float>(((existing + attempt) * 19) % 55); // 75..130m away on road
-                float cx = std::clamp(p.pos.x + std::cos(ang) * dist, -640.0f, 640.0f);
-                float cz = std::clamp(p.pos.z + std::sin(ang) * dist, -640.0f, 640.0f);
+                float cx = std::clamp(p.pos.x + std::cos(ang) * dist, -1000.0f, 1000.0f);
+                float cz = std::clamp(p.pos.z + std::sin(ang) * dist, -1000.0f, 1000.0f);
                 if (((existing + attempt) & 1) == 0)
                 {
                     float bestR = kRoadCoords[0];
@@ -3341,8 +3349,8 @@ void GameplayState::UpdateWorldGameplay(
                     for (float r : kRoadCoords) if (std::fabs(r - cz) < std::fabs(bestR - cz)) bestR = r;
                     cz = bestR + 4.0f;
                 }
-                if (std::fabs(cz - 268.0f) < 22.0f) continue; // Keep clear of Oklahoma River water
-                if (std::fabs(cx - 134.0f) < 9.0f && std::fabs(cz - 10.0f) < 92.0f) continue; // Keep clear of Bricktown Canal water
+                if (std::fabs(cz - physics::kOklahomaRiverZ) < 22.0f) continue; // Keep clear of Oklahoma River water
+                if (std::fabs(cx - physics::kBricktownCanalX) < 10.0f && std::fabs(cz - physics::kBricktownCanalZ) < physics::kBricktownCanalHalfLen + 5.0f) continue; // Keep clear of Bricktown Canal water
                 bool tooClose = false;
                 for (int opi = 0; opi < activePlayers; ++opi)
                     if (physics::Dist2D({ cx, 0.0f, cz }, players[opi].pos) < 48.0f) { tooClose = true; break; }
@@ -3376,8 +3384,8 @@ void GameplayState::UpdateWorldGameplay(
             for (int opi = 0; opi < activePlayers; ++opi)
                 if (physics::Dist2D(pu.pos, players[opi].pos) < 48.0f) { postTooClose = true; break; }
             if (postTooClose) continue; // Re-verified >=48m after AABB pushout!
-            if (std::fabs(pu.pos.z - 268.0f) < 22.0f) continue; // Re-verified clear of Oklahoma River after AABB pushout!
-            if (std::fabs(pu.pos.x - 134.0f) < 9.0f && std::fabs(pu.pos.z - 10.0f) < 92.0f) continue; // Re-verified clear of Bricktown Canal after AABB pushout!
+            if (std::fabs(pu.pos.z - physics::kOklahomaRiverZ) < 22.0f) continue; // Re-verified clear of Oklahoma River after AABB pushout!
+            if (std::fabs(pu.pos.x - physics::kBricktownCanalX) < 10.0f && std::fabs(pu.pos.z - physics::kBricktownCanalZ) < physics::kBricktownCanalHalfLen + 5.0f) continue; // Re-verified clear of Bricktown Canal after AABB pushout!
             pu.pos.y = physics::GetTerrainHeight(pu.pos.x, pu.pos.z);
             pu.hp = pu.isCruiser ? 150.0f : 80.0f;
             pu.sirenPhase = existing * 1.7f;
@@ -5004,7 +5012,7 @@ void GameplayState::HandleMenuInput(
     float& inOutDaySpeed)
 {
     if (in.btnB || (p.menu == MenuMode::Pause && in.btnMenu) ||
-        (p.menu == MenuMode::WorldMap && (in.btnView || in.dpadLeft)))
+        (p.menu == MenuMode::WorldMap && in.btnView)) // v4.3.0 fix: D-Pad Left pans the map cursor instead of closing the map
     {
         if (p.menu == MenuMode::Trade) { CancelTrade(audio); return; }
         newGameConfirmArmed = false;
@@ -5238,7 +5246,7 @@ void GameplayState::HandleMenuInput(
         if (in.btnY) { p.worldMapFullScreen = !p.worldMapFullScreen; audio.Play(SfxId::UiClick, 0.55f, 1.15f); }
         float dtApprox = 1.0f / 60.0f;
         float panSpeed = (620.0f / std::max(0.5f, p.mapZoom)) * dtApprox;
-        float dxIn = in.moveX + (in.dpadRight ? 0.85f : 0.0f);
+        float dxIn = in.moveX + (in.dpadRight ? 0.85f : 0.0f) - (in.dpadLeft ? 0.85f : 0.0f);
         float dzIn = in.moveZ + (in.dpadDown ? 0.85f : 0.0f) - (in.dpadUp ? 0.85f : 0.0f);
         p.mapPanX = std::clamp(p.mapPanX + dxIn * panSpeed, -1100.0f, 1100.0f);
         p.mapPanZ = std::clamp(p.mapPanZ + dzIn * panSpeed, -1100.0f, 1100.0f);
@@ -5258,14 +5266,18 @@ void GameplayState::HandleMenuInput(
                 audio.Play(SfxId::CoinReward, 0.6f, 1.2f);
             }
         }
-        // v4.3.0: [X] Safe Teleport to Custom Waypoint (or current Map Cursor if no waypoint is set)!
+        // v4.3.0 fix: [X] Safe Teleport to the CURRENT map cursor (never a stale previous waypoint);
+        // the waypoint is moved to that cursor so the GPS pin matches where you land.
         if (in.btnX)
         {
-            float tx = p.hasCustomWaypoint ? p.customWaypoint.x : p.mapPanX;
-            float tz = p.hasCustomWaypoint ? p.customWaypoint.z : p.mapPanZ;
+            float tx = p.mapPanX;
+            float tz = p.mapPanZ;
+            p.hasCustomWaypoint = true;
+            p.customWaypoint = { tx, physics::GetSurfaceHeight(tx, tz, 0.0f), tz };
             tx = std::clamp(tx, -1080.0f, 1080.0f);
             tz = std::clamp(tz, -1080.0f, 1080.0f);
-            if (p.inInstancedArena) ExitInstancedArena(p);
+            if (p.pkInBattle) ForfeitPokemonBattle(p, audio); // ends the match cleanly for 2P-4P opponents
+            else if (p.inInstancedArena) ExitInstancedArena(p);
             if (p.inInteriorSlot >= 0) ExitInterior(p, audio);
             XMFLOAT3 targetPos = { tx, physics::GetSurfaceHeight(tx, tz, 0.0f), tz };
             std::vector<XMFLOAT3> emptyC; std::vector<float> emptyR;
@@ -5673,33 +5685,33 @@ void GameplayState::HandleMenuInput(
             p.toastTimer = 3.0f;
             audio.Play(SfxId::CoinReward, 0.6f, 1.0f);
         }
-        else if (cur == 2)
+        else if (cur == 3)
         {
             outRequestUpdateCheck = true;
             p.toastText = "Checking Wi-Fi Content Manifest...";
             p.toastTimer = 3.0f;
             audio.Play(SfxId::UiClick, 0.6f, 1.1f);
         }
-        else if (cur == 3)
+        else if (cur == 4)
         {
             inOutDaySpeed = (inOutDaySpeed < 1.5f) ? 6.0f : (inOutDaySpeed < 10.0f ? 20.0f : 1.0f);
             p.toastText = "Day/Night Speed: " + std::to_string(static_cast<int>(inOutDaySpeed)) + "x";
             p.toastTimer = 2.5f;
             audio.Play(SfxId::UiClick, 0.6f, 1.0f);
         }
-        else if (cur == 4)
+        else if (cur == 5)
         {
             p.menu = MenuMode::Settings;
             p.menuCursor = 0;
             audio.Play(SfxId::UiClick, 0.55f, 1.05f);
         }
-        else if (cur == 5)
+        else if (cur == 6)
         {
             p.menu = MenuMode::Customize;
             p.menuCursor = 0;
             audio.Play(SfxId::UiClick, 0.55f, 1.1f);
         }
-        else if (cur == 6)
+        else if (cur == 7)
         {
             outRequestSave = true;
             outRequestExit = true;
@@ -5717,7 +5729,7 @@ void GameplayState::HandleMenuInput(
         else if (p.menuCursor == 5)
         {
             p.menu = MenuMode::Pause;
-            p.menuCursor = 5;
+            p.menuCursor = 6 + ((p.inInstancedArena || p.inInteriorSlot >= 0) ? 1 : 0); // CUSTOMIZE CHARACTER row
             outRequestSave = true;
             audio.Play(SfxId::UiClick, 0.5f, 0.9f);
         }
@@ -5762,7 +5774,7 @@ void GameplayState::HandleMenuInput(
         {
             newGameConfirmArmed = false;
             p.menu = MenuMode::Pause;
-            p.menuCursor = 4;
+            p.menuCursor = 5 + ((p.inInstancedArena || p.inInteriorSlot >= 0) ? 1 : 0); // SETTINGS row
             audio.Play(SfxId::UiClick, 0.5f, 0.9f);
         }
     }
@@ -9090,9 +9102,10 @@ void GameplayState::StartDinoRace(int mode, int initiatorIdx, int activePlayers,
 {
     race = DinoRaceState{}; race.active = true; race.mode = std::clamp(mode, 0, 2); race.countdown = 3.2f;
     race.checkpoints = {
-        { 0.0f,0.0f,180.0f }, { 0.0f,0.0f,0.0f }, { 0.0f,0.0f,-180.0f },
-        { 180.0f,0.0f,-180.0f }, { 360.0f,0.0f,-180.0f }, { 360.0f,0.0f,0.0f },
-        { 360.0f,0.0f,180.0f }, { 180.0f,0.0f,180.0f }, { 180.0f,0.0f,360.0f }, { 0.0f,0.0f,180.0f }
+        // v4.3.0 fix: checkpoints on 1:1 road intersections (physics::kOkcRoadCoords)
+        { 0.0f,0.0f,269.1f }, { 0.0f,0.0f,0.0f }, { 0.0f,0.0f,-270.3f },
+        { 269.1f,0.0f,-270.3f }, { 404.3f,0.0f,-270.3f }, { 404.3f,0.0f,0.0f },
+        { 404.3f,0.0f,269.1f }, { 269.1f,0.0f,269.1f }, { 269.1f,0.0f,404.3f }, { 0.0f,0.0f,269.1f }
     };
     int lane = 0;
     for (int pi = 0; pi < activePlayers; ++pi)
@@ -9504,10 +9517,8 @@ void GameplayState::UpdatePlayerGpsRoute(PlayerState& p, float dt)
     p.gpsUpdateTimer = 0.35f;
 
     static const int N = 15;
-    static const float kRoadCoords[N] = {
-        -720.0f, -630.0f, -540.0f, -450.0f, -360.0f, -270.0f, -180.0f,
-        -90.0f, 0.0f, 90.0f, 180.0f, 270.0f, 360.0f, 450.0f, 540.0f
-    };
+    // v4.3.0 fix: GPS road graph follows the 1:1 road grid (physics::kOkcRoadCoords)
+    static constexpr const float (&kRoadCoords)[N] = physics::kOkcRoadCoords;
     static const char* kNSStreets[N] = {
         "N May Ave", "N Penn Ave", "N Western Ave", "N Classen Blvd", "N Walker Ave",
         "N Hudson Ave", "N Harvey Ave", "N Robinson Ave", "N Broadway Ave", "N Oklahoma Ave",
@@ -9588,7 +9599,7 @@ void GameplayState::UpdatePlayerGpsRoute(PlayerState& p, float dt)
             if (nx < 0 || nx >= N || nz < 0 || nz >= N) continue;
             int nb = nz * N + nx;
             if (closed[nb]) continue;
-            float ng = gScore[cur] + 90.0f;
+            float ng = gScore[cur] + std::fabs(kRoadCoords[nx] - kRoadCoords[cx]) + std::fabs(kRoadCoords[nz] - kRoadCoords[cz]);
             if (ng < gScore[nb])
             {
                 gScore[nb] = ng;

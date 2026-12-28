@@ -184,6 +184,16 @@ static constexpr float kOkcRoadCoords[15]   = {
     -982.2f, -810.8f, -675.6f, -540.6f, -406.5f, -270.3f, -136.2f,
        0.0f,  134.1f,  269.1f,  404.3f,  539.4f,  673.5f,  809.7f, 980.0f
 };
+// v4.3.0 fix: Oklahoma River (E-W) and Bricktown density canal (N-S) water corridors, shifted
+// into the middle of 1:1 blocks so they never overlap a 1:1 road (old z=268 / x=134 sat on
+// roads z=269.1 / x=134.1). River: block between z=134.1 and z=269.1. Canal: block between
+// x=0 and x=134.1, segment between z=-406.5 and z=-270.3 (clear of buildings).
+static constexpr float kOklahomaRiverZ        = 185.0f;
+static constexpr float kOklahomaRiverHalfW    = 17.0f;
+static constexpr float kBricktownCanalX       = 67.5f;
+static constexpr float kBricktownCanalZ       = -338.4f;
+static constexpr float kBricktownCanalHalfW   = 6.0f;
+static constexpr float kBricktownCanalHalfLen = 42.0f;
 
 inline float GetGroundRoadSurfaceLift(float x, float z)
 {
