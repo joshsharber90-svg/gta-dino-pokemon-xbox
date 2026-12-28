@@ -412,9 +412,9 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
                 XMFLOAT3 p10{ x + c1 * rBot, baseY + yBot, z + s1 * rBot };
                 XMFLOAT3 p11{ x + c1 * rTop, baseY + yTop, z + s1 * rTop };
                 XMFLOAT3 p01{ x + c0 * rTop, baseY + yTop, z + s0 * rTop };
-                // Outward-facing DX11 CW winding: (p10 - p00) x (p01 - p00) points outward (+radial)
-                XMVECTOR e1 = XMVectorSubtract(XMLoadFloat3(&p10), XMLoadFloat3(&p00));
-                XMVECTOR e2 = XMVectorSubtract(XMLoadFloat3(&p01), XMLoadFloat3(&p00));
+                // Outward-facing DX11 CW winding (left-handed): (p01 - p00) x (p10 - p00) = (+Y) x (+tangent) = +radial outward!
+                XMVECTOR e1 = XMVectorSubtract(XMLoadFloat3(&p01), XMLoadFloat3(&p00));
+                XMVECTOR e2 = XMVectorSubtract(XMLoadFloat3(&p10), XMLoadFloat3(&p00));
                 XMVECTOR n = XMVector3Normalize(XMVector3Cross(e1, e2));
                 XMFLOAT3 nf; XMStoreFloat3(&nf, n);
                 uint32_t vb = static_cast<uint32_t>(b.verts.size());
@@ -426,8 +426,8 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
                     { p01, nf, { u0, 0.0f }, { -s0, 0, c0, 1 } },
                 };
                 for (int k = 0; k < 4; ++k) b.verts.push_back(vs[k]);
-                b.indices.push_back(vb + 0); b.indices.push_back(vb + 1); b.indices.push_back(vb + 2);
-                b.indices.push_back(vb + 0); b.indices.push_back(vb + 2); b.indices.push_back(vb + 3);
+                b.indices.push_back(vb + 0); b.indices.push_back(vb + 3); b.indices.push_back(vb + 2);
+                b.indices.push_back(vb + 0); b.indices.push_back(vb + 2); b.indices.push_back(vb + 1);
             }
         };
         const int kSegs = 32;
@@ -466,9 +466,14 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
         AddLandBox(StaticMatBucket::GoldAccent, { x, 7.6f, z - rOuter - 2.4f }, { 19.6f, 0.8f, 4.4f }, false);
         AddLandBox(StaticMatBucket::Glass,      { x, 3.6f, z + rOuter + 2.2f }, { 18.0f, 7.2f, 3.8f }, false);
         AddLandBox(StaticMatBucket::GoldAccent, { x, 7.6f, z + rOuter + 2.4f }, { 19.6f, 0.8f, 4.4f }, false);
-        // Clean solid collision box for the unified stadium body (leaving North & South entry portals accessible)
-        AddLandBox(StaticMatBucket::ArenaStone, { x - rOuter * 0.58f, 9.0f, z }, { rOuter * 0.72f, 18.0f, rOuter * 1.48f }, true);
-        AddLandBox(StaticMatBucket::ArenaStone, { x + rOuter * 0.58f, 9.0f, z }, { rOuter * 0.72f, 18.0f, rOuter * 1.48f }, true);
+        // Non-rendered interior collision AABBs strictly inside the rOuter circular stadium shell (max corner radius ~0.96*rOuter, zero protrusion!)
+        {
+            const float cxOff = rOuter * 0.46f;
+            const float halfW = rOuter * 0.28f;
+            const float halfD = rOuter * 0.62f;
+            m_colliders.push_back({ { x - cxOff - halfW, baseY, z - halfD }, { x - cxOff + halfW, baseY + 18.0f, z + halfD } });
+            m_colliders.push_back({ { x + cxOff - halfW, baseY, z - halfD }, { x + cxOff + halfW, baseY + 18.0f, z + halfD } });
+        }
     }
 
     // 6. AUTOMOBILE ALLEY (10, -410)
@@ -1667,8 +1672,8 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
     // Enclosed instanced Paycom arena: ground, walls, and stands so the battle is inside the coliseum.
     {
         float ax = GameplayState::ARENA_INST_X, az = GameplayState::ARENA_INST_Z, R = GameplayState::ARENA_INST_RADIUS;
-        AddBatchedBox(buckets, StaticMatBucket::Grass, { ax, -0.15f, az }, { 420.0f, 0.4f, 420.0f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { ax, 0.05f, az }, { R * 1.9f, 0.2f, R * 1.9f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Grass, { ax, -0.20f, az }, { 420.0f, 0.4f, 420.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { ax, -0.12f, az }, { R * 1.9f, 0.2f, R * 1.9f }, false);
         const float wallH = 28.0f;
         AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { ax, wallH * 0.5f, az - (R + 28.0f) }, { (R + 34.0f) * 2.0f, wallH, 4.0f }, true);
         AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { ax, wallH * 0.5f, az + (R + 28.0f) }, { (R + 34.0f) * 2.0f, wallH, 4.0f }, true);
@@ -3118,12 +3123,14 @@ void CityWorld::Draw(
                 pedModel.ApplyUpperBodyPose(rdp);
             }
             XMMATRIX ko = (fallP > 0.01f) ? (XMMatrixRotationZ(fallR) * XMMatrixRotationX(fallP) * XMMatrixTranslation(0, pelvY, 0)) : XMMatrixIdentity();
-            // Realistic body-type proportions on the artist-made human, kept within ~1.60-1.98 m.
-            static const float kBodySX[6] = { 1.00f, 0.98f, 0.90f, 1.00f, 1.12f, 1.16f };
-            static const float kBodySY[6] = { 1.00f, 1.10f, 0.94f, 0.92f, 1.02f, 0.98f };
-            static const float kBodySZ[6] = { 1.00f, 0.98f, 0.90f, 1.00f, 1.06f, 1.14f };
+            // v4.5.0: Normalize every NPC strictly within real-world 1.73-1.85 m height across all model & body-type combinations
+            static const float kBodySX[6]      = { 1.00f, 0.98f, 0.93f, 0.99f, 1.06f, 1.08f };
+            static const float kNpcTargetH[6]  = { 1.78f, 1.84f, 1.74f, 1.76f, 1.81f, 1.80f };
+            static const float kBodySZ[6]      = { 1.00f, 0.98f, 0.93f, 0.99f, 1.04f, 1.06f };
             int body = static_cast<int>(pedIdx) % 6;
-            XMMATRIX bodyScale = XMMatrixScaling(kBodySX[body], kBodySY[body], kBodySZ[body]);
+            float pedNativeH = std::max(pedModel.GetHeight(), 1.0f);
+            float npcScaleY  = std::clamp(kNpcTargetH[body] / pedNativeH, 0.92f, 1.08f);
+            XMMATRIX bodyScale = XMMatrixScaling(kBodySX[body], npcScaleY, kBodySZ[body]);
             XMMATRIX w = ko * bodyScale * XMMatrixRotationY(ped.yaw) * XMMatrixTranslation(ped.pos.x, ped.pos.y, ped.pos.z);
             HumanAppearance pa = MakePedAppearance(pedIdx, { 1, 1, 1, 1 });
             if (ped.celebCustomColors)

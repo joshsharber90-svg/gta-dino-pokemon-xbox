@@ -2203,6 +2203,8 @@ void GameplayState::TriggerPlayerDown(PlayerState& p, const std::string& banner,
     p.arenaNpcs.clear();
     p.ridingDinoIdx = -1;
     p.isFlying = false;
+    p.hasParachute = false;
+    p.parachuteOpen = false;
     p.menu = MenuMode::None;
     p.wastedFlag = true;
     audio.Play(SfxId::WastedSting, 0.96f, 1.0f);
@@ -3568,6 +3570,7 @@ void GameplayState::UpdateWorldGameplay(
     {
         auto& pu = policeUnits[i];
         if (pu.hp <= 0.0f) { policeUnits.erase(policeUnits.begin() + i); continue; }
+        if (pu.pitCooldown > 0.0f) pu.pitCooldown = std::max(0.0f, pu.pitCooldown - dt);
         pu.pos.y = physics::GetSurfaceHeight(pu.pos.x, pu.pos.z, pu.pos.y);
         if (pu.isPatrolling)
         {
@@ -3771,7 +3774,6 @@ void GameplayState::UpdateWorldGameplay(
                         float ovRx = std::cos(ov.yaw), ovRz = -std::sin(ov.yaw);
                         float latPush = -(n.x * ovRx + n.y * ovRz);
                         float pushSign = (latPush >= 0.0f) ? 1.0f : -1.0f;
-                        if (pu.pitCooldown > 0.0f) pu.pitCooldown = std::max(0.0f, pu.pitCooldown - dt);
                         if (pu.pitCooldown <= 0.0f && (pu.tactic == 4 || pu.tactic == 3 || pu.tactic == 5) && std::fabs(ov.speed) > 4.5f)
                         {
                             // v4.5.0: Realistic PIT maneuver with 3.8s cooldown (cops never endlessly ram a slow/stopped car until it explodes!)
@@ -6898,7 +6900,7 @@ void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
                 else
                 {
                     wd.ropedTimer = 14.0f;
-                    p.toastText = "Lassoed " + species[wd.speciesIdx].name + "! Press [Y] to leap on & bareback tame!";
+                    p.toastText = "Lassoed " + species[wd.speciesIdx].name + "! Throw a Dino Ball [RB] to tame first!";
                     p.toastTimer = 3.2f;
                 }
                 return;
@@ -7515,7 +7517,7 @@ void GameplayState::UpdateLookAtPrompt(PlayerState& p, const XMFLOAT3& camPos, c
                 bestDist = d;
                 const auto& sp = species[std::clamp(wd.speciesIdx, 0, static_cast<int>(species.size()) - 1)];
                 p.promptKind = PromptKind::TameWildDino;
-                p.promptText = "[Y] BAREBACK TAME " + sp.name;
+                p.promptText = "[RB] THROW DINO BALL TO TAME " + sp.name;
                 p.promptWorldPos = { wd.pos.x, wd.pos.y + sp.targetHeight * 0.75f, wd.pos.z };
                 p.promptTargetIdx = static_cast<int>(wi);
             }
@@ -8580,15 +8582,22 @@ void GameplayState::UpdatePlayer(
         if (in.btnB && !p.grounded && p.ridingDinoIdx < 0 && p.velY < -2.0f)
             p.parkourRollTimer = 0.45f;
 
-        // v4.5.0: Open auto-parachute anytime mid-fall with [A] or [X]!
-        if (!p.grounded && p.ridingDinoIdx < 0 && p.hasParachute && !p.parachuteOpen && (in.btnA || in.btnX) && p.pos.y > supportY + 1.8f)
+        // v4.5.0: Open parachute anytime mid-fall with [A]/[X], AND automatic reserve deployment before impact so flying bail-outs ALWAYS land safely (0 fall damage)!
+        if (!p.grounded && p.ridingDinoIdx < 0 && p.hasParachute && !p.parachuteOpen)
         {
-            p.parachuteOpen = true;
-            p.velY = std::max(p.velY, -6.2f);
-            p.fallPeakY = p.pos.y;
-            p.toastText = "Parachute Deployed! Glide with [LS] for a safe landing!";
-            p.toastTimer = 2.4f;
-            audio.Play(SfxId::DinoWingFlap, 0.80f, 0.90f);
+            const bool manualOpen = (in.btnA || in.btnX) && p.pos.y > supportY + 1.2f;
+            const bool autoReserve = (p.velY < -3.0f) && ((p.pos.y - supportY) <= 12.0f || (p.fallPeakY - p.pos.y) >= 3.5f);
+            if (manualOpen || autoReserve)
+            {
+                p.parachuteOpen = true;
+                p.velY = std::max(p.velY, -5.6f);
+                p.fallPeakY = p.pos.y;
+                p.toastText = autoReserve && !manualOpen
+                    ? "Auto-Parachute Deployed! Glide with [LS] for a safe landing!"
+                    : "Parachute Deployed! Glide with [LS] for a safe landing!";
+                p.toastTimer = 2.4f;
+                audio.Play(SfxId::DinoWingFlap, 0.80f, 0.90f);
+            }
         }
 
         if (!p.grounded || p.pos.y > supportY)

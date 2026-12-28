@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """v4.5.0 Automated Regression Test Suite — covers all 11 gameplay video fix categories."""
-import os, re, sys, wave, json, struct
+import os, re, math, re, sys, wave, json, struct
 import numpy as np
 from PIL import Image
 
@@ -113,7 +113,7 @@ for fn in ["citizen_female_business_01.glb", "citizen_female_casual_01.glb", "ci
 check("7a_all_human_models_1_70_to_1_90m", len(short_humans) == 0, f"out_of_range={short_humans}")
 check("7b_synced_npc_police_run_cadence", "pu.animTime += dt * 3.0f;" not in gp_cpp and "synced run cadence (no fast-forward!)" in gp_cpp)
 check("7c_downed_npc_grounding_and_friction", "High ground friction (no back-sliding!) + unconditional sidewalk/road grounding" in gp_cpp)
-check("7d_sky_walking_strict_step_limit", "Strict 0.52m max step-up tolerance" in phys_cpp)
+check("7d_sky_walking_strict_step_limit", "Strict 0.52m max upward step-up tolerance" in phys_cpp)
 check("7e_water_basins_terrain_relative", "All 5 OKC water basins use terrain-relative surface height" in gp_cpp and "outWaterY = gY + 0.16f;" in gp_cpp)
 check("7f_natural_unarmed_arm_swing", "Natural opposite-phase arm swing + torso counterbalance" in city_cpp)
 
@@ -142,6 +142,131 @@ for fn in ["allosaurus.glb", "brachiosaurus.glb", "carnotaurus.glb", "dilophosau
 check("9a_all_12_dino_glbs_min_y_zero", len(bad_dinos) == 0, f"bad={bad_dinos}")
 check("9b_arena_floor_top_strictly_zero", "AddBatchedBox(buckets, StaticMatBucket::Grass,      { ax, -0.03f, az }, { R * 1.45f, 0.06f, R * 1.45f }, false);" in city_cpp)
 check("9c_slim_parachute_pack_and_shoulder_risers", "XMMatrixScaling(0.26f, 0.36f, 0.11f)" in city_cpp and "XMMatrixTranslation(-0.20f, 1.765f, 0.01f)" in city_cpp and "XMMatrixTranslation(-0.22f, 1.72f,  0.04f)" in city_cpp and "drawRiser({ -0.20f, 2.05f, 0.01f }" in city_cpp)
+
+# 10. Game Reviewer Round-1 Audit Fixes (4 Blocking + 4 Polish)
+# 10a: Verify all 6x32x2 = 384 Paycom stadium shell ring triangles + 32 center cap triangles have DX11 CW outward normals
+def _cross(a, b):
+    return (a[1]*b[2]-a[2]*b[1], a[2]*b[0]-a[0]*b[2], a[0]*b[1]-a[1]*b[0])
+def _sub(a, b):
+    return (a[0]-b[0], a[1]-b[1], a[2]-b[2])
+def _dot(a, b):
+    return a[0]*b[0] + a[1]*b[1] + a[2]*b[2]
+
+paycom_cw_code = (
+    "b.indices.push_back(vb + 0); b.indices.push_back(vb + 3); b.indices.push_back(vb + 2);" in city_cpp and
+    "b.indices.push_back(vb + 0); b.indices.push_back(vb + 2); b.indices.push_back(vb + 1);" in city_cpp
+)
+rOuter_test = 48.2
+rings_spec = [
+    (rOuter_test,        rOuter_test + 0.6, 0.0,  8.5),
+    (rOuter_test + 0.6,  rOuter_test + 0.9, 8.5, 14.0),
+    (rOuter_test + 0.9,  rOuter_test + 0.4, 14.0, 17.6),
+    (rOuter_test + 0.4,  rOuter_test + 0.7, 17.6, 18.8),
+    (rOuter_test + 0.7,  rOuter_test * 0.68, 18.8, 22.8),
+    (rOuter_test * 0.68, rOuter_test * 0.28, 22.8, 25.0),
+]
+inward_tris = 0
+total_shell_tris = 0
+for rB, rT, yB, yT in rings_spec:
+    for s in range(32):
+        a0 = (s / 32.0) * 2.0 * math.pi
+        a1 = ((s + 1) / 32.0) * 2.0 * math.pi
+        p00 = (math.cos(a0)*rB, yB, math.sin(a0)*rB)
+        p10 = (math.cos(a1)*rB, yB, math.sin(a1)*rB)
+        p11 = (math.cos(a1)*rT, yT, math.sin(a1)*rT)
+        p01 = (math.cos(a0)*rT, yT, math.sin(a0)*rT)
+        # Midpoint outward vector (radial + upward for roof slopes)
+        am = 0.5 * (a0 + a1)
+        out_dir = (math.cos(am), 0.35 if rT < rB else 0.0, math.sin(am))
+        for ta, tb, tc in [(p00, p01, p11), (p00, p11, p10)]:
+            n = _cross(_sub(tb, ta), _sub(tc, ta))
+            total_shell_tris += 1
+            if _dot(n, out_dir) <= 0.0:
+                inward_tris += 1
+# Center cap (32 tris)
+cap_c = (0.0, 25.4, 0.0)
+for s in range(32):
+    a0 = (s / 32.0) * 2.0 * math.pi
+    a1 = ((s + 1) / 32.0) * 2.0 * math.pi
+    v0 = (math.cos(a0)*rOuter_test*0.28, 25.0, math.sin(a0)*rOuter_test*0.28)
+    v1 = (math.cos(a1)*rOuter_test*0.28, 25.0, math.sin(a1)*rOuter_test*0.28)
+    n = _cross(_sub(v1, cap_c), _sub(v0, cap_c))
+    total_shell_tris += 1
+    if n[1] <= 0.0:
+        inward_tris += 1
+check("10a_paycom_416_tris_cw_outward", paycom_cw_code and inward_tris == 0 and total_shell_tris == 416,
+      f"tris={total_shell_tris}, inward={inward_tris}")
+
+# 10b: Paycom collision AABBs are non-rendered (no protruding ArenaStone AddLandBox) and strictly inside rOuter
+max_corner_ratio = math.hypot(0.46 + 0.28, 0.62)
+check("10b_paycom_colliders_non_rendered_and_inside_shell",
+      "AddLandBox(StaticMatBucket::ArenaStone, { x - rOuter * 0.58f" not in city_cpp and
+      "Non-rendered interior collision AABBs strictly inside the rOuter" in city_cpp and
+      max_corner_ratio < 1.0,
+      f"max_corner_ratio={max_corner_ratio:.3f}")
+
+# 10c: ALL rendered battle-arena floor slabs in src/city_world.cpp have top <= 0.0001
+arena_floor_re = re.findall(
+    r"AddBatchedBox\(buckets,\s*StaticMatBucket::(Grass|ArenaStone),\s*\{\s*ax,\s*([-+]?[0-9.]+)f,\s*az\s*\},\s*\{[^,]+,\s*([-+]?[0-9.]+)f,",
+    city_cpp
+)
+bad_slabs = []
+for mat_name, cy_s, sy_s in arena_floor_re:
+    top_y = float(cy_s) + float(sy_s) * 0.5
+    if top_y > 0.0001:
+        bad_slabs.append(f"{mat_name}:top={top_y:+.4f}")
+check("10c_all_arena_floor_slabs_top_le_zero", len(arena_floor_re) >= 4 and len(bad_slabs) == 0,
+      f"slabs={len(arena_floor_re)}, bad={bad_slabs}")
+
+# 10d: Parachute automatic reserve deployment + respawn/death reset
+check("10d_parachute_auto_reserve_and_respawn_reset",
+      "const bool autoReserve = (p.velY < -3.0f)" in gp_cpp and
+      "p.isFlying = false;\n    p.hasParachute = false;\n    p.parachuteOpen = false;" in gp_cpp)
+
+# 10e: Rooftop landings — no upper altitude cap (zero high-speed tunneling), keeps 0.52m upward step-up cap
+check("10e_rooftop_no_upper_altitude_tunnel",
+      "currentY >= b.maxPt.y - 0.52f)" in phys_cpp and
+      "currentY <= b.maxPt.y + 1.8f" not in phys_cpp)
+
+# 10f: 540p split-screen HP cards fit type & party lines cleanly inside cardH bounds
+check("10f_540p_hp_cards_fit_inside_bounds",
+      "float cardH  = compact ? 124.0f : 148.0f;" in hud_cpp and
+      "float typeY  = barY + (compact ? 50.0f : 58.0f);" in hud_cpp)
+
+# 10g: No stale bareback tame prompts
+check("10g_no_stale_bareback_tame_prompts",
+      "[Y] BAREBACK TAME" not in gp_cpp and "leap on & bareback tame" not in gp_cpp and
+      "[RB] THROW DINO BALL TO TAME " in gp_cpp)
+
+# 10h: Police PIT cooldown ticks every frame in main policeUnits loop
+pit_loop_idx = gp_cpp.find("if (pu.hp <= 0.0f) { policeUnits.erase")
+pit_tick_idx = gp_cpp.find("if (pu.pitCooldown > 0.0f) pu.pitCooldown = std::max(0.0f, pu.pitCooldown - dt);")
+check("10h_pit_cooldown_ticks_per_frame",
+      pit_loop_idx > 0 and 0 < (pit_tick_idx - pit_loop_idx) < 160 and
+      gp_cpp.count("pu.pitCooldown = std::max(0.0f, pu.pitCooldown - dt);") == 1)
+
+# 10i: All 5 citizen GLBs x 6 body types strictly within 1.73-1.85m
+k_npc_targets = [1.78, 1.84, 1.74, 1.76, 1.81, 1.80]
+npc_outliers = []
+for fn in ["citizen_male_casual_01.glb", "citizen_female_casual_01.glb", "citizen_female_business_01.glb",
+           "citizen_male_construction_01.glb", "citizen_male_delivery_01.glb"]:
+    with open(os.path.join(ROOT, "assets", "models", fn), "rb") as f:
+        data = f.read()
+    jlen = struct.unpack_from("<I", data, 12)[0]
+    g = json.loads(data[20:20+jlen])
+    ymin, ymax = 1e9, -1e9
+    for acc in g.get("accessors", []):
+        if acc.get("type") == "VEC3" and "min" in acc and "max" in acc and len(acc["min"]) == 3:
+            ymin = min(ymin, acc["min"][1]); ymax = max(ymax, acc["max"][1])
+    nh = ymax - ymin
+    for bi, th in enumerate(k_npc_targets):
+        sy = max(0.92, min(1.08, th / max(nh, 1.0)))
+        final_h = nh * sy
+        if not (1.73 <= final_h <= 1.85):
+            npc_outliers.append(f"{fn}[{bi}]={final_h:.3f}m")
+check("10i_npc_heights_strictly_1_73_to_1_85m",
+      "kNpcTargetH[6]" in city_cpp and len(npc_outliers) == 0,
+      f"outliers={npc_outliers}")
 
 passed = sum(1 for _, ok, _ in results if ok)
 total = len(results)

@@ -918,26 +918,31 @@ void HudRenderer::DrawMenuOverlay(
                 float bw = std::min(vp.w * 0.36f, 380.0f);
                 float bx = (s == 0) ? vp.x + 22.0f : vp.x + vp.w - bw - 22.0f;
                 float by = vp.y + 18.0f;
-                DrawRect(bx - 12.0f, by - 8.0f, bw + 24.0f, compact ? 112.0f : 132.0f, { 0.03f, 0.05f, 0.09f, 0.72f });
+                float cardH  = compact ? 124.0f : 148.0f;
+                float nameY  = by + (compact ? 22.0f : 28.0f);
+                float barY   = by + (compact ? 46.0f : 58.0f);
+                float hpY    = barY + (compact ? 14.0f : 16.0f);
+                float partyY = barY + (compact ? 32.0f : 38.0f);
+                float typeY  = barY + (compact ? 50.0f : 58.0f);
+                DrawRect(bx - 12.0f, by - 8.0f, bw + 24.0f, cardH, { 0.03f, 0.05f, 0.09f, 0.72f });
                 DrawRect(bx - 12.0f, by - 8.0f, bw + 24.0f, 3.0f, (s == 0) ? XMFLOAT4{ 0.25f, 0.78f, 1.0f, 0.95f } : XMFLOAT4{ 1.0f, 0.42f, 0.36f, 0.95f });
                 DrawText(bx, by, tsc * 0.76f, side.trainerName, { 0.82f, 0.90f, 1.0f, 1 });
-                DrawText(bx, by + 28, tsc, b.name + "  LV " + std::to_string(b.level), { 1.0f, 0.96f, 0.80f, 1 });
+                DrawText(bx, nameY, tsc, b.name + "  LV " + std::to_string(b.level), { 1.0f, 0.96f, 0.80f, 1 });
                 float frac = std::clamp(b.hp / std::max(1.0f, b.maxHp), 0.0f, 1.0f);
-                float barY = by + 58;
                 DrawRect(bx, barY, bw, 12, { 0.10f, 0.10f, 0.12f, 0.75f });
                 DrawRect(bx, barY, bw * frac, 12, frac > 0.5f ? XMFLOAT4{ 0.25f, 0.90f, 0.35f, 1 } : (frac > 0.2f ? XMFLOAT4{ 0.95f, 0.80f, 0.20f, 1 } : XMFLOAT4{ 0.95f, 0.25f, 0.20f, 1 }));
-                DrawTextFitted(bx, barY + 16, bw, tsc * 0.70f, "HP " + std::to_string(static_cast<int>(b.hp)) + "/" + std::to_string(static_cast<int>(b.maxHp)) + "   " + GameplayState::PkArmorName(b.armor), { 0.92f, 0.95f, 1.0f, 1 });
+                DrawTextFitted(bx, hpY, bw, tsc * 0.70f, "HP " + std::to_string(static_cast<int>(b.hp)) + "/" + std::to_string(static_cast<int>(b.maxHp)) + "   " + GameplayState::PkArmorName(b.armor), { 0.92f, 0.95f, 1.0f, 1 });
                 int alive = 0; for (const auto& t : side.team) if (!t.fainted) ++alive;
-                DrawText(bx, barY + 38, tsc * 0.66f, "PARTY " + std::to_string(alive) + "/" + std::to_string(side.team.size()), { 0.80f, 0.88f, 1.0f, 1 });
+                DrawText(bx, partyY, tsc * 0.66f, "PARTY " + std::to_string(alive) + "/" + std::to_string(side.team.size()), { 0.80f, 0.88f, 1.0f, 1 });
                 {
-                    // v4.4.0 dual types, status condition, and stat stages (boxless outlined text)
+                    // v4.4.0 dual types, status condition, and stat stages (kept strictly inside cardH bounds even at 540p!)
                     std::string types = GameplayState::PkOfficialTypeName(GameplayState::PkOfficialType1(b.speciesIdx));
                     int t2 = GameplayState::PkOfficialType2(b.speciesIdx);
                     if (t2 >= 0) types += std::string(" / ") + GameplayState::PkOfficialTypeName(t2);
                     std::string st = GameplayState::PkStatusName(b.status);
                     auto stageTxt = [](const char* n, int v) { return v == 0 ? std::string() : (std::string(" ") + n + (v > 0 ? "+" : "") + std::to_string(v)); };
                     std::string stages = stageTxt("ATK", b.stageAtk) + stageTxt("DEF", b.stageDef) + stageTxt("SPA", b.stageSpA) + stageTxt("SPD", b.stageSpD) + stageTxt("SPE", b.stageSpe);
-                    DrawTextFitted(bx, barY + 58, bw, tsc * 0.66f, types + (st.empty() ? "" : ("   " + st)) + stages, st.empty() ? XMFLOAT4{ 0.95f, 0.90f, 0.60f, 1 } : XMFLOAT4{ 1.0f, 0.62f, 0.35f, 1 });
+                    DrawTextFitted(bx, typeY, bw, tsc * 0.66f, types + (st.empty() ? "" : ("   " + st)) + stages, st.empty() ? XMFLOAT4{ 0.95f, 0.90f, 0.60f, 1 } : XMFLOAT4{ 1.0f, 0.62f, 0.35f, 1 });
                 }
             }
             if (gp.pk.bannerTimer > 0.0f && !gp.pk.banner.empty())
