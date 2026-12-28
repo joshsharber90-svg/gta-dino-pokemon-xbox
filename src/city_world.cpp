@@ -1672,7 +1672,7 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
     // Enclosed instanced Paycom arena: ground, walls, and stands so the battle is inside the coliseum.
     {
         float ax = GameplayState::ARENA_INST_X, az = GameplayState::ARENA_INST_Z, R = GameplayState::ARENA_INST_RADIUS;
-        AddBatchedBox(buckets, StaticMatBucket::Grass, { ax, -0.20f, az }, { 420.0f, 0.4f, 420.0f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Grass, { ax, -0.24f, az }, { 420.0f, 0.4f, 420.0f }, false);
         AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { ax, -0.12f, az }, { R * 1.9f, 0.2f, R * 1.9f }, false);
         const float wallH = 28.0f;
         AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { ax, wallH * 0.5f, az - (R + 28.0f) }, { (R + 34.0f) * 2.0f, wallH, 4.0f }, true);

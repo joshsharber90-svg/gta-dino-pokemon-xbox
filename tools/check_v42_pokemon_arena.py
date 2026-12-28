@@ -193,7 +193,7 @@ p5s = gc.find("pk.phase = 5;\n            for (auto& p : players)")
 p5 = gc[p5s:p5s + 900]
 ok("phase5_transitions_spectators", p5s >= 0 and "if (!p.pkInBattle) continue;" in p5 and "p.pkSide >= 0" not in p5 and "MenuMode::PokemonBetween" in p5, "p5@%d" % p5s)
 
-ok("hp_armor_line_fitted_4p", 'DrawTextFitted(bx, barY + 16, bw, tsc * 0.70f, "HP "' in hud and 'DrawText(bx, barY + 16, tsc * 0.70f, "HP "' not in hud)
+ok("hp_armor_line_fitted_4p", 'DrawTextFitted(bx, hpY, bw, tsc * 0.70f, "HP "' in hud and 'DrawText(bx, barY + 16, tsc * 0.70f, "HP "' not in hud)
 gs = cw.find("auto addOverheadGantry")
 gb = cw[gs:cw.find("addOverheadGantry(  45.0f", gs)]
 ok("gantry_square_shield_aspect", "texAspect < 1.6f" in gb and "hw = hh * texAspect" in gb)

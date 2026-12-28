@@ -211,12 +211,17 @@ arena_floor_re = re.findall(
     city_cpp
 )
 bad_slabs = []
+slab_tops = []
 for mat_name, cy_s, sy_s in arena_floor_re:
-    top_y = float(cy_s) + float(sy_s) * 0.5
+    top_y = round(float(cy_s) + float(sy_s) * 0.5, 4)
+    slab_tops.append(top_y)
     if top_y > 0.0001:
         bad_slabs.append(f"{mat_name}:top={top_y:+.4f}")
-check("10c_all_arena_floor_slabs_top_le_zero", len(arena_floor_re) >= 4 and len(bad_slabs) == 0,
-      f"slabs={len(arena_floor_re)}, bad={bad_slabs}")
+coplanar = len(slab_tops) != len(set(slab_tops))
+zero_count = sum(1 for t in slab_tops if abs(t) < 0.0005)
+check("10c_all_arena_floor_slabs_top_le_zero_and_non_coplanar",
+      len(arena_floor_re) >= 4 and len(bad_slabs) == 0 and not coplanar and zero_count == 1,
+      f"tops={slab_tops}, bad={bad_slabs}, coplanar={coplanar}")
 
 # 10d: Parachute automatic reserve deployment + respawn/death reset
 check("10d_parachute_auto_reserve_and_respawn_reset",
