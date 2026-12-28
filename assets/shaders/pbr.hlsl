@@ -681,6 +681,14 @@ float4 MainPS(VSOutput input) : SV_TARGET
         float bumpFade = saturate(1.0f - (camDist - 12.0f) / 55.0f);
         N = normalize(N + float3(sx, sy * 0.5f, -sx * 0.6f) * (0.28f * bumpFade));
         roughness = clamp(0.62f + (1.0f - scaleFine) * 0.22f - dorsal * 0.04f, 0.55f, 0.92f);
+        // v4.4.0 Jurassic Park/World hide: authored normal-map scale relief drives a wetter, tighter specular
+        // (artist normal texture, not a new procedural pattern). Grooves stay rougher; scale crowns get a damp sheen.
+        if (gPbrFactors.z > 0.5f)
+        {
+            float3 nTex = gNormalTex.Sample(gLinearWrap, input.uv).xyz * 2.0f - 1.0f;
+            float relief = saturate(length(nTex.xy) * 1.6f);
+            roughness = clamp(lerp(roughness, 0.40f + relief * 0.34f, 0.55f), 0.36f, 0.90f);
+        }
         metallic = 0.02f;
     }
     // =========================================================================

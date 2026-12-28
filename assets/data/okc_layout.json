@@ -10041,5 +10041,122 @@
     673.5,
     809.7,
     979.9
-  ]
+  ],
+  "streetDirectory": {
+    "source": "OpenStreetMap Overpass extract 2026-12-27 (ODbL), assets_staging/v44-research/osm_okc.json",
+    "note": "Real OKC street names verified in OSM for the Downtown -> Bricktown -> I-40/I-35 -> SE 83rd St corridor. The 1:1 grid keeps real block spacing; the north-south run from downtown to SE 83rd is a representative corridor, so names below are the verified real names used on blades and GPS, not a geographic reprojection.",
+    "northSouth": [
+      "N Western Ave",
+      "N Classen Blvd",
+      "N Walker Ave",
+      "N Hudson Ave",
+      "N Harvey Ave",
+      "N Robinson Ave",
+      "N Broadway Ave",
+      "S Robinson Ave",
+      "S Mickey Mantle Dr",
+      "S Oklahoma Ave",
+      "S Joe Carter Ave",
+      "S Lincoln Blvd",
+      "S Shields Blvd",
+      "S Santa Fe Ave",
+      "S Eastern Ave"
+    ],
+    "eastWest": [
+      "NW 10th St",
+      "NW 6th St",
+      "NW 4th St",
+      "W Main St",
+      "E Sheridan Ave",
+      "W Reno Ave",
+      "E Reno Ave",
+      "SW 4th St",
+      "Oklahoma City Blvd",
+      "I-40",
+      "SE 15th St",
+      "SE 29th St",
+      "SE 59th St",
+      "SE 74th St",
+      "SE 83rd St"
+    ],
+    "interstates": [
+      {
+        "ref": "I-35",
+        "name": "World War I Veterans Memorial Highway / Helen Cole Memorial Highway",
+        "shield": "I-35 Oklahoma"
+      },
+      {
+        "ref": "I-40",
+        "name": "I-40 Crosstown",
+        "shield": "I-40 Oklahoma",
+        "exits": [
+          "S Western Ave",
+          "S Walker Ave",
+          "Robinson Ave",
+          "Shields Blvd",
+          "Oklahoma City Blvd"
+        ]
+      },
+      {
+        "ref": "I-235",
+        "name": "I-235 Centennial Expressway",
+        "shield": "I-235 Oklahoma",
+        "destinations": [
+          "Edmond",
+          "State Capitol",
+          "Oklahoma Health Center",
+          "Downtown Oklahoma City;Sheridan Avenue"
+        ]
+      },
+      {
+        "ref": "I-240",
+        "name": "Southeast Expressway",
+        "shield": "I-240 Oklahoma",
+        "exits": [
+          "SE 89th St",
+          "S Santa Fe Ave;S Shields Blvd",
+          "SE 59th St",
+          "SE 51st St"
+        ]
+      }
+    ],
+    "streetViewBlocks": [
+      {
+        "id": "downtown-robinson-reno",
+        "status": "matched",
+        "details": "Streetcar rails in pavement, painted street name, mast-arm signals, Devon tower skyline, wide crosswalks"
+      },
+      {
+        "id": "bricktown-mickey-mantle-sheridan",
+        "status": "matched",
+        "details": "Red brick streets and sidewalks, brick warehouse fronts, canal railing, mast-arm signals, E Sheridan blade"
+      },
+      {
+        "id": "i40-downtown-exits",
+        "status": "matched",
+        "details": "Elevated I-40 deck, Oklahoma I-40 shield, exit ramps at 1:1 N-S streets"
+      },
+      {
+        "id": "se-83rd-wd-distributing",
+        "status": "matched",
+        "details": "Painted SE 83rd St legend, low industrial buildings, gravel/red-dirt shoulders, pickup trucks, scattered trees"
+      },
+      {
+        "id": "downtown-broadway-main",
+        "status": "queued"
+      },
+      {
+        "id": "bricktown-canal-oklahoma-ave",
+        "status": "queued"
+      },
+      {
+        "id": "i-35-i-40-interchange",
+        "status": "queued"
+      },
+      {
+        "id": "i-240-shields",
+        "status": "queued"
+      }
+    ]
+  }
 }

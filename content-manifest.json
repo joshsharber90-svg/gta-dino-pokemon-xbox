@@ -8,121 +8,121 @@
     {
       "path": "audio/car_crash.wav",
       "version": "3.3.0",
-      "sha256": "58f006fa34f3d75e631e905fb6a678bfbf8d0f57753ca3cac0d2c0bb40361497",
+      "sha256": "aa8616624e3959de4ef3160d1e2fafcb8c62394c45146a5fd8464be85fac2ed8",
       "size": 51200,
       "bytes": 51200
     },
     {
       "path": "audio/car_door_close.wav",
       "version": "3.3.0",
-      "sha256": "31cccb7ca705db56fabbdf06a3a87d07f9157a435fed1b1f0d75611c354ae92d",
+      "sha256": "eb721b81134ec2a1bf161c7d33700a851c7c46ef0c87b0b1588f2e60408a87b5",
       "size": 21212,
       "bytes": 21212
     },
     {
       "path": "audio/car_door_open.wav",
       "version": "3.3.0",
-      "sha256": "6d0b94a03a3d04536108bcd2219e431a231687b4a01ae99d3662d694fd0a9d3b",
+      "sha256": "0e492169fc6628d9936c13c34982f5342986146882d4f8bae9efd1e93c74f491",
       "size": 24740,
       "bytes": 24740
     },
     {
       "path": "audio/car_engine_loop.wav",
       "version": "3.3.0",
-      "sha256": "50f7b3636824a464566091fa835a33feb38e09f486f26d498ddcc28d6fa776f7",
+      "sha256": "287257b521765d26429f7277a4f468ab441ba96709d329848bde2528f2c7606e",
       "size": 176444,
       "bytes": 176444
     },
     {
       "path": "audio/car_horn.wav",
       "version": "3.3.0",
-      "sha256": "e75b5e58aaac7b757b4511737592b846b008555f4f1c127f7a39532b098ec9c1",
+      "sha256": "1c8889b3c77e0ce5190ff431ce49ef74bb294515aee8d0458513c062f650a125",
       "size": 38852,
       "bytes": 38852
     },
     {
       "path": "audio/dino_bellow_herbivore.wav",
       "version": "3.3.0",
-      "sha256": "c8a3593a094e82d11f70b5aed8ba8a3253d596249b7a9a3eca2043edeaebec89",
+      "sha256": "8d5970f97ab5acaba0dd5d39b43fe84be3a5a556fd9f75e91f095887c82c13ba",
       "size": 136754,
       "bytes": 136754
     },
     {
       "path": "audio/dino_chirp_raptor.wav",
       "version": "3.3.0",
-      "sha256": "84d75aa2e8ca5aa975623896d0967f7c112b2f7f83fa0eaac753bc4e1b8d5822",
+      "sha256": "443e9ef90411f6666e2a0c6ae594e8e3ef0fc2f04c41abbc731242918c9f8f47",
       "size": 45908,
       "bytes": 45908
     },
     {
       "path": "audio/dino_roar_large.wav",
       "version": "3.3.0",
-      "sha256": "2b7ba4ec6a0a28a97f2e783dd15a6ef69e098749cf8fde215100b037c8deaade",
+      "sha256": "7b41f19960bc0977303e2db3c3ac8818a6757da2b7d7fc70597edea5cccdcd6f",
       "size": 145574,
       "bytes": 145574
     },
     {
       "path": "audio/dino_screech_flyer.wav",
       "version": "3.3.0",
-      "sha256": "97530b62403ef49c5e1aef5319077f2e62c2d1890e0efdec05ae5c7488e1cf62",
+      "sha256": "2b1ca51b6785447bfad07b4f0a3168513084faa6bc3c7d6002c60de08ac87faa",
       "size": 77660,
       "bytes": 77660
     },
     {
       "path": "audio/dino_wing_flap.wav",
       "version": "3.3.0",
-      "sha256": "056b501ecea15be2e1d68e4fe63e2c5a0522f62ddeadf63d84789d3e5c689ec7",
+      "sha256": "52a668f7b74f08c37e26cca3be54e3f568afd523ffd3b232bd6c3de965bdba6d",
       "size": 30032,
       "bytes": 30032
     },
     {
       "path": "audio/explosion.wav",
       "version": "3.3.0",
-      "sha256": "07aab2730373ab7ef24514068eacabec13c49f8537e86d3e46402c242901b1a2",
+      "sha256": "dc54d81aebbe2a3be7887b1d3f2e571328db384e1f4bc155750a77f60771b413",
       "size": 83834,
       "bytes": 83834
     },
     {
       "path": "audio/gun_pistol.wav",
       "version": "3.3.0",
-      "sha256": "393bfb047588e1bc8d655bfeef124e65410f9c4239fc9b852f6d90350cbeb0ff",
+      "sha256": "a3c6a2503991342f29ee972f021619d3c4ab16f11c6c889d9ac524643e74f0c1",
       "size": 19448,
       "bytes": 19448
     },
     {
       "path": "audio/gun_rifle.wav",
       "version": "3.3.0",
-      "sha256": "9751cc608d032e9a37b07ded39502be2f2a46f38bba8a0a5b9f73b2f78160d53",
+      "sha256": "17b6a9f3179bbaf865266965c345568289fcfbe03542770312c022cfef784646",
       "size": 22976,
       "bytes": 22976
     },
     {
       "path": "audio/gun_shotgun.wav",
       "version": "3.3.0",
-      "sha256": "99eb1f011ad74dc41e12d66e8b470e51ff2221fe2ba61757b176a052df64c707",
+      "sha256": "3386b7e13f1ff97ff0afadfa52da5fc7c00ad2c42cf7a23773217195c40b0371",
       "size": 33560,
       "bytes": 33560
     },
     {
       "path": "audio/gun_sniper.wav",
       "version": "3.3.0",
-      "sha256": "24b0cb42a9cea4c3b4c6cdc8482ddab1dafa3eb878bf9386715f5fee24bd2e1c",
+      "sha256": "1c0351ad7a3d2a864d7fde52a024d6216aedd141ebf1c057c82cd74bb0cc2358",
       "size": 42380,
       "bytes": 42380
     },
     {
       "path": "audio/police_siren.wav",
       "version": "3.3.0",
-      "sha256": "c0b20b6dfc7a4df9b5980295544809c54d06128409793943f44654ea65776988",
-      "size": 370484,
-      "bytes": 370484
+      "sha256": "da1e4f22e60977cb1adf6cc80e5ab36908e01fe71fb0495d7512bbbecea04eaa",
+      "size": 352844,
+      "bytes": 352844
     },
     {
       "path": "audio/police_siren_yelp.wav",
       "version": "3.3.0",
-      "sha256": "821b776d72ce3506261da87fd6977eaa049bb8f20f9719fa625c3068f5972ca6",
-      "size": 225836,
-      "bytes": 225836
+      "sha256": "e71f68824ded81e3acbc563a07d393eafdaeb2d3c3c9fee8b180153d94f43b50",
+      "size": 211724,
+      "bytes": 211724
     },
     {
       "path": "audio/rain_ambience_loop.wav",
@@ -141,7 +141,7 @@
     {
       "path": "audio/wasted_sting.wav",
       "version": "3.3.0",
-      "sha256": "e46dfc39cdd66bedc0e719b0a24fbf82a2c4de0a42049de2bdc6993ba60205af",
+      "sha256": "166b98b83f53af2ffe49194fe08d98ead7f1bece598df38f657a92757d19cac3",
       "size": 119114,
       "bytes": 119114
     },
@@ -162,16 +162,16 @@
     {
       "path": "data/okc_layout.json",
       "version": "3.3.0",
-      "sha256": "8d44c67e77ac139d6631ee2f038d99dae2f95fd9375e709dddfadecf316ab2f8",
-      "size": 185481,
-      "bytes": 185481
+      "sha256": "d04b1e4a037dcb7fc39c168f26b70e84e7644cf81e5cdd3dd0087fa9369a5312",
+      "size": 188868,
+      "bytes": 188868
     },
     {
       "path": "data/pokemon_arena.json",
       "version": "3.3.0",
-      "sha256": "7ea2e5b1fcbad57348c65fb9a8d161281350191e39060c3b735170852b2c71a6",
-      "size": 8564,
-      "bytes": 8564
+      "sha256": "4fb718157e270f65f5823ec66fff98984ea293d6295a9d2e8c2d1bb6a826d211",
+      "size": 17797,
+      "bytes": 17797
     },
     {
       "path": "data/quests.json",
@@ -792,9 +792,9 @@
     {
       "path": "shaders/pbr.hlsl",
       "version": "3.3.0",
-      "sha256": "f33238dd914807792ee4ad0f9587e081c803006051117ba4ad2d25f440533d57",
-      "size": 57193,
-      "bytes": 57193
+      "sha256": "5b79c3b5db79988f76c373460dc2e10b5a26747778ee470149369a30a9ea071c",
+      "size": 57717,
+      "bytes": 57717
     },
     {
       "path": "shaders/post.hlsl",
@@ -988,9 +988,9 @@
     {
       "path": "textures/okc_police_decal.png",
       "version": "3.3.0",
-      "sha256": "bfa2bdc1300005f19e8472b660d763bfa48aa2e13a043a055de70095e749b731",
-      "size": 412929,
-      "bytes": 412929
+      "sha256": "6b13713cc3b7bcf994afc38640426a7877602cee20dc4b84204caa6e9e9a8557",
+      "size": 41915,
+      "bytes": 41915
     },
     {
       "path": "textures/okc_roadmap.jpg",
@@ -1009,9 +1009,9 @@
     {
       "path": "textures/okc_signs.png",
       "version": "3.3.0",
-      "sha256": "8211d18a823b04fac2826f68773557cc2a46e43d7ada24a92df09adfc4ec0d31",
-      "size": 510622,
-      "bytes": 510622
+      "sha256": "e7ce31ff79ca3e41c97fb373a485ea6e40f5097e42f5a1d7d258886ba7774949",
+      "size": 674688,
+      "bytes": 674688
     },
     {
       "path": "textures/okc_storefronts.jpg",

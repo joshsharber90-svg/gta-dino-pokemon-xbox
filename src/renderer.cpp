@@ -596,6 +596,8 @@ HRESULT Renderer::RenderFrame(
         float speedPullback = std::clamp(std::max(0.0f, spdMps - 2.5f) * 0.055f, 0.0f, 3.2f);
         bool aimingNow = pin.holdLT && (p.drivingVehicleIdx < 0) && !p.climbing && !p.swimming;
         float aimFovDeg = (p.equippedTool == ToolSlot::SniperRifle) ? 24.0f : gp.cfg.aimFov;
+        if (p.equippedTool == ToolSlot::AssaultRifle) aimFovDeg = std::min(aimFovDeg, 40.0f); // v4.4.0 crisp rifle ADS zoom
+        if (p.equippedTool == ToolSlot::Pistol) aimFovDeg = std::min(aimFovDeg, 44.0f);
         float targetFovDeg = aimingNow ? aimFovDeg : speedFovDeg;
         m_smoothFov[pi] += (targetFovDeg - m_smoothFov[pi]) * 0.18f;
         float fov = XMConvertToRadians(m_smoothFov[pi]);

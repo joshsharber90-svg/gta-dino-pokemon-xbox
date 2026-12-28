@@ -818,20 +818,20 @@ struct VehTune
 
 static const VehTune& GetVehTune(VehicleKind k, bool isPolice)
 {
-    // v3.3.0: Punchy GTA-snappy launch acceleration (a0) & high lateral grip (latG) — zero sluggishness or ice-skating!
+    // v4.4.0: GTA V-Style Grounded Vehicle Weight & Momentum Specs (real 0-60 mph, 60-0 m braking, critically-damped zeta ~0.80, true massKg!)
     //                                  a0     brake   latG   ssf    roll  wb     cdA    kg      drvF   hz    zeta  b0f    b1f    b0r    b1r    b0s    b1s    topSpd
-    static const VehTune kSedan   = {  9.20f, 12.50f, 1.18f, 1.40f, 3.6f, 2.80f, 0.65f, 1550.f, 0.85f, 1.3f, 0.34f, 1.78f, 23.7f, 1.90f, 20.4f, 0.95f, 29.2f, 55.88f };
-    static const VehTune kPickup  = {  8.40f, 11.20f, 1.05f, 1.22f, 4.8f, 3.70f, 0.95f, 2400.f, 0.85f, 1.1f, 0.34f, 1.59f, 19.5f, 1.57f, 26.1f, 0.88f, 17.7f, 49.17f };
-    static const VehTune kSUV     = {  8.80f, 11.60f, 1.10f, 1.20f, 5.2f, 2.95f, 0.95f, 2100.f, 1.00f, 1.1f, 0.34f, 1.69f, 20.7f, 1.67f, 27.8f, 0.92f, 18.5f, 53.64f };
-    static const VehTune kSports  = { 15.80f, 15.50f, 1.45f, 1.60f, 2.0f, 2.55f, 0.60f, 1500.f, 0.95f, 1.8f, 0.42f, 1.64f, 23.2f, 1.67f, 20.0f, 1.05f, 27.3f, 80.47f };
-    static const VehTune kMuscle  = { 13.50f, 14.20f, 1.30f, 1.45f, 3.0f, 2.95f, 0.68f, 1750.f, 0.90f, 1.5f, 0.36f, 1.57f, 22.2f, 1.59f, 19.1f, 0.99f, 25.7f, 71.53f };
-    static const VehTune kPolice  = { 12.60f, 13.80f, 1.28f, 1.40f, 3.4f, 3.05f, 0.70f, 1950.f, 1.00f, 1.4f, 0.36f, 1.70f, 20.7f, 1.75f, 17.4f, 1.06f, 29.0f, 67.06f };
-    static const VehTune kHatch   = {  8.80f, 12.00f, 1.16f, 1.38f, 3.8f, 2.60f, 0.66f, 1300.f, 0.85f, 1.3f, 0.34f, 1.62f, 25.4f, 1.64f, 24.0f, 1.01f, 26.9f, 51.41f };
-    static const VehTune kWagon   = {  9.00f, 12.20f, 1.16f, 1.40f, 3.8f, 2.85f, 0.70f, 1700.f, 1.00f, 1.3f, 0.34f, 1.70f, 22.6f, 1.81f, 19.5f, 0.93f, 28.6f, 62.59f };
-    static const VehTune kVan     = {  7.40f, 10.50f, 1.02f, 1.12f, 6.0f, 3.60f, 1.10f, 2600.f, 0.80f, 1.1f, 0.34f, 1.67f, 28.3f, 1.51f, 27.1f, 0.97f, 26.4f, 44.70f };
-    static const VehTune kMinivan = {  8.20f, 11.20f, 1.08f, 1.24f, 5.0f, 3.05f, 0.85f, 2000.f, 0.85f, 1.2f, 0.34f, 1.72f, 29.6f, 1.67f, 27.7f, 0.84f, 26.9f, 51.41f };
-    static const VehTune kStreet  = { 14.50f, 14.80f, 1.38f, 1.50f, 2.5f, 2.70f, 0.62f, 1450.f, 0.92f, 1.6f, 0.38f, 1.67f, 23.6f, 1.70f, 20.4f, 1.06f, 27.7f, 69.29f };
-    static const VehTune kOffroad = {  8.80f, 11.20f, 1.08f, 1.15f, 5.6f, 2.95f, 1.05f, 2100.f, 1.00f, 1.1f, 0.34f, 1.64f, 26.4f, 1.59f, 26.4f, 0.81f, 28.4f, 50.07f };
+    static const VehTune kSedan   = {  4.55f,  8.40f, 0.88f, 1.40f, 4.6f, 2.80f, 0.66f, 1720.f, 0.72f, 1.35f, 0.80f, 1.78f, 23.7f, 1.90f, 20.4f, 0.95f, 29.2f, 52.0f };
+    static const VehTune kPickup  = {  3.65f,  7.50f, 0.80f, 1.22f, 5.6f, 3.70f, 0.98f, 2480.f, 0.65f, 1.15f, 0.82f, 1.59f, 19.5f, 1.57f, 26.1f, 0.88f, 17.7f, 46.5f };
+    static const VehTune kSUV     = {  3.90f,  7.80f, 0.82f, 1.20f, 5.8f, 2.95f, 0.96f, 2350.f, 0.80f, 1.15f, 0.82f, 1.69f, 20.7f, 1.67f, 27.8f, 0.92f, 18.5f, 49.0f };
+    static const VehTune kSports  = {  7.45f,  9.80f, 1.08f, 1.60f, 2.8f, 2.55f, 0.60f, 1450.f, 0.85f, 1.75f, 0.82f, 1.64f, 23.2f, 1.67f, 20.0f, 1.05f, 27.3f, 66.0f };
+    static const VehTune kMuscle  = {  5.90f,  8.60f, 0.94f, 1.45f, 4.2f, 2.95f, 0.70f, 1850.f, 0.60f, 1.45f, 0.78f, 1.57f, 22.2f, 1.59f, 19.1f, 0.99f, 25.7f, 60.0f };
+    static const VehTune kPolice  = {  5.75f,  9.00f, 0.98f, 1.40f, 3.8f, 3.05f, 0.72f, 1780.f, 0.82f, 1.45f, 0.80f, 1.70f, 20.7f, 1.75f, 17.4f, 1.06f, 29.0f, 58.0f };
+    static const VehTune kHatch   = {  4.35f,  8.50f, 0.88f, 1.38f, 4.5f, 2.60f, 0.65f, 1420.f, 0.78f, 1.35f, 0.80f, 1.62f, 25.4f, 1.64f, 24.0f, 1.01f, 26.9f, 48.0f };
+    static const VehTune kWagon   = {  4.45f,  8.30f, 0.86f, 1.40f, 4.7f, 2.85f, 0.72f, 1780.f, 0.82f, 1.30f, 0.80f, 1.70f, 22.6f, 1.81f, 19.5f, 0.93f, 28.6f, 51.0f };
+    static const VehTune kVan     = {  3.15f,  7.00f, 0.75f, 1.12f, 6.4f, 3.60f, 1.15f, 3400.f, 0.65f, 1.05f, 0.84f, 1.67f, 28.3f, 1.51f, 27.1f, 0.97f, 26.4f, 42.0f };
+    static const VehTune kMinivan = {  3.80f,  7.70f, 0.82f, 1.24f, 5.4f, 3.05f, 0.88f, 2150.f, 0.75f, 1.20f, 0.82f, 1.72f, 29.6f, 1.67f, 27.7f, 0.84f, 26.9f, 47.0f };
+    static const VehTune kStreet  = {  7.10f,  9.50f, 1.05f, 1.50f, 3.0f, 2.70f, 0.62f, 1480.f, 0.82f, 1.65f, 0.80f, 1.67f, 23.6f, 1.70f, 20.4f, 1.06f, 27.7f, 63.0f };
+    static const VehTune kOffroad = {  3.85f,  7.60f, 0.82f, 1.15f, 6.0f, 2.95f, 1.06f, 2320.f, 0.85f, 1.15f, 0.82f, 1.64f, 26.4f, 1.59f, 26.4f, 0.81f, 28.4f, 46.0f };
     if (isPolice || k == VehicleKind::PoliceInterceptor) return kPolice;
     switch (k)
     {
@@ -898,7 +898,7 @@ void GameplayState::ApplyVehiclePressurePointImpact(
     v.velX += (impulseXZ.x * massRatio) / (mass * 1.4f);
     v.velZ += (impulseXZ.y * massRatio) / (mass * 1.4f);
     float torqueY = (rx * impulseXZ.y - rz * impulseXZ.x) * (massRatio / (mass * 2.2f));
-    v.angVelY = std::clamp(v.angVelY + torqueY, -5.8f, 5.8f);
+    v.angVelY = std::clamp(v.angVelY + torqueY, -2.6f, 2.6f); // v4.4.0: weighty GTA-style angular velocity limit
 
     // Stamp exact continuous 3D impact into GPU crumple-zone impact list (accumulating nearby hits!)
     float newRad   = std::clamp(0.45f + attackerMass * 0.28f + impactSpeed * 0.025f, 0.45f, 1.85f);
@@ -1251,27 +1251,22 @@ void GameplayState::InitNewGame(int activePlayers)
     // v4.0.0: Wild Dinosaur Biome Territories across real Oklahoma City districts!
     wildDinos.clear();
     struct WildSeed { int sp; float x, z, rad, ph; DinoBiome biome; };
+    // v4.4.0: Curated 10-dinosaur wild OKC distribution (~38% trimmed, >= 140 m apart, ZERO clustering!)
     std::vector<WildSeed> seeds = {
-        // Biome 1: Auto Alley / Industrial SE 83rd (Raptors & Dilophosaurs)
-        {  3,   24.0f, -595.0f, 18.0f, 0.4f, DinoBiome::AutoAlleyIndustrial }, // Velociraptor (Auto Alley)
-        {  9,  -28.0f, -520.0f, 16.0f, 1.7f, DinoBiome::AutoAlleyIndustrial }, // Dilophosaurus (Midtown / Auto Alley)
-        {  3,   82.0f,  535.0f, 18.0f, 2.9f, DinoBiome::AutoAlleyIndustrial }, // Velociraptor (SE 83rd / WD Distributing)
-        {  9,  128.0f,  550.0f, 16.0f, 4.1f, DinoBiome::AutoAlleyIndustrial }, // Dilophosaurus (South Industrial)
-        // Biome 2: Scissortail Park (Triceratops, Ankylosaurs & peaceful herbivores)
-        {  2, -290.0f,  205.0f, 18.0f, 0.9f, DinoBiome::ScissortailPark },     // Triceratops (Scissortail Great Lawn)
-        {  7, -330.0f,  228.0f, 15.0f, 2.2f, DinoBiome::ScissortailPark },     // Ankylosaurus (Scissortail West)
-        {  4, -252.0f,  240.0f, 16.0f, 3.6f, DinoBiome::ScissortailPark },     // Stegosaurus (Scissortail South)
-        {  8, -310.0f,  160.0f, 16.0f, 5.0f, DinoBiome::ScissortailPark },     // Parasaurolophus (Scissortail North)
-        // Biome 3: Downtown OKC / Devon Tower Skyline (Pteranodons, Quetzalcoatlus & Apex T-Rex)
-        {  5, -405.0f, -445.0f, 26.0f, 0.5f, DinoBiome::DowntownDevonAir },    // Pteranodon (Devon Tower thermals)
-        { 14, -230.0f, -380.0f, 28.0f, 2.1f, DinoBiome::DowntownDevonAir },    // Quetzalcoatlus (BOK Park Plaza air)
-        {  5, -455.0f, -235.0f, 24.0f, 3.9f, DinoBiome::DowntownDevonAir },    // Pteranodon (Myriad Gardens sky)
-        {  1, -365.0f, -420.0f, 18.0f, 1.2f, DinoBiome::DowntownDevonAir },    // Apex T-Rex (Downtown Devon Perimeter)
-        // Biome 4: Bricktown Canal / Oklahoma River (Spinosaurus & Carnotaurus)
-        {  6,  385.0f,  -85.0f, 18.0f, 0.8f, DinoBiome::BricktownCanalRiver }, // Spinosaurus (Bricktown Canal)
-        { 10,  310.0f,  -95.0f, 18.0f, 2.5f, DinoBiome::BricktownCanalRiver }, // Carnotaurus (Bricktown Sheridan)
-        {  6,  140.0f,  248.0f, 20.0f, 4.3f, DinoBiome::BricktownCanalRiver }, // Spinosaurus (Oklahoma River)
-        { 13, -180.0f,  265.0f, 18.0f, 5.4f, DinoBiome::BricktownCanalRiver }  // Diplodocus (Oklahoma River Meadow)
+        // Biome 1: Auto Alley / Industrial SE 83rd (spaced > 400m apart)
+        {  3,   45.0f, -610.0f, 26.0f, 0.4f, DinoBiome::AutoAlleyIndustrial }, // Velociraptor (North Auto Alley)
+        {  9,  210.0f,  585.0f, 24.0f, 2.9f, DinoBiome::AutoAlleyIndustrial }, // Dilophosaurus (SE 83rd Industrial)
+        // Biome 2: Scissortail Park & Southwest Meadows (spaced > 175m apart)
+        {  2, -310.0f,  215.0f, 26.0f, 0.9f, DinoBiome::ScissortailPark },     // Triceratops (Scissortail Great Lawn)
+        {  4, -520.0f,  310.0f, 24.0f, 3.6f, DinoBiome::ScissortailPark },     // Stegosaurus (Southwest Park)
+        {  7, -150.0f,  480.0f, 22.0f, 2.2f, DinoBiome::ScissortailPark },     // Ankylosaurus (South River Meadow)
+        // Biome 3: Downtown OKC / Devon / Midtown (spaced > 200m apart)
+        {  5, -455.0f, -235.0f, 32.0f, 0.5f, DinoBiome::DowntownDevonAir },    // Pteranodon (Myriad Gardens sky)
+        { 14, -220.0f, -490.0f, 34.0f, 2.1f, DinoBiome::DowntownDevonAir },    // Quetzalcoatlus (Midtown skyline)
+        {  1, -485.0f, -520.0f, 26.0f, 1.2f, DinoBiome::DowntownDevonAir },    // Apex T-Rex (West Devon Perimeter)
+        // Biome 4: Bricktown Canal / East Oklahoma River (spaced > 220m apart)
+        {  6,  465.0f,  -95.0f, 26.0f, 0.8f, DinoBiome::BricktownCanalRiver }, // Spinosaurus (East Bricktown)
+        { 10,  220.0f,  265.0f, 26.0f, 4.3f, DinoBiome::BricktownCanalRiver }  // Carnotaurus (Oklahoma River Corridor)
     };
     for (const auto& s : seeds)
     {
@@ -1859,10 +1854,35 @@ void GameplayState::TriggerBuildingImpact(
             return;
         }
     }
+    // v4.4.0: ONLY create a BuildingDamageSite if an actual building AABB wall is within 3.2 m!
+    // Prevents RPG road/grass explosions from spawning a giant vertical gray concrete wall in the street!
+    float bestWallDistSq = 3.2f * 3.2f;
+    XMFLOAT3 snappedPos = impactPos;
+    XMFLOAT3 snappedNrm = pushNormal;
+    bool hitActualBuildingWall = false;
+    for (const auto& b : destructibleBuildings)
+    {
+        if (b.height < 1.8f || b.collapsed) continue;
+        float cx = std::clamp(impactPos.x, b.center.x - b.width * 0.5f, b.center.x + b.width * 0.5f);
+        float cz = std::clamp(impactPos.z, b.center.z - b.depth * 0.5f, b.center.z + b.depth * 0.5f);
+        float dx = impactPos.x - cx;
+        float dz = impactPos.z - cz;
+        float d2 = dx * dx + dz * dz;
+        if (d2 < bestWallDistSq)
+        {
+            bestWallDistSq = d2;
+            hitActualBuildingWall = true;
+            snappedPos = { cx, physics::GetSurfaceHeight(cx, cz, 0.0f), cz };
+            float dl = std::sqrt(d2);
+            if (dl > 1e-4f) snappedNrm = { dx / dl, 0.0f, dz / dl };
+        }
+    }
+    if (!hitActualBuildingWall) return;
+
     if (damageSites.size() >= 18) damageSites.erase(damageSites.begin());
     BuildingDamageSite site;
-    site.pos = { impactPos.x, 0.0f, impactPos.z };
-    site.normal = pushNormal;
+    site.pos = snappedPos;
+    site.normal = snappedNrm;
     site.hitHeight = breachCenter.y;
     site.breachW = 2.6f + 0.6f * intensity;
     site.breachH = 2.2f + 0.5f * intensity;
@@ -2217,17 +2237,20 @@ void GameplayState::AddWantedHeat(PlayerState& p, float heat, AudioEngine& audio
     }
     // v3.2.0 FIX: derive star heat caps directly from cfg.wantedStar1Heat..wantedStar5Heat
     // (previously hardcoded 38/88 < wantedStar1Heat=90, permanently blocking 1-star pursuits!).
+    // v4.4.0: Gradual Wanted Star progression — stars climb slowly as player commits more crimes (never jump 0 -> 2+ stars in one act!)
     const float starCaps[6] = {
         0.0f,
         cfg.wantedStar1Heat + 20.0f,
-        cfg.wantedStar2Heat + 25.0f,
-        cfg.wantedStar3Heat + 30.0f,
-        cfg.wantedStar4Heat + 35.0f,
-        std::max(cfg.wantedStar5Heat + 40.0f, 520.0f)
+        cfg.wantedStar2Heat + 20.0f,
+        cfg.wantedStar3Heat + 25.0f,
+        cfg.wantedStar4Heat + 30.0f,
+        std::max(cfg.wantedStar5Heat + 40.0f, 640.0f)
     };
-    int maxAllowedStars = (p.wantedStars == 0) ? ((heat >= 75.0f) ? 2 : 1) : std::min(5, p.wantedStars + 1);
-    float gain = (p.wantedStars == 0 && heat >= 30.0f) ? std::max(heat, cfg.wantedStar1Heat + 4.0f) : std::min(heat, 115.0f);
-    p.wantedHeat = std::clamp(std::min(p.wantedHeat + gain, starCaps[maxAllowedStars]), 0.0f, 550.0f);
+    int maxAllowedStars = std::min(5, p.wantedStars + 1);
+    float gain = (p.wantedStars == 0)
+        ? std::clamp(heat * 0.85f, 12.0f, cfg.wantedStar1Heat + 2.0f)
+        : std::clamp(heat * 0.52f, 8.0f, 62.0f);
+    p.wantedHeat = std::clamp(std::min(p.wantedHeat + gain, starCaps[maxAllowedStars]), 0.0f, 640.0f);
     p.wantedDecayTimer = 0.0f;
     if (p.wantedStars >= 1 && heat >= 35.0f) p.lethalAuthorized = true;
     int newStars = std::min(maxAllowedStars, ComputeStarsFromHeat(p.wantedHeat));
@@ -2573,6 +2596,12 @@ void GameplayState::UpdateWorldGameplay(
     AudioEngine& audio)
 {
     worldSimTime = totalTime;
+    // v4.4.0 brief melee hit-stop: freeze the simulation for a few frames on a connecting punch
+    if (hitStopTimer > 0.0f)
+    {
+        hitStopTimer = std::max(0.0f, hitStopTimer - dt);
+        dt *= 0.08f;
+    }
     // v3.4.0: 8m Spatial Hash Grid broadphase (<0.15ms rebuild per tick; eliminates O(N^2) tangling!)
     if (!bldGridBuilt || buildingMeshDirty)
         RebuildBuildingGrid(colliders);
@@ -2691,11 +2720,32 @@ void GameplayState::UpdateWorldGameplay(
                     float alongOff = (110.0f + static_cast<float>((idx * 37) % 130)) * ((idx & 4) ? 1.0f : -1.0f);
                     float vx = alongZ ? (roadC + laneOff) : std::clamp(anchorP.pos.x + alongOff, WORLD_MIN_X + 50.0f, WORLD_MAX_X - 50.0f);
                     float vz = alongZ ? std::clamp(anchorP.pos.z + alongOff, WORLD_MIN_Z + 50.0f, WORLD_MAX_Z - 50.0f) : (roadC + laneOff);
-                    vv.pos = { vx, physics::GetTerrainHeight(vx, vz), vz };
+                    vv.pos = { vx, physics::GetSurfaceHeight(vx, vz, 0.0f), vz };
                     vv.yaw = alongZ ? (dirSign > 0.0f ? 0.0f : 3.14159f) : (dirSign > 0.0f ? 1.5708f : -1.5708f);
                     vv.velX = std::sin(vv.yaw) * 10.0f;
                     vv.velZ = std::cos(vv.yaw) * 10.0f;
                     vv.speed = 10.0f;
+                    // v4.4.0: Rebuild clean 4-corner on-road loop strictly along physics::kOkcRoadCoords so recycled cars NEVER cut across grass!
+                    int rIdx = 7;
+                    for (int ri = 0; ri < 15; ++ri)
+                        if (std::fabs(physics::kOkcRoadCoords[ri] - roadC) < 1.0f) { rIdx = ri; break; }
+                    int rIdx2 = (rIdx + 2 < 15) ? (rIdx + 2) : (rIdx - 2);
+                    float roadC2 = physics::kOkcRoadCoords[std::clamp(rIdx2, 0, 14)];
+                    float spanMin = physics::kOkcRoadCoords[2];
+                    float spanMax = physics::kOkcRoadCoords[12];
+                    if (alongZ)
+                    {
+                        float zA = (dirSign > 0.0f) ? spanMax : spanMin;
+                        float zB = (dirSign > 0.0f) ? spanMin : spanMax;
+                        vv.waypoints = { { roadC + laneOff, zA }, { roadC2 + laneOff, zA }, { roadC2 - laneOff, zB }, { roadC - laneOff, zB } };
+                    }
+                    else
+                    {
+                        float xA = (dirSign > 0.0f) ? spanMax : spanMin;
+                        float xB = (dirSign > 0.0f) ? spanMin : spanMax;
+                        vv.waypoints = { { xA, roadC + laneOff }, { xA, roadC2 + laneOff }, { xB, roadC2 - laneOff }, { xB, roadC - laneOff } };
+                    }
+                    vv.nextWp = 0;
                     ++recycledCars;
                 }
             }
@@ -2818,6 +2868,24 @@ void GameplayState::UpdateWorldGameplay(
             }
         }
 
+        // v4.4.0: Active pairwise anti-clustering separation so wild dinosaurs NEVER stand together in clumps!
+        {
+            const bool isCarn = IsSpeciesCarnivore(wd.speciesIdx);
+            const float minSep = isCarn ? 28.0f : 18.0f;
+            for (const auto& owd : wildDinos)
+            {
+                if (&owd == &wd || owd.tamed || owd.respawnTimer > 0.0f || owd.hp <= 0.0f) continue;
+                float sdx = wd.pos.x - owd.pos.x;
+                float sdz = wd.pos.z - owd.pos.z;
+                float sd = std::sqrt(sdx * sdx + sdz * sdz);
+                if (sd > 0.05f && sd < minSep)
+                {
+                    float push = ((minSep - sd) / minSep) * 4.5f * dt;
+                    wd.pos.x += (sdx / sd) * push;
+                    wd.pos.z += (sdz / sd) * push;
+                }
+            }
+        }
         // Solid circle-vs-AABB building collision for every wild dino!
         XMFLOAT3 beforeCol = wd.pos;
         physics::ResolveDinoChainVsAABBs(wd.pos, wd.yaw, std::clamp(sp.targetHeight / 3.0f, 0.7f, 2.4f), sp.canFly, wd.animTime, colliders, &bldGrid);
@@ -3178,7 +3246,7 @@ void GameplayState::UpdateWorldGameplay(
             if (groundVel < -1.8f && spd > 12.0f && step < -0.08f)
             {
                 v.airborne = true;
-                v.suspAirVel = std::clamp(-groundVel * 0.22f, 0.0f, 3.2f); // v4.1.0: never launch cars into sky
+                v.suspAirVel = std::clamp(-groundVel * 0.16f, 0.0f, 2.2f); // v4.4.0: weighty GTA-style crest settle
                 v.pos.y = v.rideGroundY - step;
             }
             else
@@ -3268,7 +3336,7 @@ void GameplayState::UpdateWorldGameplay(
             pu.isPatrolling = true; pu.targetPlayerIdx = -1;
             pu.isCruiser = (patrolCount < 3);
             pu.pos = kPatrolSpawns[patrolCount % 6];
-            pu.pos.y = physics::GetTerrainHeight(pu.pos.x, pu.pos.z);
+            pu.pos.y = physics::GetSurfaceHeight(pu.pos.x, pu.pos.z, pu.pos.y);
             pu.yaw = static_cast<float>(patrolCount) * 1.57f;
             pu.hp = pu.isCruiser ? 150.0f : 80.0f;
             policeUnits.push_back(pu);
@@ -3310,16 +3378,20 @@ void GameplayState::UpdateWorldGameplay(
             }
         }
 
-        // v2.5: Staggered GTA-Style Pursuit (1★=2, 2★=3, 3★=5, 4★=6, 5★=8; 6-9s wave cooldown, 95-130m away!)
-        static const int kStarCaps[6] = { 0, 2, 3, 5, 6, 8 };
-        int desired = std::min(cfg.policeMaxUnits, kStarCaps[std::clamp(p.wantedStars, 0, 5)]);
+        // v4.4.0: Progressive Police Response per Star (1★=1 cruiser/2 units, 2★=2/4, 3★=3/6, 4★=4/8, 5★=5/10!)
+        static const int kStarCaps[6] = { 0, 2, 4, 6, 8, 10 };
+        static const int kCruiserCaps[6] = { 0, 1, 2, 3, 4, 5 };
+        int desired = std::min(std::max(cfg.policeMaxUnits, 10), kStarCaps[std::clamp(p.wantedStars, 0, 5)]);
+        int existingCruisers = 0;
+        for (const auto& u : policeUnits) if (u.hp > 0.0f && u.targetPlayerIdx == pi && u.isCruiser) ++existingCruisers;
+        (void)existingCruisers;
         if (policeWaveTimer > 0.0f) policeWaveTimer = std::max(0.0f, policeWaveTimer - dt);
         if (existing < desired && policeWaveTimer <= 0.0f && static_cast<int>(policeUnits.size()) < cfg.policeMaxUnits * 2)
         {
             policeWaveTimer = (existing == 0) ? 2.5f : (6.0f + static_cast<float>((existing * 17) % 30) * 0.1f);
             PoliceUnit pu;
             pu.targetPlayerIdx = pi;
-            pu.isCruiser = (existing % 2 == 0) || (p.wantedStars >= 3);
+            pu.isCruiser = (existingCruisers < kCruiserCaps[std::clamp(p.wantedStars, 0, 5)]);
             pu.aimTimer = 1.1f;
             pu.burstLeft = 2;
             // Exact 15 real OKC arterial road coordinates matching CityWorld & okc_layout.json
@@ -3376,7 +3448,7 @@ void GameplayState::UpdateWorldGameplay(
                 if (!blocked) { sx = cx; sz = cz; foundClear = true; }
             }
             if (!foundClear) continue; // Never spawn on top of player if no clear road spot found!
-            float spawnGroundY = physics::GetTerrainHeight(sx, sz);
+            float spawnGroundY = physics::GetSurfaceHeight(sx, sz, 0.0f);
             pu.pos = { sx, spawnGroundY, sz };
             pu.yaw = std::atan2(p.pos.x - pu.pos.x, p.pos.z - pu.pos.z);
             physics::ResolveCircleVsAABBs(pu.pos, pu.isCruiser ? 1.95f : 0.65f, colliders);
@@ -3386,7 +3458,7 @@ void GameplayState::UpdateWorldGameplay(
             if (postTooClose) continue; // Re-verified >=48m after AABB pushout!
             if (std::fabs(pu.pos.z - physics::kOklahomaRiverZ) < 22.0f) continue; // Re-verified clear of Oklahoma River after AABB pushout!
             if (std::fabs(pu.pos.x - physics::kBricktownCanalX) < 10.0f && std::fabs(pu.pos.z - physics::kBricktownCanalZ) < physics::kBricktownCanalHalfLen + 5.0f) continue; // Re-verified clear of Bricktown Canal after AABB pushout!
-            pu.pos.y = physics::GetTerrainHeight(pu.pos.x, pu.pos.z);
+            pu.pos.y = physics::GetSurfaceHeight(pu.pos.x, pu.pos.z, pu.pos.y);
             pu.hp = pu.isCruiser ? 150.0f : 80.0f;
             pu.sirenPhase = existing * 1.7f;
             // v3.4.0: Assign 5-star tactical role (0=Pursue, 1=FlankLeft, 2=FlankRight, 3=InterceptCutoff, 4=PitManeuver, 5=Roadblock)
@@ -3540,7 +3612,8 @@ void GameplayState::UpdateWorldGameplay(
         float adz = aimZ - pu.pos.z;
         float aimDist = std::sqrt(adx * adx + adz * adz);
 
-        float stopDist = pu.isCruiser ? ((pu.tactic == 4) ? 3.2f : 8.2f) : (tp.wantedStars >= 2 ? 14.0f : 2.6f);
+        bool suspectOnFoot = (tp.drivingVehicleIdx < 0);
+        float stopDist = pu.isCruiser ? (suspectOnFoot ? 22.0f : ((pu.tactic == 4) ? 3.2f : 8.2f)) : (tp.wantedStars >= 2 ? 14.0f : 2.6f);
         pu.moveSpeed = 0.0f;
         XMFLOAT3 puOldPos = pu.pos;
         float puRad = pu.isCruiser ? 1.95f : 0.65f;
@@ -3581,28 +3654,49 @@ void GameplayState::UpdateWorldGameplay(
         {
             float faceYaw = std::atan2(dx, dz);
             pu.yaw += WrapAngle(faceYaw - pu.yaw) * std::min(1.0f, (pu.isCruiser ? 3.2f : 8.5f) * dt);
-            // v3.2.0: Cruisers dispatch a foot officer when pulling up close to the suspect!
-            if (pu.isCruiser && !pu.dispatchedOfficer && static_cast<int>(policeUnits.size() + pendingOfficers.size()) < cfg.policeMaxUnits * 2)
+            // v4.4.0: Cruisers exit & dispatch 2 foot officers (driver + partner) to chase on-foot suspects!
+            if (pu.isCruiser && !pu.dispatchedOfficer && static_cast<int>(policeUnits.size() + pendingOfficers.size()) < std::max(cfg.policeMaxUnits, 10) * 2)
             {
                 pu.dispatchedOfficer = true;
-                pu.doorOpenAngle = 1.05f;
+                pu.doorOpenAngle = 1.08f;
                 audio.Play(SfxId::CarDoorOpen, 0.55f, 1.0f);
-                PoliceUnit foot;
-                foot.isCruiser = false;
-                foot.isPatrolling = false;
-                foot.targetPlayerIdx = pu.targetPlayerIdx;
-                float sideX = std::cos(pu.yaw) * 2.4f;
-                float sideZ = -std::sin(pu.yaw) * 2.4f;
-                foot.pos = { pu.pos.x + sideX, pu.pos.y, pu.pos.z + sideZ };
-                physics::ResolveCircleVsAABBs(foot.pos, 0.65f, colliders);
-                foot.yaw = pu.yaw;
-                foot.hp = 85.0f;
-                foot.aimTimer = 0.9f;
-                foot.burstLeft = 2;
-                pendingOfficers.push_back(foot);
+                for (int oi = 0; oi < 2; ++oi)
+                {
+                    PoliceUnit foot;
+                    foot.isCruiser = false;
+                    foot.isPatrolling = false;
+                    foot.targetPlayerIdx = pu.targetPlayerIdx;
+                    float sideSign = (oi == 0) ? 1.0f : -1.0f;
+                    float sideX = std::cos(pu.yaw) * 2.35f * sideSign;
+                    float sideZ = -std::sin(pu.yaw) * 2.35f * sideSign;
+                    foot.pos = { pu.pos.x + sideX, physics::GetSurfaceHeight(pu.pos.x + sideX, pu.pos.z + sideZ, pu.pos.y), pu.pos.z + sideZ };
+                    physics::ResolveCircleVsAABBs(foot.pos, 0.65f, colliders);
+                    foot.yaw = std::atan2(dx, dz);
+                    foot.hp = 85.0f;
+                    foot.aimTimer = 0.85f + oi * 0.25f;
+                    foot.burstLeft = 2;
+                    pendingOfficers.push_back(foot);
+                }
             }
         }
         physics::ResolveSweptCircleVsAABBs(puOldPos, pu.pos, puRad, colliders);
+        if (pu.isCruiser)
+        {
+            for (size_t j = 0; j < i; ++j)
+            {
+                auto& op = policeUnits[j];
+                if (!op.isCruiser || op.hp <= 0.0f) continue;
+                float cdx = pu.pos.x - op.pos.x, cdz = pu.pos.z - op.pos.z;
+                float cd = std::sqrt(cdx * cdx + cdz * cdz);
+                if (cd > 0.05f && cd < 4.6f)
+                {
+                    float push = (4.6f - cd) * 0.5f;
+                    pu.pos.x += (cdx / cd) * push; pu.pos.z += (cdz / cd) * push;
+                    op.pos.x -= (cdx / cd) * push; op.pos.z -= (cdz / cd) * push;
+                    pu.moveSpeed *= 0.72f; op.moveSpeed *= 0.72f;
+                }
+            }
+        }
 
         // v3.4.0: Active Police Cruiser OBB collision vs traffic, player cars (with lateral PIT kick), and other cruisers!
         if (pu.isCruiser)
@@ -3735,21 +3829,51 @@ void GameplayState::UpdateWorldGameplay(
                 float wallT = dist;
                 XMFLOAT3 wallHit{}, wallNrm{};
                 bool blockedByWall = physics::RaycastAABBs(mPos, { dirX, 0.0f, dirZ }, dist - 0.5f, colliders, wallT, wallHit, wallNrm);
+                // v4.4.0: Real-world officer-involved shooting accuracy curve (2008 RAND NYPD & 2019 Dallas PD studies)
                 static uint32_t sCopRng = 987654321u;
                 sCopRng = sCopRng * 1664525u + 1013904223u;
                 float roll = static_cast<float>(sCopRng & 0xFFFFu) / 65535.0f;
-                float spread = (roll - 0.5f) * (0.24f / std::max(0.35f, cfg.policeAccuracy));
-                float cSp = std::cos(spread), sSp = std::sin(spread);
+                sCopRng = sCopRng * 1664525u + 1013904223u;
+                float missYawSign = ((sCopRng & 1u) ? 1.0f : -1.0f);
+                float missRand = static_cast<float>((sCopRng >> 8) & 0xFFFFu) / 65535.0f;
+                const float elevDiff = std::fabs((tp.pos.y + 1.25f) - mPos.y);
+                const float elevAngle = std::atan2(elevDiff, std::max(dist, 1.0f));
+                const bool activeGunfight = (tp.weaponFireCooldown > 0.0f || tp.isAiming || tp.isSprinting || tp.moveSpeed > 5.0f);
+                const bool steepRooftop = (elevDiff > 3.5f || elevAngle > 0.32f);
+                float realHitProb = 0.035f;
+                if (steepRooftop || dist > 30.0f)
+                    realHitProb = 0.035f; // Extreme range (>30m) or steep rooftop/tall-dino angle: ~2-5%
+                else if (dist > 15.0f)
+                    realHitProb = activeGunfight ? 0.055f : 0.085f; // Long range (15-30m): ~5-10%
+                else if (dist > 6.5f)
+                    realHitProb = activeGunfight ? 0.11f : 0.19f;   // Mid range (6.5-15m / 7-16 yds): ~15-23% (drops ~10% in gunfight)
+                else
+                    realHitProb = activeGunfight ? 0.20f : 0.36f;   // Close range (<=6.5m / ~7 yds): ~35-37% (drops ~18-22% in gunfight)
+
+                bool shotHits = (!blockedByWall && roll <= realHitProb);
+                // Missed rounds physically fly past with realistic spread tracers + wall/ground sparks (never snap to player!)
+                float spreadYaw = shotHits ? ((missRand - 0.5f) * 0.025f) : (missYawSign * (0.065f + missRand * (0.14f + dist * 0.004f)));
+                float spreadPitch = shotHits ? 0.0f : ((missRand - 0.45f) * (0.10f + (steepRooftop ? 0.12f : 0.0f)));
+                float cSp = std::cos(spreadYaw), sSp = std::sin(spreadYaw);
                 float tdx = shotDir3.x * cSp - shotDir3.z * sSp;
                 float tdz = shotDir3.x * sSp + shotDir3.z * cSp;
-                XMFLOAT3 actualDir = { tdx, shotDir3.y, tdz };
-                bulletTracers.push_back({ mPos, { tdx * 85.0f, shotDir3.y * 85.0f, tdz * 85.0f }, blockedByWall ? (wallT / 85.0f) : 0.35f, 2.6f, false, true, -1, { 1.0f, 0.65f, 0.25f, 1.0f } });
+                float tdy = std::clamp(shotDir3.y + spreadPitch, -0.65f, 0.75f);
+                XMFLOAT3 actualDir = { tdx, tdy, tdz };
+                float missWallT = 48.0f;
+                XMFLOAT3 missHit{}, missNrm{};
+                bool missHitsWall = (!shotHits && !blockedByWall) && physics::RaycastAABBs(mPos, actualDir, 48.0f, colliders, missWallT, missHit, missNrm);
+                float tracerLife = blockedByWall ? (wallT / 85.0f) : (missHitsWall ? (missWallT / 85.0f) : 0.42f);
+                bulletTracers.push_back({ mPos, { tdx * 85.0f, tdy * 85.0f, tdz * 85.0f }, tracerLife, 2.6f, false, true, -1, { 1.0f, 0.65f, 0.25f, 1.0f } });
                 audio.Play(SfxId::GunPistol, 0.55f, 1.08f);
 
                 if (blockedByWall)
                 {
                     impactSparks.push_back({ wallHit, { wallNrm.x * 4.0f, 3.0f, wallNrm.z * 4.0f }, 0.14f, 0.28f, { 1.0f, 0.85f, 0.45f, 1.0f } });
                     DamageDestructibleBuildingAt(wallHit, wallNrm, 14.0f, wallHit.y, nullptr, audio);
+                }
+                else if (missHitsWall)
+                {
+                    impactSparks.push_back({ missHit, { missNrm.x * 3.5f, 2.8f, missNrm.z * 3.5f }, 0.12f, 0.24f, { 1.0f, 0.85f, 0.45f, 1.0f } });
                 }
                 else
                 {
@@ -3758,7 +3882,7 @@ void GameplayState::UpdateWorldGameplay(
                     if (tp.drivingVehicleIdx >= 0 && tp.drivingVehicleIdx < static_cast<int>(vehicles.size()))
                     {
                         bool hitDriver = false;
-                        if (EvaluateBulletVsOccupiedVehicle(vehicles[tp.drivingVehicleIdx], mPos, actualDir, dist + 4.0f, dmg, audio, hitDriver) && hitDriver)
+                        if (shotHits && EvaluateBulletVsOccupiedVehicle(vehicles[tp.drivingVehicleIdx], mPos, actualDir, dist + 4.0f, dmg, audio, hitDriver) && hitDriver)
                         {
                             tp.hp -= dmg * 0.75f;
                             tp.timeSinceLastDamage = 0.0f;
@@ -3769,7 +3893,7 @@ void GameplayState::UpdateWorldGameplay(
                                 TriggerPlayerDown(tp, "WASTED BY OKC POLICE! RESPAWNING...", true, audio);
                         }
                     }
-                    else if (roll <= cfg.policeAccuracy)
+                    else if (shotHits)
                     {
                         if (tp.ridingDinoIdx >= 0 && tp.ridingDinoIdx < static_cast<int>(tp.dinos.size()))
                         {
@@ -3908,6 +4032,33 @@ void GameplayState::UpdateWorldGameplay(
         ped.velX *= damp;
         ped.velZ *= damp;
 
+        // v4.4.0: Realistic panic/flee away from active gunfights, RPG explosions, and attacking carnivorous dinosaurs!
+        if (ped.state == PedState::Walk && !ped.isCelebrity)
+        {
+            bool dangerNear = false;
+            XMFLOAT3 dangerPos = { 0, 0, 0 };
+            int dangerOwner = 0;
+            for (const auto& ex : explosions)
+                if (physics::Dist2D(ped.pos, ex.pos) < 38.0f) { dangerNear = true; dangerPos = ex.pos; break; }
+            if (!dangerNear && !bulletTracers.empty())
+            {
+                for (const auto& bt : bulletTracers)
+                    if (physics::Dist2D(ped.pos, bt.pos) < 28.0f) { dangerNear = true; dangerPos = bt.pos; break; }
+            }
+            if (!dangerNear)
+            {
+                for (const auto& wd : wildDinos)
+                    if (!wd.tamed && wd.hp > 0.0f && IsSpeciesCarnivore(wd.speciesIdx) && physics::Dist2D(ped.pos, wd.pos) < 24.0f)
+                    { dangerNear = true; dangerPos = wd.pos; break; }
+            }
+            if (dangerNear)
+            {
+                ped.state = PedState::Flee;
+                ped.stateTimer = 8.0f;
+                ped.targetPlayerIdx = dangerOwner;
+                ped.yaw = std::atan2(ped.pos.x - dangerPos.x, ped.pos.z - dangerPos.z);
+            }
+        }
         if (ped.state == PedState::Walk && !ped.isCelebrity && ped.phoneRecordTimer <= -6.0f)
         {
             // v4.0.0: Curious OKC pedestrians pull out phones to record nearby tamed or peaceful dinosaurs!
@@ -3946,9 +4097,24 @@ void GameplayState::UpdateWorldGameplay(
             float spd = 4.6f;
             if (d > 0.1f)
             {
-                ped.pos.x += (dx / d) * spd * dt;
-                ped.pos.z += (dz / d) * spd * dt;
-                ped.yaw = std::atan2(dx, dz);
+                // v4.4.0: 5-ray building-AABB lookahead steering while fleeing (NEVER run blindly into walls!)
+                float baseYaw = std::atan2(dx, dz);
+                float steerYaw = baseYaw;
+                static const float kPedProbes[5] = { 0.0f, 0.55f, -0.55f, 1.15f, -1.15f };
+                for (float off : kPedProbes)
+                {
+                    float ty = baseYaw + off;
+                    float px = ped.pos.x + std::sin(ty) * 2.2f;
+                    float pz = ped.pos.z + std::cos(ty) * 2.2f;
+                    bool hitWall = false;
+                    for (const auto& ab : colliders)
+                        if (ab.maxPt.y >= 1.2f && px + 0.5f > ab.minPt.x && px - 0.5f < ab.maxPt.x && pz + 0.5f > ab.minPt.z && pz - 0.5f < ab.maxPt.z)
+                        { hitWall = true; break; }
+                    if (!hitWall) { steerYaw = ty; break; }
+                }
+                ped.pos.x += std::sin(steerYaw) * spd * dt;
+                ped.pos.z += std::cos(steerYaw) * spd * dt;
+                ped.yaw = steerYaw;
                 ped.moveSpeed = spd;
                 ped.animTime += (spd * dt) / 1.45f;
             }
@@ -4016,9 +4182,31 @@ void GameplayState::UpdateWorldGameplay(
                 physics::OrcaAgent selfA = { { ped.pos.x, ped.pos.z }, { std::sin(ped.yaw) * ped.moveSpeed, std::cos(ped.yaw) * ped.moveSpeed }, 0.46f, 1.0f };
                 XMFLOAT2 safeVel = orcaNb.empty() ? prefVel : physics::ComputeOrcaVelocity(selfA, orcaNb, prefVel, ped.speed * 1.15f, 1.4f);
                 float safeSpd = std::sqrt(safeVel.x * safeVel.x + safeVel.y * safeVel.y);
+                // v4.4.0: 5-ray building-AABB lookahead steering so sidewalk pedestrians NEVER walk into walls!
+                if (safeSpd > 0.12f)
+                {
+                    float baseYaw = std::atan2(safeVel.x, safeVel.y);
+                    float steerYaw = baseYaw;
+                    static const float kWalkProbes[5] = { 0.0f, 0.55f, -0.55f, 1.15f, -1.15f };
+                    bool foundClear = false;
+                    for (float off : kWalkProbes)
+                    {
+                        float ty = baseYaw + off;
+                        float px = ped.pos.x + std::sin(ty) * 2.1f;
+                        float pz = ped.pos.z + std::cos(ty) * 2.1f;
+                        bool hitW = false;
+                        for (const auto& ab : colliders)
+                            if (ab.maxPt.y >= 1.2f && px + 0.5f > ab.minPt.x && px - 0.5f < ab.maxPt.x && pz + 0.5f > ab.minPt.z && pz - 0.5f < ab.maxPt.z)
+                            { hitW = true; break; }
+                        if (!hitW) { steerYaw = ty; foundClear = true; break; }
+                    }
+                    if (!foundClear) ped.nextWp = (ped.nextWp + 1) % ped.waypoints.size();
+                    safeVel.x = std::sin(steerYaw) * safeSpd;
+                    safeVel.y = std::cos(steerYaw) * safeSpd;
+                    ped.yaw = steerYaw;
+                }
                 ped.pos.x += safeVel.x * dt;
                 ped.pos.z += safeVel.y * dt;
-                if (safeSpd > 0.12f) ped.yaw = std::atan2(safeVel.x, safeVel.y);
                 ped.moveSpeed = safeSpd;
                 ped.animTime += (safeSpd * dt) / std::max(0.95f, ped.gaitStride);
             }
@@ -4707,8 +4895,8 @@ void GameplayState::UpdateWorldGameplay(
                     if (physics::ResolveOBBVsOBB(v.pos, v.yaw, v.halfW, v.halfL, ov.pos, ov.yaw, ov.halfW, ov.halfL, n, pen))
                     {
                         auto& ovMut = vehicles[static_cast<size_t>(vj)];
-                        physics::SolveImpulseSeparation(v.pos, v.velX, v.velZ, 1.0f / std::max(v.mass, 0.5f),
-                                                        ovMut.pos, ovMut.velX, ovMut.velZ, 1.0f / std::max(ovMut.mass, 0.5f), n, pen, 0.14f);
+                        physics::SolveImpulseSeparation(v.pos, v.velX, v.velZ, 1.0f / std::max(GetVehTune(v.kind, v.isPolice).massKg, 800.0f),
+                                                        ovMut.pos, ovMut.velX, ovMut.velZ, 1.0f / std::max(GetVehTune(ovMut.kind, ovMut.isPolice).massKg, 800.0f), n, pen, 0.09f);
                     }
                 }
             }
@@ -4997,6 +5185,7 @@ void GameplayState::UpdateWorldGameplay(
     // v2.4: Dynamic Oklahoma Weather, Living Wild-Dino Ecosystem & OKC Dino Street Races
     UpdateOklahomaWeather(dt, totalTime, audio);
     UpdateWildDinoEcosystem(dt, totalTime, activePlayers, colliders, audio);
+    UpdateCarnivoreHuntsAndContainment(dt, activePlayers, colliders, audio); // v4.4.0
     UpdateDinoRace(dt, activePlayers, colliders, audio);
     UpdatePokemonBattle(dt, activePlayers, audio); // v4.2.0 Pokemon-Style Dino Battle (runs while command menus are open)
 }
@@ -6317,8 +6506,14 @@ void GameplayState::ComputePlayerAimRay(PlayerState& p, bool holdLT, const std::
             float heightBoost = 1.05f;
             if (driving)
             {
-                // Driving chase yaw lags elastically; approximate with the current camera yaw.
-                heightBoost = 1.15f;
+                // v4.4.0: GTA V chase camera momentum — smoothly lags behind hard acceleration & drifts toward lateral slip vector!
+                const auto& dv = vehicles[p.drivingVehicleIdx];
+                float slipCamOff = std::clamp(dv.lateralVel * -0.075f, -0.85f, 0.85f);
+                if (advanceCameraState)
+                    p.aimCamLazyOffset += (slipCamOff - p.aimCamLazyOffset) * 0.14f;
+                rightOff = p.aimCamLazyOffset;
+                camDist += std::clamp(dv.longAccelSm * 0.09f, -0.45f, 0.85f);
+                heightBoost = 1.18f;
             }
             else if (!mounted)
             {
@@ -6562,11 +6757,25 @@ void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
                 wd.tameProgress += 55.0f;
                 if (wd.tameProgress >= 100.0f)
                 {
+                    // v4.4.0 Pokemon catch formula decides whether the rope capture holds.
+                    float catchP = PkCatchChance(wd.hp, std::max(wd.hp, 1.0f) + 40.0f, 120, 1.0f, 0);
+                    static unsigned int sCatchRng = 0x1234567u;
+                    sCatchRng = sCatchRng * 1664525u + 1013904223u;
+                    if ((sCatchRng >> 8) % 1000u > static_cast<unsigned int>(std::max(0.35f, catchP) * 1000.0f))
+                    {
+                        wd.tameProgress = 62.0f;
+                        p.toastText = "THE DINOSAUR BROKE FREE OF THE ROPE!";
+                        p.toastTimer = 2.2f;
+                        return;
+                    }
                     wd.tamed = true;
                     p.ropes -= 1;
                     OwnedDino nd;
                     nd.speciesIdx = wd.speciesIdx;
                     nd.stage = 2; // Wild grown dino starts Adult & rideable!
+                    nd.ivHp = static_cast<int>((sCatchRng >> 3) % 32u); nd.ivAtk = static_cast<int>((sCatchRng >> 8) % 32u);
+                    nd.ivDef = static_cast<int>((sCatchRng >> 13) % 32u); nd.ivSpA = static_cast<int>((sCatchRng >> 18) % 32u);
+                    nd.ivSpD = static_cast<int>((sCatchRng >> 7) % 32u); nd.ivSpe = static_cast<int>((sCatchRng >> 21) % 32u);
                     nd.xp = 320;
                     nd.pos = wd.pos;
                     nd.maxHp = GetDinoEffectiveMaxHp(nd);
@@ -6630,6 +6839,8 @@ void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
             }
             p.magAmmo[magIdx] -= 1;
             p.weaponRecoil = 1.0f;
+            // v4.4.0 Call of Duty recoil kick: muzzle climbs, stronger from the hip, recovers via look smoothing
+            p.camPitch = std::clamp(p.camPitch + (p.isAiming ? 0.018f : 0.032f) * ((p.equippedTool == ToolSlot::Shotgun || p.equippedTool == ToolSlot::SniperRifle) ? 1.8f : 1.0f), -0.85f, 1.25f);
             p.yaw = p.camYaw;
             float muzzleY = p.pos.y + (p.ridingDinoIdx >= 0 ? (GetDinoEffectiveHeight(p.dinos[p.ridingDinoIdx]) * 0.72f + 1.25f) : 1.48f);
             float rightX = std::cos(p.camYaw), rightZ = -std::sin(p.camYaw);
@@ -6644,7 +6855,7 @@ void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
             {
                 shellCasings.push_back({
                     { mPos.x - dirX * 0.35f, mPos.y + 0.04f, mPos.z - dirZ * 0.35f },
-                    { rightX * 3.2f - dirX * 0.8f, 2.8f, rightZ * 3.2f - dirZ * 0.8f },
+                    { rightX * 4.1f - dirX * 1.1f, 3.4f, rightZ * 4.1f - dirZ * 1.1f }, // v4.4.0 brass shell ejection to the right
                     0.0f, 3.0f
                 });
             }
@@ -6919,6 +7130,13 @@ void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
             pu.hitReactTimer = 0.45f;
             pu.hitReactDir = ((p.punchCombo % 2) == 0) ? 1.0f : -1.0f;
             pu.staggerTimer = 0.65f;
+            if (p.equippedTool == ToolSlot::HandsRoar)
+            {
+                hitStopTimer = std::max(hitStopTimer, (p.punchCombo == 2) ? 0.085f : 0.055f);
+                p.meleeContactAlign = 1.0f;
+                float side = ((pu.pos.x - p.pos.x) * std::cos(p.yaw) - (pu.pos.z - p.pos.z) * std::sin(p.yaw));
+                pu.hitReactDir = (side >= 0.0f) ? 1.0f : -1.0f;
+            }
             pu.attackCooldown = std::max(pu.attackCooldown, 0.65f);
             p.bustProgress = 0.0f;
             float kdx = pu.pos.x - p.pos.x, kdz = pu.pos.z - p.pos.z;
@@ -6946,6 +7164,19 @@ void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
             ped.hitReactTimer = 0.45f;
             ped.hitReactDir = ((p.punchCombo % 2) == 0) ? 1.0f : -1.0f;
             ped.staggerTimer = 0.55f;
+            if (p.equippedTool == ToolSlot::HandsRoar)
+            {
+                // v4.4.0 strike-target contact alignment + brief hit-stop + directional reaction
+                hitStopTimer = std::max(hitStopTimer, (p.punchCombo == 2) ? 0.085f : 0.055f);
+                p.meleeContactAlign = 1.0f;
+                float side = ((ped.pos.x - p.pos.x) * std::cos(p.yaw) - (ped.pos.z - p.pos.z) * std::sin(p.yaw));
+                ped.hitReactDir = (side >= 0.0f) ? 1.0f : -1.0f;
+                if (p.punchCombo == 2 && ped.hp > 0.0f)
+                {
+                    ped.staggerTimer = 1.05f;
+                    ped.velX *= 1.45f; ped.velZ *= 1.45f;
+                }
+            }
             ped.targetPlayerIdx = p.playerIndex;
             float dx = ped.pos.x - p.pos.x, dz = ped.pos.z - p.pos.z;
             float dl = std::max(0.1f, std::sqrt(dx * dx + dz * dz));
@@ -7212,6 +7443,8 @@ void GameplayState::UpdatePlayer(
     if (p.healFlashTimer > 0.0f) p.healFlashTimer = std::max(0.0f, p.healFlashTimer - dt);
     if (p.swingAnimTimer > 0.0f) p.swingAnimTimer = std::max(0.0f, p.swingAnimTimer - dt);
     if (p.punchComboTimer > 0.0f) p.punchComboTimer = std::max(0.0f, p.punchComboTimer - dt);
+    if (p.meleeContactAlign > 0.0f) p.meleeContactAlign = std::max(0.0f, p.meleeContactAlign - dt * 3.2f);
+    p.adsBlend += ((p.isAiming ? 1.0f : 0.0f) - p.adsBlend) * std::min(1.0f, dt * 12.0f);
     if (p.staggerTimer > 0.0f) p.staggerTimer = std::max(0.0f, p.staggerTimer - dt);
     if (p.arenaReentryCooldown > 0.0f) p.arenaReentryCooldown = std::max(0.0f, p.arenaReentryCooldown - dt);
     if (p.parkourRollTimer > 0.0f) p.parkourRollTimer = std::max(0.0f, p.parkourRollTimer - dt);
@@ -7588,8 +7821,11 @@ void GameplayState::UpdatePlayer(
         bool handbrake = in.holdA || in.btnRB;
         if (in.btnB) audio.Play(SfxId::CarHorn, 0.85f, 1.0f);
 
-        float throttle = in.holdRT ? std::max(0.35f, in.triggerRT) : 0.0f;
-        float brakePedal = in.holdLT ? std::max(0.35f, in.triggerLT) : 0.0f;
+        // v4.4.0: True progressive analog Xbox trigger curves (pow 1.35) — gentle squeeze cruises smoothly, full squeeze launches/locks hard!
+        float rtRaw = std::clamp(in.triggerRT, 0.0f, 1.0f);
+        float ltRaw = std::clamp(in.triggerLT, 0.0f, 1.0f);
+        float throttle   = (rtRaw > 0.02f) ? std::pow(rtRaw, 1.35f) : (in.holdRT ? 1.0f : 0.0f);
+        float brakePedal = (ltRaw > 0.02f) ? std::pow(ltRaw, 1.35f) : (in.holdLT ? 1.0f : 0.0f);
         float muSurface = 1.0f - 0.28f * std::clamp(weather.wetness, 0.0f, 1.0f);
 
         float fx = std::sin(v.yaw), fz = std::cos(v.yaw);
@@ -7639,13 +7875,16 @@ void GameplayState::UpdatePlayer(
 
         float speedMag = std::sqrt(fwdVel * fwdVel + latVel * latVel);
 
-        // Tighter, crisper low-speed turning lock (0.72 rad = ~41 deg)
-        float lockLow = 0.72f;
-        float lockSpeed = std::atan(1.25f * tune.peakLatG * 9.81f * tune.wheelbase / std::max(fwdVel * fwdVel, 1.0f));
-        float steerMax = std::min(lockLow, lockSpeed + 0.09f);
-        float steerCmd = std::clamp(in.moveX, -1.0f, 1.0f);
+        // v4.4.0: Speed-sensitive GTA V steering — smooth thumbstick ramp, full lock at parking speed, planted at 70+ mph!
+        float lockLow = 0.62f; // ~35.5 deg at parking speeds
+        float speedFade = 1.0f / (1.0f + 0.0022f * speedMag * speedMag);
+        float steerMax = std::clamp(lockLow * speedFade + 0.12f, 0.16f, lockLow);
+        // v4.4.0: Progressive analog left-stick steering curve (deadzone 0.06 + pow 1.55) for rock-steady highway lane tweaks & full low-speed lock!
+        float steerRaw = std::clamp(in.moveX, -1.0f, 1.0f);
+        float steerAbs = std::fabs(steerRaw);
+        float steerCmd = (steerAbs > 0.06f) ? std::copysign(std::pow((steerAbs - 0.06f) / 0.94f, 1.55f), steerRaw) : 0.0f;
         float steerTarget = steerCmd * steerMax * (fwdVel >= -0.2f ? 1.0f : -1.0f);
-        float steerStep = 8.5f * dt;
+        float steerStep = 4.8f * dt; // weighty steering rack ramp (no arcade twitch!)
         v.steerFiltered += std::clamp(steerTarget - v.steerFiltered, -steerStep, steerStep);
         float steer = v.steerFiltered;
         v.steerAngle = steer * (fwdVel >= -0.2f ? 1.0f : -1.0f);
@@ -7653,47 +7892,62 @@ void GameplayState::UpdatePlayer(
         float lf = tune.wheelbase * 0.48f, lr = tune.wheelbase * 0.52f;
         float yawRate = v.yawRate;
         float latAccelNow = 0.0f;
-        // v3.3.0: Reserve drifting for intentional handbrake (A/RB) so normal turning carves corners crisply with zero ice-skating!
-        bool allowDrift = (handbrake && speedMag > 8.0f);
+        bool allowDrift = (handbrake && speedMag > 5.0f) || (std::fabs(latVel) > 2.2f && speedMag > 8.0f);
 
-        if (std::fabs(fwdVel) <= 8.5f || v.airborne || v.rolledOver)
+        // v4.4.0: True GTA V 2D Momentum & Separate Front/Rear Tire Grip Model
+        // ZERO artificial drift-angle cap and ZERO forced auto-save:
+        // - Counter-steering + throttle control holds & recovers any drift angle.
+        // - Overshooting a turn or failing to counter-steer spins the car all the way around 180° backwards!
+        if (speedMag <= 2.2f || v.airborne || v.rolledOver)
         {
-            float effWB = tune.wheelbase * 1.02f; // v4.3.0: true wheelbase steering (no center-pivot U-turns!)
+            float effWB = tune.wheelbase * 1.02f;
             float kin = (!v.airborne && !v.rolledOver) ? (fwdVel / effWB * std::tan(steer)) : 0.0f;
-            yawRate += (kin - yawRate) * std::min(1.0f, 18.0f * dt);
-            latVel *= std::exp(-20.0f * dt);
+            yawRate += (kin - yawRate) * std::min(1.0f, 10.0f * dt);
+            latVel *= std::exp(-8.0f * dt);
             latAccelNow = yawRate * fwdVel;
-            if (v.rolledOver) { yawRate *= std::max(0.0f, 1.0f - 3.0f * dt); }
+            if (v.rolledOver) { yawRate *= std::max(0.0f, 1.0f - 2.5f * dt); }
         }
         else
         {
-            const int kSub = 4;
+            const int kSub = 6;
             const float subDt = dt / static_cast<float>(kSub);
-            float muPeak = tune.peakLatG * muSurface * (1.0f + 0.06f * static_cast<float>(v.tireTier)) * (allowDrift ? 1.05f : 1.95f);
-            float Iz = mKg * (tune.wheelbase * 0.46f) * (tune.wheelbase * 0.46f);
+            float surfaceGrip = IsOnPavedRoadOrLot(v.pos.x, v.pos.z) ? 1.0f : 0.78f;
+            float muPeak = tune.peakLatG * muSurface * surfaceGrip * (1.0f + 0.06f * static_cast<float>(v.tireTier));
+            // Real mass-scaled yaw moment of inertia (heavier/longer vehicles rotate slower & carry real rotational momentum!)
+            float yawInertia = mKg * (tune.wheelbase * 0.56f) * (tune.wheelbase * 0.56f);
             float cs = std::cos(steer);
+            // Rear axle friction ellipse: heavy RWD/muscle throttle or handbrake saturates rear lateral grip!
+            float rearDriveFrac = std::clamp(1.0f - tune.driveFront * 0.45f, 0.35f, 0.95f);
+            float throttleRearLoad = throttle * rearDriveFrac * std::clamp(1.0f - speedMag / (vTop * 1.1f), 0.15f, 1.0f);
+            float rearGripCircle = handbrake ? 0.28f : std::sqrt(std::max(0.24f, 1.0f - 0.72f * throttleRearLoad * throttleRearLoad));
+
             for (int si = 0; si < kSub; ++si)
             {
-                float vSafe = std::max(std::fabs(fwdVel), 3.0f);
-                float slipF = std::atan2(latVel + yawRate * lf, vSafe) - steer;
-                float slipR = std::atan2(latVel - yawRate * lr, vSafe);
+                float vLongEff = (fwdVel >= 0.0f) ? std::max(fwdVel, 1.8f) : std::min(fwdVel, -1.8f);
+                float slipF = std::atan2(latVel + yawRate * lf, std::fabs(vLongEff)) - (fwdVel >= 0.0f ? steer : -steer);
+                float slipR = std::atan2(latVel - yawRate * lr, std::fabs(vLongEff));
                 float axEst = v.longAccelSm;
-                float hCG = 0.36f + (tune.ssf < 1.25f ? 0.28f : 0.16f);
+                float hCG = 0.42f + (tune.ssf < 1.25f ? 0.28f : 0.16f);
                 float dFz = mKg * axEst * hCG / tune.wheelbase;
                 float FzF = std::max(0.18f * mKg * 9.81f, mKg * 9.81f * (lr / tune.wheelbase) - dFz);
                 float FzR = std::max(0.18f * mKg * 9.81f, mKg * 9.81f * (lf / tune.wheelbase) + dFz);
-                float FyF = -PacejkaLat(slipF, muPeak * FzF, 11.0f, 1.30f, 0.97f);
-                float FyR = -PacejkaLat(slipR, muPeak * FzR, 12.0f, 1.30f, 0.97f);
-                if (allowDrift) FyR *= 0.42f;
+                // Pacejka lateral tire forces with post-peak dropoff (C=1.42) so overshooting genuinely loses rear grip!
+                float FyF = -PacejkaLat(slipF, muPeak * FzF, 9.5f, 1.42f, 0.96f);
+                float FyR = -PacejkaLat(slipR, muPeak * FzR * rearGripCircle, 9.5f, 1.42f, 0.96f);
                 float ay = (FyF * cs + FyR) / mKg;
                 latAccelNow = ay;
+                // True 2D momentum integration (dv_lat/dt = ay - r * v_fwd, dv_fwd/dt = +r * v_lat during spin!)
+                float dFwdSpin = yawRate * latVel * subDt;
+                fwdVel += dFwdSpin;
                 latVel += (ay - yawRate * fwdVel) * subDt;
-                yawRate += ((lf * FyF * cs - lr * FyR) / Iz) * subDt;
-                yawRate = std::clamp(yawRate, -3.4f, 3.4f);
-                float latDamp = allowDrift ? 3.4f : (IsOnPavedRoadOrLot(v.pos.x, v.pos.z) ? 21.0f : 16.5f); // v4.3.0: no icy grass spin!
-                latVel *= std::exp(-latDamp * subDt);
+                // Uncapped rotational momentum from front/rear tire torque imbalance (allows full 180-deg backwards spin-out!)
+                float yawTorque = (lf * FyF * cs - lr * FyR);
+                yawRate += (yawTorque / yawInertia) * subDt;
+                // Subtle natural tire-patch scrub damping only (NO artificial auto-save!)
+                yawRate *= std::exp(-0.45f * subDt);
+                latVel  *= std::exp(-0.35f * subDt);
                 float bend = (v.wheelBend[0] + v.wheelBend[2]) - (v.wheelBend[1] + v.wheelBend[3]);
-                yawRate += bend * fwdVel * 0.12f * subDt;
+                yawRate += bend * fwdVel * 0.08f * subDt;
             }
         }
         v.yawRate = yawRate;
@@ -7828,8 +8082,11 @@ void GameplayState::UpdatePlayer(
                 if (IsOnPavedRoadOrLot(wp.x, wp.z) && std::fmod(totalTime * 28.0f + side, 1.0f) < dt * 28.0f)
                 {
                     float velYaw = std::atan2(v.velX, v.velZ);
-                    if (skidMarks.size() >= 420) skidMarks.erase(skidMarks.begin());
-                    skidMarks.push_back({ { wp.x, skidSurfY + 0.085f, wp.z }, velYaw, std::clamp(speedMag * dt * 2.2f, 0.55f, 1.85f), std::clamp(0.38f + v.slipIntensity * 0.48f, 0.38f, 0.85f) });
+                    if (physics::GetGroundRoadSurfaceLift(wp.x, wp.z) > 0.001f && physics::GetGroundRoadSurfaceLift(wp.x, wp.z) <= physics::kRoadSurfaceLift + 0.005f)
+                    {
+                        if (skidMarks.size() >= 420) skidMarks.erase(skidMarks.begin());
+                        skidMarks.push_back({ { wp.x, skidSurfY + 0.015f, wp.z }, velYaw, std::clamp(speedMag * dt * 2.2f, 0.55f, 1.85f), std::clamp(0.38f + v.slipIntensity * 0.48f, 0.38f, 0.85f) });
+                    }
                 }
             }
         }
@@ -7850,7 +8107,8 @@ void GameplayState::UpdatePlayer(
         if ((v.suspHeave < -0.10f || suspDelta < -0.055f) && speedMag > 7.0f)
         {
             XMFLOAT3 sparkPt = { v.pos.x - fx * 0.6f, v.pos.y + 0.14f, v.pos.z - fz * 0.6f };
-            SpawnImpactSparks(sparkPt, { -fx * 0.4f, 0.85f, -fz * 0.4f }, 10, { 1.0f, 0.78f, 0.24f, 1.0f });
+            // v4.4.0: Removed floating driving sparks during normal driving (sparks only spawn on real high-speed collisions!)
+            (void)sparkPt;
         }
 
         float rpmNorm = std::clamp((v.engineRpm - 850.0f) / 6200.0f, 0.0f, 1.0f);
@@ -9987,6 +10245,155 @@ static const char* kPkRivalNames[4] = { "BRICKTOWN ROOKIE DRE", "STOCKYARDS HAND
 static const int   kPkRivalLevel[4] = { 4, 10, 18, 28 };
 static const int   kPkRivalArmor[4] = { 0, 1, 2, 3 };
 static const int   kPkRivalTeamSize[4] = { 2, 2, 3, 3 };
+
+// ============================================================================
+// v4.4.0 Official Pokemon battle mechanics for dinosaur battles
+// ============================================================================
+namespace {
+enum PkElem { PK_NORMAL=0, PK_FIRE, PK_WATER, PK_ELECTRIC, PK_GRASS, PK_ICE, PK_FIGHTING, PK_POISON, PK_GROUND, PK_FLYING, PK_PSYCHIC, PK_BUG, PK_ROCK, PK_GHOST, PK_DRAGON, PK_DARK, PK_STEEL, PK_FAIRY };
+// Official Gen 6+ type chart, rows = attacking type, columns = defending type. Values are tenths.
+static const unsigned char kPkChart[18][18] = {
+    /*NORMAL*/   {10,10,10,10,10,10,10,10,10,10,10,10, 5, 0,10,10, 5,10},
+    /*FIRE*/     {10, 5, 5,10,20,20,10,10,10,10,10,20, 5,10, 5,10,20,10},
+    /*WATER*/    {10,20, 5,10, 5,10,10,10,20,10,10,10,20,10, 5,10,10,10},
+    /*ELECTRIC*/ {10,10,20, 5, 5,10,10,10, 0,20,10,10,10,10, 5,10,10,10},
+    /*GRASS*/    {10, 5,20,10, 5,10,10, 5,20, 5,10, 5,20,10, 5,10, 5,10},
+    /*ICE*/      {10, 5, 5,10,20, 5,10,10,20,20,10,10,10,10,20,10, 5,10},
+    /*FIGHTING*/ {20,10,10,10,10,20,10, 5,10, 5, 5, 5,20, 0,10,20,20, 5},
+    /*POISON*/   {10,10,10,10,20,10,10, 5, 5,10,10,10, 5, 5,10,10, 0,20},
+    /*GROUND*/   {10,20,10,20, 5,10,10,20,10, 0,10, 5,20,10,10,10,20,10},
+    /*FLYING*/   {10,10,10, 5,20,10,20,10,10,10,10,20, 5,10,10,10, 5,10},
+    /*PSYCHIC*/  {10,10,10,10,10,10,20,20,10,10, 5,10,10,10,10, 0, 5,10},
+    /*BUG*/      {10, 5,10,10,20,10, 5, 5,10, 5,20,10,10, 5,10,20, 5, 5},
+    /*ROCK*/     {10,20,10,10,10,20, 5,10, 5,20,10,20,10,10,10,10, 5,10},
+    /*GHOST*/    { 0,10,10,10,10,10,10,10,10,10,20,10,10,20,10, 5,10,10},
+    /*DRAGON*/   {10,10,10,10,10,10,10,10,10,10,10,10,10,10,20,10, 5, 0},
+    /*DARK*/     {10,10,10,10,10,10, 5,10,10,10,20,10,10,20,10, 5,10, 5},
+    /*STEEL*/    {10, 5, 5, 5,10,20,10,10,10,10,10,10,20,10,10,10, 5,20},
+    /*FAIRY*/    {10, 5,10,10,10,10,20, 5,10,10,10,10,10,10,20,20, 5,10},
+};
+static const int kPkSpeciesTypes[15][2] = {
+    {PK_GRASS, PK_GROUND},   // brachiosaurus
+    {PK_DRAGON, PK_DARK},    // trex
+    {PK_ROCK, PK_GROUND},    // triceratops
+    {PK_DARK, PK_NORMAL},    // velociraptor
+    {PK_ROCK, PK_GRASS},     // stegosaurus
+    {PK_FLYING, PK_ROCK},    // pteranodon
+    {PK_WATER, PK_DRAGON},   // spinosaurus
+    {PK_ROCK, PK_STEEL},     // ankylosaurus
+    {PK_GRASS, PK_NORMAL},   // parasaurolophus
+    {PK_POISON, PK_DARK},    // dilophosaurus
+    {PK_DRAGON, PK_FIRE},    // carnotaurus
+    {PK_ROCK, PK_FIGHTING},  // pachycephalosaurus
+    {PK_DRAGON, PK_FIGHTING},// allosaurus
+    {PK_GRASS, PK_DRAGON},   // diplodocus
+    {PK_FLYING, PK_DRAGON},  // quetzalcoatlus
+};
+static unsigned int PkRand(PokemonBattleState& b)
+{
+    b.rngState = b.rngState * 1664525u + 1013904223u;
+    return b.rngState >> 8;
+}
+}
+
+int GameplayState::PkOfficialType1(int speciesIdx) { return kPkSpeciesTypes[std::clamp(speciesIdx, 0, 14)][0]; }
+int GameplayState::PkOfficialType2(int speciesIdx) { return kPkSpeciesTypes[std::clamp(speciesIdx, 0, 14)][1]; }
+
+const char* GameplayState::PkOfficialTypeName(int type)
+{
+    static const char* kN[18] = { "NORMAL","FIRE","WATER","ELECTRIC","GRASS","ICE","FIGHTING","POISON","GROUND","FLYING","PSYCHIC","BUG","ROCK","GHOST","DRAGON","DARK","STEEL","FAIRY" };
+    return kN[std::clamp(type, 0, 17)];
+}
+
+float GameplayState::PkOfficialEffectiveness(int moveType, int defType)
+{
+    if (moveType < 0 || moveType > 17 || defType < 0 || defType > 17) return 1.0f;
+    return static_cast<float>(kPkChart[moveType][defType]) / 10.0f;
+}
+
+float GameplayState::PkDualEffectiveness(int moveType, int defSpecies)
+{
+    float e = PkOfficialEffectiveness(moveType, PkOfficialType1(defSpecies));
+    int t2 = PkOfficialType2(defSpecies);
+    if (t2 >= 0 && t2 != PkOfficialType1(defSpecies)) e *= PkOfficialEffectiveness(moveType, t2);
+    return e;
+}
+
+int GameplayState::PkMoveType(int speciesIdx, int cmd, int abilitySlot) const
+{
+    if (cmd == 0) return PkOfficialType1(speciesIdx);
+    if (cmd == 2) return PK_STEEL;
+    if (cmd == 1)
+    {
+        const char* n = PkAbilityName(speciesIdx, abilitySlot);
+        std::string s = n ? n : "";
+        if (s.find("FIRE") != std::string::npos) return PK_FIRE;
+        if (s.find("THUNDER") != std::string::npos) return PK_ELECTRIC;
+        if (s.find("VENOM") != std::string::npos) return PK_POISON;
+        if (s.find("SEISMIC") != std::string::npos) return PK_GROUND;
+        if (s.find("AERIAL") != std::string::npos) return PK_FLYING;
+        if (s.find("TAIL") != std::string::npos) return PK_NORMAL;
+        return PK_DRAGON; // PRIMAL CHARGE
+    }
+    return PK_NORMAL;
+}
+
+float GameplayState::PkStageMult(int stage)
+{
+    stage = std::clamp(stage, -6, 6);
+    return stage >= 0 ? (2.0f + stage) / 2.0f : 2.0f / (2.0f - stage);
+}
+
+const char* GameplayState::PkStatusName(int status)
+{
+    static const char* kN[6] = { "", "BRN", "PAR", "PSN", "SLP", "FRZ" };
+    return kN[std::clamp(status, 0, 5)];
+}
+
+float GameplayState::PkCatchChance(float hp, float maxHp, int catchRate, float ballBonus, int status)
+{
+    maxHp = std::max(1.0f, maxHp);
+    hp = std::clamp(hp, 0.0f, maxHp);
+    float statusBonus = 1.0f;
+    if (status == 4 || status == 5) statusBonus = 2.5f;
+    else if (status == 1 || status == 2 || status == 3) statusBonus = 1.5f;
+    float a = (3.0f * maxHp - 2.0f * hp) * static_cast<float>(catchRate) * ballBonus / (3.0f * maxHp) * statusBonus;
+    return std::clamp(a / 255.0f, 0.0f, 1.0f);
+}
+
+void GameplayState::PkEnsureIvEv(OwnedDino& d) const
+{
+    auto fixIv = [](int& v) { v = std::clamp(v, 0, 31); };
+    fixIv(d.ivHp); fixIv(d.ivAtk); fixIv(d.ivDef); fixIv(d.ivSpA); fixIv(d.ivSpD); fixIv(d.ivSpe);
+    auto fixEv = [](int& v) { v = std::clamp(v, 0, 252); };
+    fixEv(d.evHp); fixEv(d.evAtk); fixEv(d.evDef); fixEv(d.evSpA); fixEv(d.evSpD); fixEv(d.evSpe);
+    int total = d.evHp + d.evAtk + d.evDef + d.evSpA + d.evSpD + d.evSpe;
+    if (total > 510)
+    {
+        int over = total - 510;
+        int* evs[6] = { &d.evSpe, &d.evSpD, &d.evSpA, &d.evDef, &d.evAtk, &d.evHp };
+        for (int i = 0; i < 6 && over > 0; ++i) { int take = std::min(*evs[i], over); *evs[i] -= take; over -= take; }
+    }
+}
+
+void GameplayState::PkOnLevelUp(PlayerState& p, OwnedDino& d, int oldLevel, AudioEngine& audio)
+{
+    if (d.trainerLevel <= oldLevel) return;
+    int oldStage = d.stage;
+    if (d.trainerLevel >= 32) d.stage = std::max(d.stage, 3);
+    else if (d.trainerLevel >= 18) d.stage = std::max(d.stage, 2);
+    else if (d.trainerLevel >= 8) d.stage = std::max(d.stage, 1);
+    std::string msg = d.trainerLevel > oldLevel ? ("LEVEL UP! LV " + std::to_string(d.trainerLevel)) : "";
+    if (d.trainerLevel >= 5 && oldLevel < 5) msg += "  LEARNED NEW MOVE";
+    if (d.trainerLevel >= 12 && oldLevel < 12) msg += "  LEARNED NEW MOVE";
+    if (d.trainerLevel >= 20 && oldLevel < 20) msg += "  LEARNED NEW MOVE";
+    if (d.stage > oldStage && !stages.empty())
+        msg += "  EVOLVED INTO " + stages[std::clamp(d.stage, 0, static_cast<int>(stages.size()) - 1)].name + "!";
+    p.toastText = msg;
+    p.toastTimer = 4.0f;
+    if (d.stage > oldStage) audio.Play(SfxId::DinoRoar, 0.9f, 1.0f);
+}
+
 static const int   kPkRivalTeams[4][3] = { { 3, 9, 0 }, { 2, 11, 8 }, { 10, 12, 4 }, { 1, 6, 7 } };
 
 const char* GameplayState::PkArmorName(int tier) { return kPkArmorNames[std::clamp(tier, 0, 3)]; }
@@ -10069,8 +10476,28 @@ void GameplayState::PkComputeStats(const OwnedDino& d, PkBattleDino& out) const
     out.atk = (baseDmg * dmgMul * 0.60f + lv * 1.9f) * (1.0f + 0.035f * d.trainAtk) * (1.0f + 0.12f * bond) * GetDinoAttackMult(d);
     out.def = (baseHp * 0.10f + lv * 1.5f) * (1.0f + kPkArmorDef[armor]) * (1.0f + 0.035f * d.trainDef);
     out.spd = (baseSpd * 4.0f + lv * 1.2f) * (1.0f + 0.03f * d.trainSpd) * (1.0f + 0.08f * static_cast<float>(std::clamp(d.speedLv, 0, 5)));
-    out.ppAbility = 5;
+    // v4.4.0 IV/EV contribution (official stat formula shape, scaled onto the existing battle stats)
+    {
+        OwnedDino ivd = d;
+        PkEnsureIvEv(ivd);
+        auto ivEv = [&](int iv, int ev) { return 1.0f + (static_cast<float>(iv) - 15.0f) * 0.006f + static_cast<float>(ev) / 512.0f * 0.25f; };
+        out.maxHp *= ivEv(ivd.ivHp, ivd.evHp);
+        out.hp = out.maxHp;
+        out.atk *= ivEv(ivd.ivAtk, ivd.evAtk);
+        out.def *= ivEv(ivd.ivDef, ivd.evDef);
+        out.spd *= ivEv(ivd.ivSpe, ivd.evSpe);
+        out.spa = out.atk * 0.92f * ivEv(ivd.ivSpA, ivd.evSpA);
+        out.spdDef = out.def * 0.95f * ivEv(ivd.ivSpD, ivd.evSpD);
+    }
+    out.ppAbility = 10;
     out.ppWeapon = kPkWeaponPp[out.weapon];
+    out.ppMove[0] = out.ppMax[0] = 35;
+    out.ppMove[1] = out.ppMax[1] = 10;
+    out.ppMove[2] = out.ppMax[2] = std::max(1, out.ppWeapon);
+    out.ppMove[3] = out.ppMax[3] = 20;
+    out.stageAtk = out.stageDef = out.stageSpA = out.stageSpD = out.stageSpe = 0;
+    out.status = std::clamp(d.pkStatus, 0, 5);
+    out.statusTurns = (out.status == 4) ? 2 : 0;
     out.fainted = false;
     out.guardBuff = 0.0f;
     out.atkBuff = 1.0f;
@@ -10408,8 +10835,21 @@ static void PkAwardWin(GameplayState& gp, int winSide, AudioEngine& audio)
             if (b.ownerPlayer != pi || b.ownedIdx < 0 || b.ownedIdx >= static_cast<int>(p.dinos.size())) continue;
             OwnedDino& d = p.dinos[b.ownedIdx];
             if (d.isRental) continue;
+            int oldLv = d.trainerLevel;
             d.trainerXp += xp;
             while (d.trainerLevel < 50 && d.trainerXp >= gp.PkXpForNextLevel(d.trainerLevel)) { d.trainerXp -= gp.PkXpForNextLevel(d.trainerLevel); d.trainerLevel++; }
+            // v4.4.0 EV yield from the defeated opposing team (capped 252 per stat / 510 total)
+            for (const auto& foe : gp.pk.sides[1 - winSide].team)
+            {
+                int t1 = GameplayState::PkOfficialType1(foe.speciesIdx);
+                if (t1 == 2 || t1 == 4) d.evHp = std::min(252, d.evHp + 2);
+                else if (t1 == 14 || t1 == 15 || t1 == 6) d.evAtk = std::min(252, d.evAtk + 2);
+                else if (t1 == 12 || t1 == 16) d.evDef = std::min(252, d.evDef + 2);
+                else d.evSpe = std::min(252, d.evSpe + 2);
+                if (t1 == 10 || t1 == 3 || t1 == 7) d.evSpA = std::min(252, d.evSpA + 1);
+            }
+            gp.PkEnsureIvEv(d);
+            gp.PkOnLevelUp(p, d, oldLv, audio);
             d.bond = std::min(100, d.bond + 4);
             // Progressive unlocks by battle level
             if (d.trainerLevel >= 6)  d.armorUnlocked = std::max(d.armorUnlocked, 1);
@@ -10442,30 +10882,95 @@ static void PkApplyDamage(GameplayState& gp, int atkSide, int cmd, AudioEngine& 
     PkBattleDino* a = PkActive(gp.pk.sides[atkSide]);
     PkBattleDino* d = PkActive(gp.pk.sides[1 - atkSide]);
     if (!a || !d) return;
+    cmd = std::clamp(cmd, 0, 3);
+    if (a->ppMove[cmd] > 0) a->ppMove[cmd]--;
+
+    // Sleep / freeze / paralysis can prevent the move.
+    if (a->status == 4)
+    {
+        if (a->statusTurns > 0) { a->statusTurns--; gp.pk.logLine = a->name + " IS FAST ASLEEP!"; gp.pk.logTimer = 2.0f; return; }
+        a->status = 0;
+        gp.pk.logLine = a->name + " WOKE UP!";
+        gp.pk.logTimer = 1.8f;
+    }
+    else if (a->status == 5)
+    {
+        if ((PkRand(gp.pk) % 100) >= 20) { gp.pk.logLine = a->name + " IS FROZEN SOLID!"; gp.pk.logTimer = 2.0f; return; }
+        a->status = 0;
+        gp.pk.logLine = a->name + " THAWED OUT!";
+        gp.pk.logTimer = 1.8f;
+    }
+    else if (a->status == 2 && (PkRand(gp.pk) % 100) < 25)
+    {
+        gp.pk.logLine = a->name + " IS PARALYZED! IT CAN'T MOVE!";
+        gp.pk.logTimer = 2.0f;
+        return;
+    }
+
     if (cmd == 3)
     {
         a->guardBuff = 1.0f;
+        a->stageDef = std::min(6, a->stageDef + 1);
+        a->stageAtk = std::min(6, a->stageAtk + 1);
         a->atkBuff = std::min(1.6f, a->atkBuff + 0.25f);
-        gp.pk.logLine = a->name + " GUARDS AND POWERS UP!";
+        gp.pk.logLine = a->name + " GUARDS AND POWERS UP! DEFENSE ROSE!";
         gp.pk.logTimer = 2.2f;
         audio.Play(SfxId::DinoStomp, 0.7f, 0.8f);
         return;
     }
-    float eff = GameplayState::PkTypeEffectiveness(GameplayState::PkTypeOf(a->speciesIdx), GameplayState::PkTypeOf(d->speciesIdx));
+
+    const bool special = (cmd == 1 || cmd == 2);
+    int moveType = gp.PkMoveType(a->speciesIdx, cmd, a->ability);
+    float eff = gp.PkDualEffectiveness(moveType, d->speciesIdx);
     float power = PkMovePower(gp, *a, cmd);
-    float dmg = (power * (a->atk * a->atkBuff) / std::max(10.0f, d->def)) * eff * (1.0f + 0.02f * a->level);
-    bool crit = ((gp.pk.turnCount * 7 + atkSide * 3 + cmd) % 8) == 0;
+    if (cmd == 0) power = 60.0f;
+    if (cmd == 1) power = 80.0f;
+
+    // Critical hits ignore the attacker's negative offensive stages and the defender's positive defensive stages.
+    bool crit = (PkRand(gp.pk) % 24u) == 0u;
+    float atkStage = special ? GameplayState::PkStageMult(a->stageSpA) : GameplayState::PkStageMult(a->stageAtk);
+    float defStage = special ? GameplayState::PkStageMult(d->stageSpD) : GameplayState::PkStageMult(d->stageDef);
+    if (crit)
+    {
+        if ((special ? a->stageSpA : a->stageAtk) < 0) atkStage = 1.0f;
+        if ((special ? d->stageSpD : d->stageDef) > 0) defStage = 1.0f;
+    }
+    float A = (special ? a->spa : a->atk * a->atkBuff) * atkStage;
+    float D = std::max(1.0f, (special ? d->spdDef : d->def) * defStage);
+    float L = static_cast<float>(std::clamp(a->level, 1, 50));
+    // Official damage formula
+    float base = std::floor(std::floor(std::floor(2.0f * L / 5.0f + 2.0f) * power * A / D) / 50.0f) + 2.0f;
+    float stab = (moveType == GameplayState::PkOfficialType1(a->speciesIdx) || moveType == GameplayState::PkOfficialType2(a->speciesIdx)) ? 1.5f : 1.0f;
+    float dmg = base * stab * eff;
     if (crit) dmg *= 1.5f;
+    float rnd = 0.85f + static_cast<float>(PkRand(gp.pk) % 16u) / 100.0f;
+    dmg *= rnd;
+    if (!special && a->status == 1) dmg *= 0.5f; // burn halves physical damage
     if (d->guardBuff > 0.0f) { dmg *= 0.5f; d->guardBuff = 0.0f; }
-    int idmg = std::max(1, static_cast<int>(std::lround(dmg)));
-    d->hp = std::max(0.0f, d->hp - static_cast<float>(idmg));
-    d->hitReact = 1.0f;
+
+    std::string label;
+    int idmg = 0;
+    if (eff <= 0.0f)
+    {
+        label = "IT DOESN'T AFFECT " + d->name + "!";
+        gp.pk.logLine = label;
+        gp.pk.logTimer = 2.0f;
+    }
+    else
+    {
+        idmg = std::max(1, static_cast<int>(std::floor(dmg)));
+        d->hp = std::max(0.0f, d->hp - static_cast<float>(idmg));
+        d->hitReact = 1.0f;
+        label = (eff >= 2.0f) ? "SUPER EFFECTIVE!" : ((eff < 1.0f) ? "NOT VERY EFFECTIVE" : (crit ? "CRITICAL HIT!" : ""));
+        if (crit && eff >= 2.0f) label = "CRITICAL HIT! SUPER EFFECTIVE!";
+        if (stab > 1.0f && label.empty()) label = "STAB";
+    }
     PkDamageNumber dn;
     dn.pos = { d->pos.x, d->pos.y + 4.0f, d->pos.z };
     dn.amount = idmg;
     dn.life = 1.6f;
     dn.crit = crit;
-    dn.label = (eff > 1.1f) ? "SUPER EFFECTIVE!" : ((eff < 0.9f) ? "NOT VERY EFFECTIVE" : (crit ? "CRITICAL HIT!" : ""));
+    dn.label = label;
     gp.pk.dmgNumbers.push_back(dn);
     gp.pk.fxFlash = 1.0f;
     gp.pk.fxPos = d->pos;
@@ -10475,11 +10980,52 @@ static void PkApplyDamage(GameplayState& gp, int atkSide, int cmd, AudioEngine& 
         cmd == 2 ? XMFLOAT4{ 0.45f, 0.85f, 1.0f, 1.0f } : (cmd == 1 ? XMFLOAT4{ 1.0f, 0.55f, 0.15f, 1.0f } : XMFLOAT4{ 1.0f, 0.85f, 0.45f, 1.0f }));
     audio.Play(cmd == 2 ? SfxId::GunRifle : SfxId::BattleHit, 0.9f, crit ? 0.85f : 1.0f);
     if (cmd == 1) audio.Play(SfxId::DinoRoar, 0.8f, 0.9f);
+
+    // Secondary status effects from special abilities
+    if (cmd == 1 && eff > 0.0f && d->hp > 0.0f && d->status == 0 && (PkRand(gp.pk) % 100u) < 30u)
+    {
+        int inflict = 0;
+        if (moveType == 1) inflict = 1;       // FIRE -> burn
+        else if (moveType == 3) inflict = 2;  // ELECTRIC -> paralysis
+        else if (moveType == 7) inflict = 3;  // POISON
+        else if (moveType == 5) inflict = 5;  // ICE -> freeze
+        int d1 = GameplayState::PkOfficialType1(d->speciesIdx), d2 = GameplayState::PkOfficialType2(d->speciesIdx);
+        if (inflict == 1 && (d1 == 1 || d2 == 1)) inflict = 0;
+        if (inflict == 2 && (d1 == 3 || d2 == 3 || d1 == 8 || d2 == 8)) inflict = 0;
+        if (inflict == 3 && (d1 == 7 || d2 == 7 || d1 == 16 || d2 == 16)) inflict = 0;
+        if (inflict == 5 && (d1 == 5 || d2 == 5)) inflict = 0;
+        if (inflict != 0)
+        {
+            d->status = inflict;
+            d->statusTurns = (inflict == 4) ? 2 : 0;
+            gp.pk.logLine = d->name + " WAS " + (inflict == 1 ? "BURNED!" : inflict == 2 ? "PARALYZED!" : inflict == 3 ? "POISONED!" : "FROZEN!");
+            gp.pk.logTimer = 2.2f;
+        }
+    }
     if (d->hp <= 0.0f)
     {
         d->fainted = true;
+        d->status = 0;
         gp.pk.logLine = d->name + " FAINTED!";
         gp.pk.logTimer = 2.4f;
+    }
+}
+
+static void PkEndOfTurnStatus(GameplayState& gp)
+{
+    for (int s = 0; s < 2; ++s)
+    {
+        PkBattleDino* b = PkActive(gp.pk.sides[s]);
+        if (!b || b->fainted) continue;
+        if (b->status == 1 || b->status == 3)
+        {
+            float frac = (b->status == 1) ? (1.0f / 16.0f) : (1.0f / 8.0f);
+            int chip = std::max(1, static_cast<int>(b->maxHp * frac));
+            b->hp = std::max(0.0f, b->hp - static_cast<float>(chip));
+            gp.pk.logLine = b->name + (b->status == 1 ? " IS HURT BY ITS BURN!" : " IS HURT BY POISON!");
+            gp.pk.logTimer = 1.8f;
+            if (b->hp <= 0.0f) { b->fainted = true; b->status = 0; }
+        }
     }
 }
 
@@ -10508,9 +11054,9 @@ static int PkAiChoose(GameplayState& gp, int side)
         for (size_t i = 0; i < s.team.size(); ++i)
             if (static_cast<int>(i) != s.active && !s.team[i].fainted && s.team[i].hp > s.team[i].maxHp * 0.5f) { s.pendingSwitch = static_cast<int>(i); return 4; }
     }
-    float eff = GameplayState::PkTypeEffectiveness(GameplayState::PkTypeOf(a->speciesIdx), GameplayState::PkTypeOf(d->speciesIdx));
-    if (a->ppWeapon > 0 && (rival >= 2 || eff < 1.0f)) return 2;
-    if (a->ppAbility > 0 && (gp.pk.turnCount % 2 == 1 || rival >= 1)) return 1;
+    float eff = gp.PkDualEffectiveness(gp.PkMoveType(a->speciesIdx, 1, a->ability), d->speciesIdx);
+    if (a->ppMove[2] > 0 && (rival >= 2 || eff < 1.0f)) return 2;
+    if (a->ppMove[1] > 0 && (gp.pk.turnCount % 2 == 1 || rival >= 1)) return 1;
     if (a->hp < a->maxHp * 0.35f && a->guardBuff <= 0.0f && rival >= 2) return 3;
     return 0;
 }
@@ -10660,8 +11206,8 @@ void GameplayState::UpdatePokemonBattle(float dt, int activePlayers, AudioEngine
             {
                 side.trainerGesture = 1.0f;
                 if (cmd == 4) PkDoSwitch(*this, s, side.pendingSwitch, audio);
-                else if (cmd == 1) { a->roarPose = 1.0f; pk.logLine = a->name + " USED " + PkAbilityName(a->speciesIdx, a->ability) + "!"; pk.logTimer = 2.0f; if (a->ppAbility > 0) a->ppAbility--; }
-                else if (cmd == 2) { pk.logLine = a->name + " FIRED " + std::string(PkWeaponName(a->weapon)) + "!"; pk.logTimer = 2.0f; if (a->ppWeapon > 0) a->ppWeapon--; }
+                else if (cmd == 1) { a->roarPose = 1.0f; pk.logLine = a->name + " USED " + PkAbilityName(a->speciesIdx, a->ability) + "!"; pk.logTimer = 2.0f; a->ppAbility = a->ppMove[1]; }
+                else if (cmd == 2) { pk.logLine = a->name + " FIRED " + std::string(PkWeaponName(a->weapon)) + "!"; pk.logTimer = 2.0f; a->ppWeapon = a->ppMove[2]; }
                 else if (cmd == 0) { pk.logLine = a->name + " USED PHYSICAL ATTACK!"; pk.logTimer = 2.0f; }
             }
             if (cmd == 0 || cmd == 1) a->lunge = std::min(1.0f, pk.execTimer / 0.45f) * (cmd == 0 ? 1.0f : 0.55f);
@@ -10720,6 +11266,7 @@ void GameplayState::UpdatePokemonBattle(float dt, int activePlayers, AudioEngine
                 for (int q = 0; q < 2; ++q) { PkBattleDino* x = PkActive(pk.sides[q]); if (x && x->fainted) done = true; }
                 if (done)
                 {
+                    PkEndOfTurnStatus(*this);
                     pk.sides[0].pendingCmd = -1; pk.sides[1].pendingCmd = -1;
                     pk.sides[0].pendingSwitch = -1; pk.sides[1].pendingSwitch = -1;
                     pk.phase = 1;
@@ -11064,11 +11611,284 @@ void GameplayState::HandlePokemonMenuInput(PlayerState& p, const PlayerInputStat
         if (in.btnA)
         {
             int cmd = s.cursor;
-            if (a && cmd == 1 && a->ppAbility <= 0) { p.toastText = "No ability PP left!"; p.toastTimer = 1.8f; return; }
-            if (a && cmd == 2 && a->ppWeapon <= 0) { p.toastText = "Mounted weapon out of energy!"; p.toastTimer = 1.8f; return; }
-            s.pendingCmd = cmd;
+            if (a && cmd >= 0 && cmd < 4 && a->ppMove[cmd] <= 0 && cmd != 0) { p.toastText = "No ability PP left!"; p.toastTimer = 1.8f; return; }
+                        s.pendingCmd = cmd;
             audio.Play(SfxId::UiClick, 0.6f, 1.1f);
         }
         return;
+    }
+}
+
+// ============================================================================
+// v4.4.0 Carnivore-only open-world hunting of people + Animal Control containment
+// Carnivores occasionally hunt the nearest person. Players and NPCs are put in the
+// same candidate pool, so a player is chosen only when they are the closest person,
+// exactly like any nearby pedestrian. Herbivores never hunt people.
+// After a kill, police / Animal Control respond with tranquilizer darts, a heavy
+// metal containment box, and a helicopter airlift. Sometimes the dinosaur fights back.
+// ============================================================================
+void GameplayState::UpdateCarnivoreHuntsAndContainment(float dt, int activePlayers, const std::vector<AABB>& colliders, AudioEngine& audio)
+{
+    static unsigned int sHuntRng = 0xC0FFEEu;
+    auto rnd = [&]() { sHuntRng = sHuntRng * 1664525u + 1013904223u; return (sHuntRng >> 8); };
+
+    for (auto& ped : pedestrians)
+    {
+        if (ped.eatenTimer > 0.0f)
+        {
+            ped.eatenTimer -= dt;
+            if (ped.eatenTimer <= 0.0f)
+            {
+                ped.eatenTimer = 0.0f;
+                ped.state = PedState::Walk;
+                ped.hp = ped.maxHp;
+                ped.koTimer = 0.0f;
+            }
+        }
+    }
+
+    for (size_t i = 0; i < wildDinos.size(); ++i)
+    {
+        WildDino& wd = wildDinos[i];
+        if (wd.tamed || wd.respawnTimer > 0.0f || wd.contained) continue;
+        if (wd.sedateTimer > 0.0f) { wd.sedateTimer -= dt; wd.moveSpeed = 0.0f; continue; }
+        if (!IsSpeciesCarnivore(wd.speciesIdx)) { wd.huntPersonKind = 0; wd.huntPersonIdx = -1; continue; }
+
+        if (wd.combatMoveTimer > 0.0f) wd.combatMoveTimer -= dt;
+
+        // Occasionally start a hunt when a person is nearby and the dino is not already chasing prey.
+        wd.huntPersonTimer -= dt;
+        if (wd.huntPersonKind == 0 && wd.targetWildIdx < 0 && wd.huntPersonTimer <= 0.0f)
+        {
+            wd.huntPersonTimer = 9.0f + static_cast<float>(rnd() % 8u);
+            if ((rnd() % 100u) < 22u) // occasional, not constant
+            {
+                int bestKind = 0, bestIdx = -1;
+                float bestD = 38.0f;
+                for (size_t pi = 0; pi < pedestrians.size(); ++pi)
+                {
+                    const Pedestrian& ped = pedestrians[pi];
+                    if (ped.eatenTimer > 0.0f || ped.state == PedState::KnockedOut || ped.insideTimer > 0.0f) continue;
+                    float d = physics::Dist2D(wd.pos, ped.pos);
+                    if (d < bestD) { bestD = d; bestKind = 1; bestIdx = static_cast<int>(pi); }
+                }
+                for (int pl = 0; pl < activePlayers; ++pl)
+                {
+                    const PlayerState& p = players[pl];
+                    if (p.pkInBattle || p.inInstancedArena || p.respawnTimer > 0.0f) continue;
+                    float d = physics::Dist2D(wd.pos, p.pos);
+                    if (d < bestD) { bestD = d; bestKind = 2; bestIdx = pl; }
+                }
+                if (bestKind != 0)
+                {
+                    wd.huntPersonKind = bestKind;
+                    wd.huntPersonIdx = bestIdx;
+                    wd.aggro = true;
+                }
+            }
+        }
+
+        if (wd.huntPersonKind == 0) continue;
+
+        XMFLOAT3 target = wd.pos;
+        bool valid = false;
+        if (wd.huntPersonKind == 1 && wd.huntPersonIdx >= 0 && wd.huntPersonIdx < static_cast<int>(pedestrians.size()))
+        {
+            Pedestrian& ped = pedestrians[wd.huntPersonIdx];
+            if (ped.eatenTimer <= 0.0f && ped.state != PedState::KnockedOut) { target = ped.pos; valid = true; }
+        }
+        else if (wd.huntPersonKind == 2 && wd.huntPersonIdx >= 0 && wd.huntPersonIdx < activePlayers)
+        {
+            PlayerState& p = players[wd.huntPersonIdx];
+            if (!p.pkInBattle && p.respawnTimer <= 0.0f) { target = p.pos; valid = true; }
+        }
+        float dist = physics::Dist2D(wd.pos, target);
+        if (!valid || dist > 60.0f) { wd.huntPersonKind = 0; wd.huntPersonIdx = -1; continue; }
+
+        float dx = target.x - wd.pos.x, dz = target.z - wd.pos.z;
+        float desiredYaw = std::atan2(dx, dz);
+        float diff = std::atan2(std::sin(desiredYaw - wd.yaw), std::cos(desiredYaw - wd.yaw));
+        float maxTurn = IsSpeciesHeavy(wd.speciesIdx) ? 1.6f : 3.0f;
+        wd.yaw += std::clamp(diff, -maxTurn * dt, maxTurn * dt);
+        float spd = IsSpeciesHeavy(wd.speciesIdx) ? 7.4f : 9.6f;
+        XMFLOAT3 next = { wd.pos.x + std::sin(wd.yaw) * spd * dt, wd.pos.y, wd.pos.z + std::cos(wd.yaw) * spd * dt };
+        physics::ResolveSweptCircleVsAABBs(wd.pos, next, IsSpeciesHeavy(wd.speciesIdx) ? 1.8f : 1.0f, colliders);
+        wd.pos = next;
+        wd.moveSpeed = spd;
+
+        float reach = IsSpeciesHeavy(wd.speciesIdx) ? 4.2f : 2.6f;
+        if (dist < reach)
+        {
+            wd.eatTimer = 2.4f;
+            wd.combatMove = 0; // jaw lunge grab
+            wd.combatMoveTimer = 1.2f;
+            if (wd.huntPersonKind == 1)
+            {
+                Pedestrian& ped = pedestrians[wd.huntPersonIdx];
+                ped.state = PedState::KnockedOut;
+                ped.hp = 0.0f;
+                ped.eatenTimer = 28.0f;
+                ped.koTimer = 28.0f;
+            }
+            else
+            {
+                PlayerState& p = players[wd.huntPersonIdx];
+                p.hp = std::max(0.0f, p.hp - 55.0f);
+                p.cameraShakeTimer = std::max(p.cameraShakeTimer, 0.55f);
+                if (p.hp <= 0.0f) { p.respawnTimer = 4.0f; }
+            }
+            audio.Play(SfxId::DinoRoarLarge, 1.0f, species.empty() ? 0.8f : species[std::clamp(wd.speciesIdx, 0, static_cast<int>(species.size()) - 1)].roarPitch);
+            SpawnDustBurst(wd.pos, { 0.0f, 1.0f, 0.0f }, 10);
+            wd.huntPersonKind = 0;
+            wd.huntPersonIdx = -1;
+
+            if (!containment.active)
+            {
+                containment = ContainmentResponse{};
+                containment.active = true;
+                containment.phase = 0;
+                containment.dinoIdx = static_cast<int>(i);
+                containment.timer = 0.0f;
+                containment.heliY = 55.0f;
+                containment.responders = 4;
+                containment.pos = wd.pos;
+                for (int r = 0; r < 4; ++r)
+                {
+                    float a = static_cast<float>(r) * 1.5708f + 0.4f;
+                    containment.responderPos[r] = { wd.pos.x + std::cos(a) * 26.0f, 0.0f, wd.pos.z + std::sin(a) * 26.0f };
+                }
+                for (int pl = 0; pl < activePlayers; ++pl)
+                {
+                    players[pl].toastText = "ANIMAL CONTROL DISPATCHED: TRANQUILIZER TEAM EN ROUTE";
+                    players[pl].toastTimer = 4.0f;
+                }
+                audio.Play(SfxId::PoliceSiren, 0.7f, 1.0f);
+            }
+        }
+    }
+
+    // Dino-vs-dino combat move variety: jaw lunge, tail whip, charge, stomp.
+    for (size_t i = 0; i < wildDinos.size(); ++i)
+    {
+        WildDino& wd = wildDinos[i];
+        if (wd.tamed || wd.respawnTimer > 0.0f || wd.targetWildIdx < 0 || wd.targetWildIdx >= static_cast<int>(wildDinos.size())) continue;
+        WildDino& tgt = wildDinos[wd.targetWildIdx];
+        float dist = physics::Dist2D(wd.pos, tgt.pos);
+        if (dist < 6.5f && wd.combatMoveTimer <= 0.0f)
+        {
+            wd.combatMove = static_cast<int>(rnd() % 4u);
+            wd.combatMoveTimer = 1.6f;
+            float bonus = (wd.combatMove == 2) ? 10.0f : (wd.combatMove == 3 ? 8.0f : 6.0f);
+            tgt.hp -= bonus;
+            tgt.staggerTimer = std::max(tgt.staggerTimer, wd.combatMove == 3 ? 0.9f : 0.45f);
+            if (wd.combatMove == 1 || wd.combatMove == 2)
+            {
+                float dx = tgt.pos.x - wd.pos.x, dz = tgt.pos.z - wd.pos.z;
+                float dl = std::max(0.1f, std::sqrt(dx * dx + dz * dz));
+                tgt.pos.x += dx / dl * 1.6f;
+                tgt.pos.z += dz / dl * 1.6f;
+            }
+            SpawnDustBurst({ tgt.pos.x, tgt.pos.y, tgt.pos.z }, { 0.0f, 1.0f, 0.0f }, wd.combatMove == 3 ? 12 : 6);
+            for (int pl = 0; pl < activePlayers; ++pl)
+                if (physics::Dist2D(players[pl].pos, wd.pos) < 45.0f)
+                    players[pl].cameraShakeTimer = std::max(players[pl].cameraShakeTimer, wd.combatMove == 3 ? 0.42f : 0.22f);
+            audio.Play(wd.combatMove == 3 ? SfxId::DinoStomp : SfxId::DinoRoar, 0.8f, 0.85f);
+            if (tgt.hp <= 0.0f) { tgt.respawnTimer = 35.0f; tgt.targetWildIdx = -1; wd.targetWildIdx = -1; }
+        }
+    }
+
+    if (!containment.active) return;
+    if (containment.dinoIdx < 0 || containment.dinoIdx >= static_cast<int>(wildDinos.size())) { containment.active = false; return; }
+    WildDino& dino = wildDinos[containment.dinoIdx];
+    containment.timer += dt;
+    containment.pos = dino.pos;
+
+    if (containment.phase == 0)
+    {
+        // responders run in
+        bool arrived = true;
+        for (int r = 0; r < 4; ++r)
+        {
+            if (r >= containment.responders - containment.respondersDown) continue;
+            XMFLOAT3& rp = containment.responderPos[r];
+            float dx = dino.pos.x - rp.x, dz = dino.pos.z - rp.z;
+            float d = std::sqrt(dx * dx + dz * dz);
+            if (d > 12.0f)
+            {
+                arrived = false;
+                rp.x += dx / std::max(d, 0.1f) * 6.5f * dt;
+                rp.z += dz / std::max(d, 0.1f) * 6.5f * dt;
+            }
+        }
+        containment.heliY = std::max(18.0f, containment.heliY - dt * 6.0f);
+        if (arrived || containment.timer > 8.0f) { containment.phase = 1; containment.timer = 0.0f; containment.dartTimer = 0.0f; }
+    }
+    else if (containment.phase == 1)
+    {
+        containment.dartTimer -= dt;
+        if (containment.dartTimer <= 0.0f)
+        {
+            containment.dartTimer = 1.3f;
+            dino.tranqDarts++;
+            audio.Play(SfxId::LassoThrow, 0.55f, 1.5f);
+        }
+        // Sometimes the dinosaur fights back and takes out responders.
+        if (!containment.foughtBack && containment.timer > 2.5f && (rnd() % 1000u) < 6u)
+        {
+            containment.foughtBack = true;
+            containment.phase = 4;
+            containment.timer = 0.0f;
+        }
+        if (dino.tranqDarts >= 3 && containment.phase == 1)
+        {
+            dino.sedateTimer = 14.0f;
+            containment.phase = 2;
+            containment.timer = 0.0f;
+        }
+    }
+    else if (containment.phase == 4)
+    {
+        // fight back: dinosaur attacks responders one by one
+        if (containment.timer > 1.1f && containment.respondersDown < containment.responders)
+        {
+            containment.timer = 0.0f;
+            containment.respondersDown++;
+            dino.combatMove = static_cast<int>(rnd() % 4u);
+            dino.combatMoveTimer = 1.0f;
+            audio.Play(SfxId::DinoRoarLarge, 0.95f, 0.8f);
+            SpawnDustBurst(dino.pos, { 0, 1, 0 }, 8);
+        }
+        if (containment.respondersDown >= 2)
+        {
+            // remaining team still sedates it after a struggle, not an instant capture
+            dino.tranqDarts++;
+            if (dino.tranqDarts >= 5)
+            {
+                dino.sedateTimer = 14.0f;
+                containment.phase = 2;
+                containment.timer = 0.0f;
+            }
+        }
+    }
+    else if (containment.phase == 2)
+    {
+        if (containment.timer > 2.2f)
+        {
+            dino.contained = true;
+            containment.phase = 3;
+            containment.timer = 0.0f;
+        }
+    }
+    else if (containment.phase == 3)
+    {
+        containment.boxLift += dt * 4.5f;
+        containment.heliY += dt * 5.0f;
+        if (containment.boxLift > 48.0f)
+        {
+            dino.respawnTimer = 40.0f;
+            dino.contained = false;
+            dino.tranqDarts = 0;
+            containment.active = false;
+        }
     }
 }

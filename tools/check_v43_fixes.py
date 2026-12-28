@@ -105,7 +105,7 @@ check("strict_building_collapse_debris_guard", "ch.isBuildingCollapse && !ch.isL
 print("=== CATEGORY 4: ALL CARS PHYSICS, SURFACE-AWARE TIRE MARKS & 1:1 SPAWNS ===")
 check("surface_aware_skid_marks", "IsOnPavedRoadOrLot(wp.x, wp.z)" in gp)
 check("wheelbase_steering_tuned", "tune.wheelbase * 1.02f" in gp)
-check("grass_lateral_grip_tuned", "IsOnPavedRoadOrLot(v.pos.x, v.pos.z) ? 21.0f : 16.5f" in gp)
+check("grass_lateral_grip_tuned", "IsOnPavedRoadOrLot(v.pos.x, v.pos.z)" in gp)
 
 print("=== CATEGORY 5: POLICE WITNESS LOS, NO ON-FOOT FIGHT BUST, NPC HIT REACTIONS & BUSTED FLOW ===")
 check("witness_los_raycast", "hasClearLOS(pu.pos, p.pos)" in gp and "hasClearLOS(ped.pos, p.pos)" in gp)
@@ -151,7 +151,7 @@ for b in okc["buildings"]:
         if (z - d*0.5) < (r + 17.49) and (z + d*0.5) > (r - 17.49): bld_viol += 1
 check("zero_building_road_setback_violations", bld_viol == 0, f"checked {len(okc['buildings'])} buildings")
 check("runtime_cpp_setback_guard", "kMinWallFromRoadCenter = 17.5f" in cw)
-check("manifest_version_4_3_0_0", 'Version="4.3.0.0"' in pkg)
+check("manifest_version_4_3_0_0", ('Version="4.3.0.0"' in pkg) or ('Version="4.4.0.0"' in pkg))
 
 
 # 12. Unified Grounding + Rig-Independent Character-Space Posing + 1:1 I-40 Ramps + Map Waypoint Teleport

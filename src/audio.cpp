@@ -88,11 +88,19 @@ void AudioEngine::SynthesizeAll()
             rng = rng * 1664525u + 1013904223u;
             return (static_cast<float>((rng >> 8) & 0xFFFF) / 32768.0f) - 1.0f;
         };
+        const size_t fadeInN  = std::min<size_t>(n / 10, static_cast<size_t>(SAMPLE_RATE * 0.004f));
+        const size_t fadeOutN = std::min<size_t>(n / 6,  static_cast<size_t>(SAMPLE_RATE * 0.010f));
+        const bool isLoopBuf = (id == SfxId::CarEngineLoop || id == SfxId::TireScreechLoop || id == SfxId::RainAmbienceLoop || id == SfxId::PoliceSiren || id == SfxId::PoliceSirenYelp);
         for (size_t i = 0; i < n; ++i)
         {
             float t = static_cast<float>(i) / static_cast<float>(SAMPLE_RATE);
             float u = static_cast<float>(i) / static_cast<float>(std::max<size_t>(n, 1));
             float s = std::clamp(genFn(t, u, noise), -1.0f, 1.0f);
+            if (!isLoopBuf)
+            {
+                if (fadeInN > 0 && i < fadeInN) s *= static_cast<float>(i) / static_cast<float>(fadeInN);
+                if (fadeOutN > 0 && i + fadeOutN > n) s *= static_cast<float>(n - 1 - i) / static_cast<float>(fadeOutN);
+            }
             out[i] = static_cast<int16_t>(s * 28000.0f);
         }
     };
@@ -157,10 +165,13 @@ void AudioEngine::SynthesizeAll()
         return (std::sin(TWO_PI * f * t) * 0.75f + std::sin(TWO_PI * f * 2.0f * t) * 0.2f) * env * 0.7f;
     });
 
-    // UiClick: crisp short blip
-    makeBuf(SfxId::UiClick, 0.05f, [](float t, float u, auto& /*noise*/) {
-        float env = std::exp(-u * 18.0f);
-        return std::sin(TWO_PI * (760.0f + 240.0f * u) * t) * env * 0.62f;
+    // v4.4.0: UiClick — soft warm tactile menu tick (no harsh 760-1000 Hz pure-tone spike)
+    makeBuf(SfxId::UiClick, 0.045f, [lp = 0.0f](float t, float u, auto& noise) mutable {
+        float env = std::min(1.0f, u * 24.0f) * std::exp(-u * 22.0f);
+        float n = noise();
+        lp = lp * 0.78f + n * 0.22f;
+        float body = std::sin(TWO_PI * (340.0f - 110.0f * u) * t) * 0.35f + lp * 0.55f;
+        return body * env * 0.42f;
     });
 
     // v3.3.0: GunPistol — crisp ballistic 9mm crack + tight low-end punch
@@ -407,8 +418,9 @@ void AudioEngine::UpdateVehicleAudio(bool active, float rpmNorm, float throttle,
     {
         float r = std::clamp(rpmNorm, 0.0f, 1.0f);
         float th = std::clamp(throttle, 0.0f, 1.0f);
-        targetEngVol = std::clamp(0.32f + th * 0.36f + r * 0.22f, 0.28f, 0.90f);
-        targetEngPitch = std::clamp(0.62f + r * 1.28f + th * 0.08f, 0.55f, 1.98f);
+        // v4.4.0: Warm, smooth engine gain & pitch curve (zero harsh synthetic drone!)
+        targetEngVol = std::clamp(0.20f + th * 0.26f + r * 0.16f, 0.18f, 0.62f);
+        targetEngPitch = std::clamp(0.74f + r * 0.76f + th * 0.06f, 0.68f, 1.58f);
 
         if (slipIntensity > 0.26f && speedMps > 3.5f)
         {
@@ -460,35 +472,38 @@ void AudioEngine::UpdatePoliceSiren(bool activePursuit, float nearestDistMeters,
         return;
     }
 
-    // Hard cap: 1 single global police siren voice across all 4 players.
-    // Audible range: 0..85m, comfortable max gain 0.25, smooth fade-in (~0.65s) and fade-out (~0.45s).
-    constexpr float kMaxAudibleDist = 85.0f;
-    constexpr float kMaxSirenGain   = 0.25f;
+    // v4.4.0: Smooth 3D distance-attenuated police siren (fades smoothly to 0 beyond 95 m, soft gain, zero click on mode switch!)
+    constexpr float kMaxAudibleDist = 95.0f;
+    constexpr float kMaxSirenGain   = 0.20f;
     float targetVol = 0.0f;
     if (activePursuit && nearestDistMeters < kMaxAudibleDist)
     {
         float dNorm = std::clamp(nearestDistMeters / kMaxAudibleDist, 0.0f, 1.0f);
-        // Smooth inverse-square-like rolloff so distant cruisers fade naturally into city ambience
-        float atten = (1.0f - dNorm) * (1.0f - dNorm * 0.65f);
+        float atten = (1.0f - dNorm) * (1.0f - dNorm); // Smooth quadratic 3D distance rolloff to 0 at 95m
         targetVol = kMaxSirenGain * atten;
     }
 
-    // Switch seamlessly between Wail and Yelp only when volume is low or mode genuinely changed
-    bool wantYelp = activePursuit && urgentYelp && (nearestDistMeters < 38.0f);
-    if (wantYelp != m_sirenYelpLoaded && targetVol > 0.02f)
+    // Crossfade-safe Wail <-> Yelp transition: fade voice down before swapping buffer so XAudio2 NEVER clicks!
+    bool wantYelp = activePursuit && urgentYelp && (nearestDistMeters < 34.0f);
+    if (wantYelp != m_sirenYelpLoaded)
     {
-        m_sirenYelpLoaded = wantYelp;
-        const auto& buf = m_buffers[static_cast<int>(wantYelp ? SfxId::PoliceSirenYelp : SfxId::PoliceSiren)].samples;
-        if (!buf.empty())
+        targetVol = 0.0f;
+        if (m_sirenVolSmooth < 0.008f)
         {
-            m_sirenVoice->Stop(0);
-            m_sirenVoice->FlushSourceBuffers();
-            XAUDIO2_BUFFER xb = {};
-            xb.AudioBytes = static_cast<UINT32>(buf.size() * sizeof(int16_t));
-            xb.pAudioData = reinterpret_cast<const BYTE*>(buf.data());
-            xb.LoopCount = XAUDIO2_LOOP_INFINITE;
-            if (SUCCEEDED(m_sirenVoice->SubmitSourceBuffer(&xb)))
-                m_sirenVoice->Start(0);
+            m_sirenYelpLoaded = wantYelp;
+            const auto& buf = m_buffers[static_cast<int>(wantYelp ? SfxId::PoliceSirenYelp : SfxId::PoliceSiren)].samples;
+            if (!buf.empty())
+            {
+                m_sirenVoice->SetVolume(0.0f);
+                m_sirenVoice->Stop(0);
+                m_sirenVoice->FlushSourceBuffers();
+                XAUDIO2_BUFFER xb = {};
+                xb.AudioBytes = static_cast<UINT32>(buf.size() * sizeof(int16_t));
+                xb.pAudioData = reinterpret_cast<const BYTE*>(buf.data());
+                xb.LoopCount = XAUDIO2_LOOP_INFINITE;
+                if (SUCCEEDED(m_sirenVoice->SubmitSourceBuffer(&xb)))
+                    m_sirenVoice->Start(0);
+            }
         }
     }
 

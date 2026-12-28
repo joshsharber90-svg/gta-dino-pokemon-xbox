@@ -804,20 +804,40 @@ void HudRenderer::DrawMenuOverlay(
         return;
     }
 
-    float pw = std::min(vp.w * 0.72f, 520.0f);
-    float ph = std::min(vp.h * 0.72f, 360.0f);
+    // v4.4.0: High-contrast 70-inch TV couch-readable Pause & Modal Menu overhaul!
+    const bool isPauseFamily = (p.menu == MenuMode::Pause || p.menu == MenuMode::Settings || p.menu == MenuMode::Customize);
+    const bool compactMenu   = (vp.h < 600.0f);
+    // Full-viewport dark charcoal/navy backdrop scrim (0.86 alpha) so bright OKC streets never wash out menu text
+    DrawRect(vp.x, vp.y, vp.w, vp.h, { 0.02f, 0.03f, 0.06f, 0.86f });
+
+    float pw = isPauseFamily ? std::min(vp.w * 0.84f, 940.0f) : std::min(vp.w * 0.80f, 760.0f);
+    float ph = isPauseFamily ? std::min(vp.h * 0.86f, 700.0f) : std::min(vp.h * 0.78f, 520.0f);
     float px = vp.x + (vp.w - pw) * 0.5f;
     float py = vp.y + (vp.h - ph) * 0.5f;
-    float sc = (vp.h < 600.0f) ? 1.72f : 2.45f; // v4.3.0: 70-inch TV couch-readable menu scaling
+    float baseMenuSc = 2.45f; // v4.3.0: 70-inch TV
+    float sc = compactMenu ? (isPauseFamily ? 2.05f : 1.85f) : (isPauseFamily ? 3.05f : std::max(baseMenuSc, 2.60f));
 
-    DrawRect(px - 1, py - 1, pw + 2, ph + 2, { 1.0f, 1.0f, 1.0f, 0.14f });
-    DrawRect(px, py, pw, ph, { 0.045f, 0.06f, 0.095f, 0.80f });
-    DrawRect(px, py, pw, 3.0f, { 0.95f, 0.74f, 0.24f, 0.95f });
+    DrawRect(px - 2, py - 2, pw + 4, ph + 4, { 0.85f, 0.90f, 1.0f, 0.28f });
+    DrawRect(px, py, pw, ph, { 0.035f, 0.05f, 0.085f, 0.96f });
+    DrawRect(px, py, pw, 5.0f, { 0.98f, 0.78f, 0.22f, 1.0f });
 
     auto drawRow = [&](int idx, float y, const std::string& label) {
         bool sel = (idx == p.menuCursor);
-        if (sel) DrawRect(px + 14, y - 3, pw - 28, 12.0f * sc, { 0.22f, 0.44f, 0.72f, 0.85f });
-        DrawText(px + 20, y, sc, (sel ? "> " : "  ") + label, sel ? XMFLOAT4{ 1, 0.95f, 0.65f, 1 } : XMFLOAT4{ 0.9f, 0.92f, 0.96f, 1 });
+        float rowH = std::max(34.0f, 13.5f * sc);
+        if (sel)
+        {
+            DrawRect(px + 18, y - 6, pw - 36, rowH, { 0.14f, 0.40f, 0.76f, 0.96f });
+            DrawRect(px + 18, y - 6, 7.0f, rowH, { 1.00f, 0.82f, 0.20f, 1.0f });
+        }
+        else
+        {
+            DrawRect(px + 18, y - 6, pw - 36, rowH, { 0.07f, 0.10f, 0.16f, 0.55f });
+        }
+        std::string txt = (sel ? "> " : "  ") + label;
+        float maxW = pw - 58.0f;
+        // Crisp dark drop-shadow + high-contrast pure white / warm gold text
+        DrawTextFitted(px + 32, y + 2, maxW, sc, txt, { 0.0f, 0.0f, 0.0f, 0.92f });
+        DrawTextFitted(px + 30, y,     maxW, sc, txt, sel ? XMFLOAT4{ 1.0f, 0.96f, 0.62f, 1.0f } : XMFLOAT4{ 0.96f, 0.98f, 1.0f, 1.0f });
     };
 
     // ---------------- v4.2.0 Pokemon-Style Dinosaur Arena menus ----------------
@@ -881,7 +901,7 @@ void HudRenderer::DrawMenuOverlay(
                 DrawTextFitted(x + 8, yy, mw - 48.0f, tsc2, (sel ? "> " : "  ") + label, sel ? XMFLOAT4{ 1, 0.95f, 0.65f, 1 } : XMFLOAT4{ 0.92f, 0.94f, 0.98f, 1 });
             };
             prepRow(mx + 16, yy, mw - 32, p.menuCursor == 0, "DINO < " + sp.name + (d.isRental ? " (STARTER RENTAL)" : "") + " >   " + std::to_string(di + 1) + "/" + std::to_string(p.dinos.size()), tsc); yy += st;
-            DrawText(mx + 30, yy, tsc * 0.72f, "BATTLE LV " + std::to_string(d.trainerLevel) + "/50   XP " + std::to_string(d.trainerXp) + "/" + std::to_string(gp.PkXpForNextLevel(d.trainerLevel)) + "   BOND " + std::to_string(d.bond) + "/100   TYPE " + GameplayState::PkTypeName(GameplayState::PkTypeOf(d.speciesIdx)), { 0.95f, 0.88f, 0.55f, 1 }); yy += st * 0.85f;
+            DrawText(mx + 30, yy, tsc * 0.72f, "BATTLE LV " + std::to_string(d.trainerLevel) + "/50   XP " + std::to_string(d.trainerXp) + "/" + std::to_string(gp.PkXpForNextLevel(d.trainerLevel)) + "   BOND " + std::to_string(d.bond) + "/100   TYPE " + std::string(GameplayState::PkOfficialTypeName(GameplayState::PkOfficialType1(d.speciesIdx))) + "/" + GameplayState::PkOfficialTypeName(GameplayState::PkOfficialType2(d.speciesIdx)) + "   IV " + std::to_string(d.ivAtk) + "   EV " + std::to_string(d.evAtk + d.evHp + d.evDef + d.evSpA + d.evSpD + d.evSpe) + "/510", { 0.95f, 0.88f, 0.55f, 1 }); yy += st * 0.85f;
             DrawText(mx + 30, yy, tsc * 0.72f, "TRAINING  HP+" + std::to_string(d.trainHp) + "  ATK+" + std::to_string(d.trainAtk) + "  DEF+" + std::to_string(d.trainDef) + "  SPD+" + std::to_string(d.trainSpd), { 0.75f, 0.90f, 1.0f, 1 }); yy += st;
             prepRow(mx + 16, yy, mw - 32, p.menuCursor == 1, "TRAINING DRILL ($60)  - RAISES A STAT + BOND", tsc); yy += st;
             prepRow(mx + 16, yy, mw - 32, p.menuCursor == 2, "FEED TREAT  - BOND UP   (TREATS: " + std::to_string(p.treats) + ")", tsc); yy += st;
@@ -913,6 +933,16 @@ void HudRenderer::DrawMenuOverlay(
                 DrawTextFitted(bx, barY + 16, bw, tsc * 0.70f, "HP " + std::to_string(static_cast<int>(b.hp)) + "/" + std::to_string(static_cast<int>(b.maxHp)) + "   " + GameplayState::PkArmorName(b.armor), { 0.92f, 0.95f, 1.0f, 1 });
                 int alive = 0; for (const auto& t : side.team) if (!t.fainted) ++alive;
                 DrawText(bx, barY + 38, tsc * 0.66f, "PARTY " + std::to_string(alive) + "/" + std::to_string(side.team.size()), { 0.80f, 0.88f, 1.0f, 1 });
+                {
+                    // v4.4.0 dual types, status condition, and stat stages (boxless outlined text)
+                    std::string types = GameplayState::PkOfficialTypeName(GameplayState::PkOfficialType1(b.speciesIdx));
+                    int t2 = GameplayState::PkOfficialType2(b.speciesIdx);
+                    if (t2 >= 0) types += std::string(" / ") + GameplayState::PkOfficialTypeName(t2);
+                    std::string st = GameplayState::PkStatusName(b.status);
+                    auto stageTxt = [](const char* n, int v) { return v == 0 ? std::string() : (std::string(" ") + n + (v > 0 ? "+" : "") + std::to_string(v)); };
+                    std::string stages = stageTxt("ATK", b.stageAtk) + stageTxt("DEF", b.stageDef) + stageTxt("SPA", b.stageSpA) + stageTxt("SPD", b.stageSpD) + stageTxt("SPE", b.stageSpe);
+                    DrawText(bx, barY + 58, tsc * 0.66f, types + (st.empty() ? "" : ("   " + st)) + stages, st.empty() ? XMFLOAT4{ 0.95f, 0.90f, 0.60f, 1 } : XMFLOAT4{ 1.0f, 0.62f, 0.35f, 1 });
+                }
             }
             if (gp.pk.bannerTimer > 0.0f && !gp.pk.banner.empty())
             {
@@ -952,7 +982,11 @@ void HudRenderer::DrawMenuOverlay(
             DrawRect(mx, my, mw, 3, { 0.95f, 0.74f, 0.24f, 0.95f });
             float tsc = compact ? 1.25f : 1.55f;
             std::string labels[4] = { "PHYSICAL ATTACK", a ? std::string(gp.PkAbilityName(a->speciesIdx, a->ability)) : "SPECIAL", a ? std::string(GameplayState::PkWeaponName(a->weapon)) : "WEAPON", "GUARD / POWER UP" };
-            std::string subs[4] = { "BITE / CHARGE / TAIL", a ? ("PP " + std::to_string(a->ppAbility) + "/5") : "", a ? ("ENERGY " + std::to_string(a->ppWeapon)) : "", "HALVES NEXT HIT, +ATK" };
+            std::string subs[4] = {
+                a ? ("PHYSICAL  PP " + std::to_string(a->ppMove[0]) + "/" + std::to_string(a->ppMax[0])) : "BITE / CHARGE / TAIL",
+                a ? ("SPECIAL  PP " + std::to_string(a->ppMove[1]) + "/" + std::to_string(a->ppMax[1])) : "",
+                a ? ("SPECIAL  PP " + std::to_string(a->ppMove[2]) + "/" + std::to_string(a->ppMax[2])) : "",
+                a ? ("STATUS  PP " + std::to_string(a->ppMove[3]) + "/" + std::to_string(a->ppMax[3]) + "  +DEF +ATK") : "HALVES NEXT HIT, +ATK" };
             float cw = (mw - 30) * 0.5f, ch = (mh - 44) * 0.5f;
             for (int i = 0; i < 4; ++i)
             {
@@ -1196,34 +1230,40 @@ void HudRenderer::DrawMenuOverlay(
     }
     else if (p.menu == MenuMode::Pause)
     {
-        DrawText(px + 18, y, sc * 1.08f, "PAUSE MENU (V4.3.0 OKC 1:1)", { 0.95f, 0.85f, 0.45f, 1 });
-        y += step * 1.08f;
+        float pStep = compactMenu ? 36.0f : 54.0f;
+        float pyCur = py + (compactMenu ? 18.0f : 26.0f);
+        DrawTextFitted(px + 26, pyCur + 2, pw - 52, sc * 1.25f, "PAUSE MENU  -  OKC 1:1 (V4.4.0)", { 0.0f, 0.0f, 0.0f, 0.92f });
+        DrawTextFitted(px + 24, pyCur,     pw - 52, sc * 1.25f, "PAUSE MENU  -  OKC 1:1 (V4.4.0)", { 1.00f, 0.88f, 0.36f, 1.0f });
+        pyCur += pStep * 1.18f;
         int rowOff = 0;
-        drawRow(0, y, "RESUME GAME"); y += step * 0.76f;
-        if (p.inInstancedArena) { drawRow(1, y, p.pkInBattle ? "FORFEIT / LEAVE POKEMON BATTLE (RETURN TO OKC)" : "LEAVE BATTLE ARENA (RETURN TO OKC)"); y += step * 0.76f; rowOff = 1; }
-        else if (p.inInteriorSlot >= 0) { drawRow(1, y, "LEAVE BUILDING (RETURN TO OKC)"); y += step * 0.76f; rowOff = 1; }
-        drawRow(1 + rowOff, y, "OKC MAP & TELEPORT (WAYPOINT)"); y += step * 0.76f;
-        drawRow(2 + rowOff, y, "SAVE GAME NOW"); y += step * 0.76f;
-        drawRow(3 + rowOff, y, "CHECK WI-FI CONTENT UPDATES"); y += step * 0.76f;
-        drawRow(4 + rowOff, y, "DAY/NIGHT SPEED: " + std::to_string((int)daySpeed) + "X"); y += step * 0.74f;
-        drawRow(5 + rowOff, y, "SETTINGS (CAMERA & SOUND)"); y += step * 0.74f;
-        drawRow(6 + rowOff, y, "CUSTOMIZE CHARACTER (P" + std::to_string(p.playerIndex + 1) + ")"); y += step * 0.74f;
-        drawRow(7 + rowOff, y, "EXIT GAME (SAVE & QUIT)"); y += step * 0.80f;
-        DrawText(px + 18, y, sc * 0.70f, "A:JUMP B:DODGE X:USE Y:RIDE LS:SPRINT LT:AIM RT:ATK", { 0.82f, 0.88f, 0.95f, 1 });
-        y += step * 0.72f;
-        DrawText(px + 18, y, sc * 0.70f, "DPAD-UP:INV  DPAD-DN:CARE | " + updaterStatus, { 0.65f, 0.90f, 1.0f, 1 });
+        drawRow(0, pyCur, "RESUME GAME"); pyCur += pStep;
+        if (p.inInstancedArena) { drawRow(1, pyCur, p.pkInBattle ? "FORFEIT / LEAVE POKEMON BATTLE (RETURN TO OKC)" : "LEAVE BATTLE ARENA (RETURN TO OKC)"); pyCur += pStep; rowOff = 1; }
+        else if (p.inInteriorSlot >= 0) { drawRow(1, pyCur, "LEAVE BUILDING (RETURN TO OKC)"); pyCur += pStep; rowOff = 1; }
+        drawRow(1 + rowOff, pyCur, "OKC MAP & TELEPORT (WAYPOINT)"); pyCur += pStep;
+        drawRow(2 + rowOff, pyCur, "SAVE GAME NOW"); pyCur += pStep;
+        drawRow(3 + rowOff, pyCur, "CHECK WI-FI CONTENT UPDATES"); pyCur += pStep;
+        drawRow(4 + rowOff, pyCur, "DAY/NIGHT SPEED: " + std::to_string((int)daySpeed) + "X"); pyCur += pStep;
+        drawRow(5 + rowOff, pyCur, "SETTINGS (CAMERA & SOUND)"); pyCur += pStep;
+        drawRow(6 + rowOff, pyCur, "CUSTOMIZE CHARACTER (P" + std::to_string(p.playerIndex + 1) + ")"); pyCur += pStep;
+        drawRow(7 + rowOff, pyCur, "EXIT GAME (SAVE & QUIT)"); pyCur += pStep * 1.08f;
+        DrawRect(px + 18, pyCur - 8, pw - 36, 2.0f, { 0.40f, 0.52f, 0.72f, 0.45f });
+        DrawTextFitted(px + 24, pyCur, pw - 48, sc * 0.76f, "A:SELECT  B:RESUME  |  JUMP:A  DODGE:B  USE:X  RIDE:Y  AIM:LT  ATK:RT", { 0.90f, 0.94f, 1.0f, 1.0f });
+        pyCur += pStep * 0.62f;
+        DrawTextFitted(px + 24, pyCur, pw - 48, sc * 0.76f, "DPAD-UP:INVENTORY  DPAD-DN:DINO CARE  |  " + updaterStatus, { 0.72f, 0.94f, 1.0f, 1.0f });
     }
     else if (p.menu == MenuMode::Settings)
     {
-        DrawText(px + 18, y, sc * 1.15f, "SETTINGS [A TOGGLE, B BACK]", { 0.55f, 0.92f, 1.0f, 1 });
-        y += step * 1.4f;
+        float pStep = compactMenu ? 42.0f : 62.0f;
+        float pyCur = py + (compactMenu ? 22.0f : 32.0f);
+        DrawTextFitted(px + 24, pyCur, pw - 48, sc * 1.22f, "SETTINGS  [A: TOGGLE  |  B: BACK]", { 0.62f, 0.94f, 1.0f, 1.0f });
+        pyCur += pStep * 1.35f;
         int sensPct = static_cast<int>(std::lround(gp.userCameraSensMul * 100.0f));
         int volPct  = static_cast<int>(std::lround(gp.userSoundVolume * 100.0f));
-        drawRow(0, y, "CAMERA SENSITIVITY: " + std::to_string(sensPct) + "%"); y += step * 1.1f;
-        drawRow(1, y, "SOUND VOLUME: " + std::to_string(volPct) + "%"); y += step * 1.0f;
-        drawRow(2, y, std::string("COMBAT EFFECTS: ") + (gp.userGoreEffects ? "ON" : "OFF")); y += step * 1.0f;
-        drawRow(3, y, gp.newGameConfirmArmed ? "NEW GAME (RESET SAVE): PRESS A AGAIN TO CONFIRM" : "NEW GAME (RESET SAVE)"); y += step * 1.0f;
-        drawRow(4, y, "BACK TO PAUSE MENU");
+        drawRow(0, pyCur, "CAMERA SENSITIVITY: " + std::to_string(sensPct) + "%"); pyCur += pStep;
+        drawRow(1, pyCur, "SOUND VOLUME: " + std::to_string(volPct) + "%"); pyCur += pStep;
+        drawRow(2, pyCur, std::string("COMBAT EFFECTS: ") + (gp.userGoreEffects ? "ON" : "OFF")); pyCur += pStep;
+        drawRow(3, pyCur, gp.newGameConfirmArmed ? "NEW GAME (RESET SAVE): PRESS A AGAIN TO CONFIRM" : "NEW GAME (RESET SAVE)"); pyCur += pStep;
+        drawRow(4, pyCur, "BACK TO PAUSE MENU");
     }
     else if (p.menu == MenuMode::Customize)
     {
@@ -1233,14 +1273,16 @@ void HudRenderer::DrawMenuOverlay(
         static const char* kPantsNames[8]  = { "DENIM", "BLACK", "KHAKI", "GRAY", "OLIVE", "RED", "NAVY", "TAN" };
         static const char* kHatNames[4]    = { "NONE", "BASEBALL CAP", "BEANIE", "COWBOY HAT" };
 
-        DrawText(px + 18, y, sc * 1.12f, "CUSTOMIZE P" + std::to_string(p.playerIndex + 1) + " CHARACTER [LT/RT OR A, B BACK]", { 0.98f, 0.78f, 0.35f, 1 });
-        y += step * 1.3f;
-        drawRow(0, y, std::string("SKIN TONE:    < ") + kSkinNames[std::clamp(p.skinIdx, 0, 5)] + " >"); y += step * 0.95f;
-        drawRow(1, y, std::string("HAIR COLOR:   < ") + kHairNames[std::clamp(p.hairIdx, 0, 6)] + " >"); y += step * 0.95f;
-        drawRow(2, y, std::string("JACKET COLOR: < ") + kJacketNames[std::clamp(p.jacketIdx, 0, 9)] + " >"); y += step * 0.95f;
-        drawRow(3, y, std::string("PANTS COLOR:  < ") + kPantsNames[std::clamp(p.pantsIdx, 0, 7)] + " >"); y += step * 0.95f;
-        drawRow(4, y, std::string("HAT STYLE:    < ") + kHatNames[std::clamp(p.hatStyle, 0, 3)] + " >"); y += step * 1.05f;
-        drawRow(5, y, "[BACK TO PAUSE & SAVE] (OR PRESS B)");
+        float pStep = compactMenu ? 40.0f : 58.0f;
+        float pyCur = py + (compactMenu ? 22.0f : 30.0f);
+        DrawTextFitted(px + 24, pyCur, pw - 48, sc * 1.18f, "CUSTOMIZE P" + std::to_string(p.playerIndex + 1) + " CHARACTER  [LT/RT OR A  |  B: BACK]", { 1.00f, 0.84f, 0.36f, 1.0f });
+        pyCur += pStep * 1.30f;
+        drawRow(0, pyCur, std::string("SKIN TONE:    < ") + kSkinNames[std::clamp(p.skinIdx, 0, 5)] + " >"); pyCur += pStep;
+        drawRow(1, pyCur, std::string("HAIR COLOR:   < ") + kHairNames[std::clamp(p.hairIdx, 0, 6)] + " >"); pyCur += pStep;
+        drawRow(2, pyCur, std::string("JACKET COLOR: < ") + kJacketNames[std::clamp(p.jacketIdx, 0, 9)] + " >"); pyCur += pStep;
+        drawRow(3, pyCur, std::string("PANTS COLOR:  < ") + kPantsNames[std::clamp(p.pantsIdx, 0, 7)] + " >"); pyCur += pStep;
+        drawRow(4, pyCur, std::string("HAT STYLE:    < ") + kHatNames[std::clamp(p.hatStyle, 0, 3)] + " >"); pyCur += pStep * 1.12f;
+        drawRow(5, pyCur, "[BACK TO PAUSE & SAVE]  (OR PRESS B)");
     }
 }
 

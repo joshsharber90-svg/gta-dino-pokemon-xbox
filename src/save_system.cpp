@@ -94,6 +94,10 @@ bool SaveSystem::Save(const std::string& savePath, const GameplayState& gp, floa
                 dd["trainAtk"] = mjson::Value::Num(d.trainAtk);
                 dd["trainDef"] = mjson::Value::Num(d.trainDef);
                 dd["trainSpd"] = mjson::Value::Num(d.trainSpd);
+                dd["ivHp"] = mjson::Value::Num(d.ivHp); dd["ivAtk"] = mjson::Value::Num(d.ivAtk); dd["ivDef"] = mjson::Value::Num(d.ivDef);
+                dd["ivSpA"] = mjson::Value::Num(d.ivSpA); dd["ivSpD"] = mjson::Value::Num(d.ivSpD); dd["ivSpe"] = mjson::Value::Num(d.ivSpe);
+                dd["evHp"] = mjson::Value::Num(d.evHp); dd["evAtk"] = mjson::Value::Num(d.evAtk); dd["evDef"] = mjson::Value::Num(d.evDef);
+                dd["evSpA"] = mjson::Value::Num(d.evSpA); dd["evSpD"] = mjson::Value::Num(d.evSpD); dd["evSpe"] = mjson::Value::Num(d.evSpe);
             }
             dd["x"] = mjson::Value::Num(d.pos.x);
             dd["z"] = mjson::Value::Num(d.pos.z);
@@ -276,6 +280,12 @@ bool SaveSystem::Load(const std::string& savePath, GameplayState& gp, float& out
                     d.trainAtk = std::clamp(dd.Get("trainAtk").AsInt(0), 0, 10);
                     d.trainDef = std::clamp(dd.Get("trainDef").AsInt(0), 0, 10);
                     d.trainSpd = std::clamp(dd.Get("trainSpd").AsInt(0), 0, 10);
+                    d.ivHp = std::clamp(dd.Get("ivHp").AsInt(15), 0, 31); d.ivAtk = std::clamp(dd.Get("ivAtk").AsInt(15), 0, 31);
+                    d.ivDef = std::clamp(dd.Get("ivDef").AsInt(15), 0, 31); d.ivSpA = std::clamp(dd.Get("ivSpA").AsInt(15), 0, 31);
+                    d.ivSpD = std::clamp(dd.Get("ivSpD").AsInt(15), 0, 31); d.ivSpe = std::clamp(dd.Get("ivSpe").AsInt(15), 0, 31);
+                    d.evHp = std::clamp(dd.Get("evHp").AsInt(0), 0, 252); d.evAtk = std::clamp(dd.Get("evAtk").AsInt(0), 0, 252);
+                    d.evDef = std::clamp(dd.Get("evDef").AsInt(0), 0, 252); d.evSpA = std::clamp(dd.Get("evSpA").AsInt(0), 0, 252);
+                    d.evSpD = std::clamp(dd.Get("evSpD").AsInt(0), 0, 252); d.evSpe = std::clamp(dd.Get("evSpe").AsInt(0), 0, 252);
                     d.pos = { dd.Get("x").AsFloat(p.pos.x + 3.0f), 0.0f, dd.Get("z").AsFloat(p.pos.z) };
                     p.dinos.push_back(d);
                 }

@@ -682,6 +682,24 @@ void GltfModel::ApplyDinoAmbientPose(float timeSec, float seed, bool isHerbivore
             float sgn = (nm.find("wingl") != std::string::npos) ? 1.0f : -1.0f;
             mulRot(n, 0.0f, 0.0f, sgn * (-0.38f + 0.04f * breathe));
         }
+        else if (!isFlyer && isMoving && (nm == "legl" || nm == "legr" || nm.find("thigh") != std::string::npos || nm.find("hip_l") != std::string::npos || nm.find("hip_r") != std::string::npos))
+        {
+            // v4.4.0: Weighty alternating dinosaur leg stride so wild, companion, AND mounted dinos visibly walk/run (zero rigid skating!)
+            float strideFreq = std::clamp(2.8f + speed * 0.48f, 3.2f, 7.2f);
+            float stridePhase = timeSec * strideFreq + seed * 6.28318f;
+            bool isLeft = (nm == "legl" || nm.find("_l") != std::string::npos || nm.find("left") != std::string::npos);
+            float legSwing = std::sin(stridePhase + (isLeft ? 0.0f : 3.14159265f)) * std::clamp(0.28f + speed * 0.025f, 0.28f, 0.48f);
+            mulRot(n, legSwing, 0.0f, 0.0f);
+        }
+        else if (!isFlyer && isMoving && (nm == "root" || nm == "hips" || nm == "pelvis"))
+        {
+            // Subtle non-negative vertical stride heave (feet never dip below y=0!)
+            float strideFreq = std::clamp(2.8f + speed * 0.48f, 3.2f, 7.2f);
+            float stridePhase = timeSec * strideFreq + seed * 6.28318f;
+            float lift = std::fabs(std::sin(stridePhase)) * 0.045f;
+            n.animT.y += lift;
+            mulRot(n, 0.0f, std::sin(stridePhase) * 0.04f, std::cos(stridePhase) * 0.03f);
+        }
     }
     ComputeWorldMatrices();
 }
@@ -870,20 +888,22 @@ void GltfModel::ApplyUpperBodyPose(const UpperBodyPose& pose)
         float pitchFwd = std::clamp(e.x, -0.58f, 0.72f);
         float yawTurn  = std::clamp(e.y, -0.78f, 0.78f);
         float rollLean = std::clamp(e.z, -0.45f, 0.45f);
-        applyCharSpaceRot(idx, cRight, pitchFwd);
+        // v4.4.0: In DirectXMath row-vector convention, rotating torso (+Y) by -pitchFwd around cRight (-X) leans forward (+Z)
+        applyCharSpaceRot(idx, cRight, -pitchFwd);
         applyCharSpaceRot(idx, cUp,    yawTurn);
         applyCharSpaceRot(idx, cFwd,   rollLean);
     };
 
     auto poseUpperArm = [&](int idx, const XMFLOAT3& e, bool isRight) {
         if (idx < 0 || isZero(e)) return;
-        // Strict human shoulder ROM: never pins arm behind back or clips through chest!
-        float raiseFwd  = std::clamp(e.x, -0.45f, 1.85f); // + raises arm forward/up toward +Z/+Y
-        float swingIn   = std::clamp(e.y, -0.55f, 0.85f); // + swings arm inward toward chest
-        float abductOut = std::clamp(e.z, -0.25f, 1.15f); // + raises arm outward away from torso
+        // v4.4.0: Strict forward human shoulder ROM — NEVER bends behind the back!
+        // In DirectXMath row-vector convention, arm hangs down (-Y); rotating by +raiseFwd around cRight (-X)
+        // swings (0,-1,0) -> (0, -cos(a), +sin(a)) strictly FORWARD (+Z) in front of the chest/face!
+        float raiseFwd  = std::clamp(e.x, -0.12f, 1.85f); // + raises arm forward/up toward +Z/+Y
+        float swingIn   = std::clamp(e.y, -0.45f, 0.85f); // + swings arm inward toward chest
+        float abductOut = std::clamp(e.z, -0.20f, 1.15f); // + raises arm outward away from torso
         float s = isRight ? 1.0f : -1.0f;
-        // Right arm hangs down (-Y); rotating by -raiseFwd around Character Right (-X) swings -Y toward +Z (forward)!
-        applyCharSpaceRot(idx, cRight, -raiseFwd);
+        applyCharSpaceRot(idx, cRight,  raiseFwd);
         // Abduct outward: Right arm swings toward -X (negative roll around +Z); Left arm toward +X (positive roll around +Z)
         applyCharSpaceRot(idx, cFwd,   -abductOut * s);
         // Swing inward across chest around +Y
@@ -892,10 +912,10 @@ void GltfModel::ApplyUpperBodyPose(const UpperBodyPose& pose)
 
     auto poseForeArm = [&](int idx, const XMFLOAT3& e, bool isRight) {
         if (idx < 0 || isZero(e)) return;
-        // Strict human elbow hinge: ONLY bends forward/upward [0, 1.75 rad], NEVER backwards!
+        // v4.4.0: Strict human elbow hinge — +flex around cRight (-X) bends forearm forward/upward [0, 1.75 rad], NEVER backwards!
         float flex = std::clamp(e.x, 0.0f, 1.75f);
         if (flex > 1e-4f)
-            applyCharSpaceRot(idx, cRight, -flex);
+            applyCharSpaceRot(idx, cRight, flex);
         (void)isRight;
     };
 
@@ -917,10 +937,10 @@ void GltfModel::ApplyUpperBodyPose(const UpperBodyPose& pose)
     int iClavL = findBone("leftshoulder",  "lclavicle", "claviclel");
     auto poseClavicle = [&](int idx, const XMFLOAT3& e, bool isRight) {
         if (idx < 0 || isZero(e)) return;
-        float raiseFwd  = std::clamp(e.x, -0.45f, 1.85f) * 0.35f;
-        float abductOut = std::clamp(e.z, -0.25f, 1.15f) * 0.35f;
+        float raiseFwd  = std::clamp(e.x, -0.12f, 1.85f) * 0.35f;
+        float abductOut = std::clamp(e.z, -0.20f, 1.15f) * 0.35f;
         float s = isRight ? 1.0f : -1.0f;
-        applyCharSpaceRot(idx, cRight, -raiseFwd);
+        applyCharSpaceRot(idx, cRight,  raiseFwd);
         applyCharSpaceRot(idx, cFwd,   -abductOut * s);
     };
     poseClavicle(iClavR, pose.armREuler, true);
@@ -1653,10 +1673,21 @@ void GltfModel::DrawLegacy(
             for (size_t j = 0; j < count; ++j)
             {
                 int jointNode = skin.joints[j];
+                if (jointNode < 0 || jointNode >= static_cast<int>(m_nodes.size()))
+                {
+                    XMStoreFloat4x4(&bcb.bones[j], XMMatrixIdentity());
+                    continue;
+                }
                 XMMATRIX ibm = XMLoadFloat4x4(&skin.inverseBindMatrices[j]);
                 XMMATRIX jWorld = XMLoadFloat4x4(&m_nodes[jointNode].worldMatrix);
                 XMMATRIX boneMat = ibm * jWorld * invNodeWorld;
-                XMStoreFloat4x4(&bcb.bones[j], boneMat);
+                XMFLOAT4X4 bm;
+                XMStoreFloat4x4(&bm, boneMat);
+                bool finiteOk = true;
+                for (int r = 0; r < 4 && finiteOk; ++r)
+                    for (int c = 0; c < 4; ++c)
+                        if (!std::isfinite(bm.m[r][c]) || std::fabs(bm.m[r][c]) > 1e4f) { finiteOk = false; break; }
+                bcb.bones[j] = finiteOk ? bm : XMFLOAT4X4{ 1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1 };
             }
             for (size_t j = count; j < MAX_BONES; ++j)
                 XMStoreFloat4x4(&bcb.bones[j], XMMatrixIdentity());
@@ -1837,16 +1868,20 @@ void GltfModel::DrawVehicle(
     float bodyPitch,
     float suspHeave) const
 {
+    // v4.4.0: Automatic tire-bottom grounding (-m_minY) on ALL vehicles so tires rest strictly flush on road/lot surfaces!
+    const XMMATRIX groundedRoot = (m_autoGround && std::isfinite(m_minY) && std::fabs(m_minY) > 0.0005f && std::fabs(m_minY) < 2.5f)
+        ? (XMMatrixTranslation(0.0f, -m_minY, 0.0f) * rootWorld)
+        : rootWorld;
     if (!m_batched)
     {
-        DrawLegacy(ctx, objectCB, boneCB, rootWorld, fallbackWhite, shadowPass, transparentPass, tintMul, nullptr, 0);
+        DrawLegacy(ctx, objectCB, boneCB, groundedRoot, fallbackWhite, shadowPass, transparentPass, tintMul, nullptr, 0);
         return;
     }
     if (m_vehRigReady)
         UploadVehiclePalette(ctx, boneCB, wheelSpin, steerAngle, driverDoorAngle, rearWheelSpin, bodyRoll, bodyPitch, suspHeave);
     else if (m_batchesUseNodePalette)
         UploadNodePalette(ctx, boneCB);
-    DrawBatchesOnly(ctx, objectCB, rootWorld, fallbackWhite, shadowPass, transparentPass, tintMul, 0);
+    DrawBatchesOnly(ctx, objectCB, groundedRoot, fallbackWhite, shadowPass, transparentPass, tintMul, 0);
 }
 
 void GltfModel::DrawBatchesOnly(

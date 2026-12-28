@@ -115,6 +115,10 @@ struct OwnedDino
     int   trainDef = 0;
     int   trainSpd = 0;
     bool  isRental = false;     // starter rental dino (never saved)
+    // v4.4.0 Pokemon-style IVs (0..31) and EVs (0..252, total <= 510)
+    int   ivHp = 15, ivAtk = 15, ivDef = 15, ivSpA = 15, ivSpD = 15, ivSpe = 15;
+    int   evHp = 0, evAtk = 0, evDef = 0, evSpA = 0, evSpD = 0, evSpe = 0;
+    int   pkStatus = 0;         // persistent field status: 0 none, 1 burn, 2 paralysis, 3 poison, 4 sleep, 5 freeze
 };
 
 struct CareerStageDef
@@ -179,6 +183,16 @@ struct WildDino
     float respawnTimer = 0.0f;
     float huntCooldown = 20.0f;
     int   targetWildIdx = -1;
+    // v4.4.0 carnivore-only open-world hunting of people (players and NPCs equally)
+    int   huntPersonKind = 0;    // 0 none, 1 pedestrian, 2 player
+    int   huntPersonIdx = -1;
+    float huntPersonTimer = 0.0f;
+    float eatTimer = 0.0f;
+    int   combatMove = 0;        // 0 jaw lunge, 1 tail whip, 2 charge, 3 stomp
+    float combatMoveTimer = 0.0f;
+    int   tranqDarts = 0;
+    bool  contained = false;
+    float sedateTimer = 0.0f;
     float staggerTimer = 0.0f;
     float ropedTimer = 0.0f;
     float buckPitch = 0.0f;
@@ -217,6 +231,7 @@ struct Pedestrian
     float hitReactDir = 1.0f;
     float staggerTimer = 0.0f;
     float koTimer = 0.0f;
+    float eatenTimer = 0.0f;    // v4.4.0 hidden while a carnivore is eating / after being eaten
     float velX = 0.0f;
     float velZ = 0.0f;
     float velY = 0.0f;
@@ -792,6 +807,8 @@ struct PlayerState
     float attackFlash = 0.0f;
     float weaponFireCooldown = 0.0f;
     float weaponRecoil = 0.0f;
+    float meleeContactAlign = 0.0f; // v4.4.0 strike-target arm alignment toward opponent
+    float adsBlend = 0.0f;          // v4.4.0 smooth ADS blend
     float careActionTimer = 0.0f;
     int   careActionKind = 0; // 1=FeedTreat, 2=PetDino, 3=Pickup/Saddle
     int   magAmmo[5] = { 12, 6, 30, 5, 1 }; // Pistol, Shotgun, Rifle, Sniper, RPG
@@ -1063,6 +1080,14 @@ struct PkBattleDino
     bool  fainted = false;
     float guardBuff = 0.0f;
     float atkBuff = 1.0f;
+    // v4.4.0 official Pokemon mechanics
+    float spa = 30.0f;
+    float spdDef = 20.0f;
+    int   stageAtk = 0, stageDef = 0, stageSpA = 0, stageSpD = 0, stageSpe = 0;
+    int   status = 0;           // 0 none, 1 burn, 2 paralysis, 3 poison, 4 sleep, 5 freeze
+    int   statusTurns = 0;
+    int   ppMove[4] = { 35, 10, 6, 20 };
+    int   ppMax[4] = { 35, 10, 6, 20 };
     XMFLOAT3 pos = { 0, 0, 0 };
     XMFLOAT3 home = { 0, 0, 0 };
     float yaw = 0.0f;
@@ -1138,6 +1163,7 @@ struct PokemonBattleState
     float camFocus = 0.0f;  // -1 west dino .. +1 east dino, 0 wide
     float camShake = 0.0f;
     float fxFlash = 0.0f;
+    unsigned int rngState = 0x9e3779b9u; // v4.4.0 battle RNG (crits, status, accuracy)
     XMFLOAT3 fxPos = { 0, 0, 0 };
     int   fxKind = 0;
 };
@@ -1310,6 +1336,25 @@ public:
 
     PlayerState players[MAX_LOCAL_PLAYERS];
     std::vector<WildDino> wildDinos;
+    // v4.4.0 Animal Control containment response after a carnivore eats someone
+    struct ContainmentResponse
+    {
+        bool  active = false;
+        int   phase = 0;       // 0 arrive, 1 tranquilizer darts, 2 containment box, 3 helicopter airlift, 4 fight-back
+        int   dinoIdx = -1;
+        float timer = 0.0f;
+        float heliY = 60.0f;
+        float boxLift = 0.0f;
+        int   responders = 4;
+        int   respondersDown = 0;
+        bool  foughtBack = false;
+        XMFLOAT3 pos = { 0, 0, 0 };
+        XMFLOAT3 responderPos[4] = {};
+        float dartTimer = 0.0f;
+    };
+    ContainmentResponse containment;
+    float hitStopTimer = 0.0f; // v4.4.0 brief melee hit-stop
+    void UpdateCarnivoreHuntsAndContainment(float dt, int activePlayers, const std::vector<AABB>& colliders, AudioEngine& audio);
     std::vector<Pedestrian> pedestrians;
     std::vector<EggPickup> eggs;
     std::vector<int> recentEggSpots;
@@ -1444,6 +1489,18 @@ public:
     static int PkTypeOf(int speciesIdx);
     static const char* PkTypeName(int type);
     static float PkTypeEffectiveness(int atkType, int defType);
+    // v4.4.0 official dual-type chart
+    static int PkOfficialType1(int speciesIdx);
+    static int PkOfficialType2(int speciesIdx); // -1 if single type
+    static const char* PkOfficialTypeName(int type);
+    static float PkOfficialEffectiveness(int moveType, int defType);
+    static float PkDualEffectiveness(int moveType, int defSpecies);
+    int PkMoveType(int speciesIdx, int cmd, int abilitySlot) const;
+    static float PkStageMult(int stage);
+    static const char* PkStatusName(int status);
+    static float PkCatchChance(float hp, float maxHp, int catchRate, float ballBonus, int status);
+    void PkEnsureIvEv(OwnedDino& d) const;
+    void PkOnLevelUp(PlayerState& p, OwnedDino& d, int oldLevel, AudioEngine& audio);
     int  PkXpForNextLevel(int level) const { return 40 + level * 22; }
     void PkComputeStats(const OwnedDino& d, PkBattleDino& out) const;
     void PkEnsureStarterRental(PlayerState& p);
