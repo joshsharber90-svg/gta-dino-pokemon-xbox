@@ -595,8 +595,9 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
     // EXAGGERATED OVERSIZED INSTANCED PAYCOM CENTER COLISEUM (160m x 160m at ARENA_INST_X=2400)
     {
         float ax = GameplayState::ARENA_INST_X, az = GameplayState::ARENA_INST_Z, R = GameplayState::ARENA_INST_RADIUS;
-        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { ax, -0.25f, az }, { R * 2.35f, 0.5f, R * 2.35f }, false);
-        AddBatchedBox(buckets, StaticMatBucket::Grass,      { ax,  0.02f, az }, { R * 1.45f, 0.06f, R * 1.45f }, false);
+        // v4.5.0: Arena grass floor top strictly at y = 0.000f (exact match to battle dino y=0.0f & GetSurfaceHeight=0.0f!)
+        AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { ax, -0.31f, az }, { R * 2.35f, 0.50f, R * 2.35f }, false);
+        AddBatchedBox(buckets, StaticMatBucket::Grass,      { ax, -0.03f, az }, { R * 1.45f, 0.06f, R * 1.45f }, false);
         for (int s = 0; s < 24; ++s)
         {
             float ang = (static_cast<float>(s) / 24.0f) * 6.28318f;
@@ -3994,31 +3995,39 @@ void CityWorld::Draw(
                 }
             }
 
-            // v4.5.0: Auto-Parachute pack & deployed 3D gliding canopy (when bailing out of a flying dinosaur!)
+            // v4.5.0: Slim tactical parachute backpack on upper back + shoulder-harness risers + curved 5-cell ram-air canopy
             if (!transparentPass && p.hasParachute && p.ridingDinoIdx < 0 && p.drivingVehicleIdx < 0 && p.respawnTimer <= 0.0f)
             {
-                PbrMaterial packMat; packMat.baseColorFactor = { 0.18f, 0.22f, 0.28f, 1.0f }; packMat.roughnessFactor = 0.72f;
-                XMMATRIX packW = XMMatrixScaling(0.36f, 0.52f, 0.20f)
-                    * XMMatrixTranslation(0.0f, 1.24f, -0.22f)
-                    * XMMatrixRotationY(humanYaw) * XMMatrixTranslation(riderPos.x, riderPos.y, riderPos.z);
-                DrawUnitBox(ctx, objectCB, fallbackWhite, packW, packMat, shadowPass);
+                XMMATRIX pBase = XMMatrixRotationY(humanYaw) * XMMatrixTranslation(riderPos.x, riderPos.y, riderPos.z);
+                PbrMaterial packMat; packMat.baseColorFactor = { 0.12f, 0.14f, 0.18f, 1.0f }; packMat.roughnessFactor = 0.78f;
+                // Compact dark tactical pack snug on upper back (NEVER a boxy hip block!)
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.26f, 0.36f, 0.11f) * XMMatrixTranslation(0.0f, 1.28f, -0.14f) * pBase, packMat, shadowPass);
                 if (p.parachuteOpen)
                 {
                     PbrMaterial canopyMain; canopyMain.baseColorFactor = { 0.14f, 0.54f, 0.92f, 1.0f }; canopyMain.roughnessFactor = 0.65f;
                     PbrMaterial canopyTrim; canopyTrim.baseColorFactor = { 0.98f, 0.78f, 0.18f, 1.0f }; canopyTrim.roughnessFactor = 0.65f;
-                    PbrMaterial riserMat;   riserMat.baseColorFactor   = { 0.85f, 0.88f, 0.92f, 1.0f }; riserMat.roughnessFactor   = 0.80f;
-                    XMMATRIX pBase = XMMatrixRotationY(humanYaw) * XMMatrixTranslation(riderPos.x, riderPos.y, riderPos.z);
-                    // Arched 5-cell ram-air parachute canopy above player (tightly joined wing segments, zero gaps!)
+                    PbrMaterial riserMat;   riserMat.baseColorFactor   = { 0.86f, 0.89f, 0.94f, 1.0f }; riserMat.roughnessFactor   = 0.78f;
+                    // Curved 5-cell ram-air parachute canopy above player
                     DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.68f, 0.24f, 1.58f) * XMMatrixTranslation(0.0f, 4.16f, -0.10f) * pBase, canopyMain, shadowPass);
                     DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.26f, 0.22f, 1.52f) * XMMatrixRotationZ( 0.20f) * XMMatrixTranslation(-1.36f, 4.02f, -0.10f) * pBase, canopyTrim, shadowPass);
                     DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.26f, 0.22f, 1.52f) * XMMatrixRotationZ(-0.20f) * XMMatrixTranslation( 1.36f, 4.02f, -0.10f) * pBase, canopyTrim, shadowPass);
                     DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.96f, 0.20f, 1.44f) * XMMatrixRotationZ( 0.42f) * XMMatrixTranslation(-2.34f, 3.70f, -0.10f) * pBase, canopyMain, shadowPass);
                     DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.96f, 0.20f, 1.44f) * XMMatrixRotationZ(-0.42f) * XMMatrixTranslation( 2.34f, 3.70f, -0.10f) * pBase, canopyMain, shadowPass);
-                    // 4 suspension riser lines connecting canopy to harness
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.03f, 2.75f, 0.03f) * XMMatrixRotationZ(-0.32f) * XMMatrixTranslation(-0.68f, 2.72f, -0.25f) * pBase, riserMat, shadowPass);
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.03f, 2.75f, 0.03f) * XMMatrixRotationZ( 0.32f) * XMMatrixTranslation( 0.68f, 2.72f, -0.25f) * pBase, riserMat, shadowPass);
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.03f, 2.75f, 0.03f) * XMMatrixRotationZ(-0.32f) * XMMatrixTranslation(-0.68f, 2.72f,  0.15f) * pBase, riserMat, shadowPass);
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.03f, 2.75f, 0.03f) * XMMatrixRotationZ( 0.32f) * XMMatrixTranslation( 0.68f, 2.72f,  0.15f) * pBase, riserMat, shadowPass);
+                    // 4 suspension riser lines anchored directly to LEFT & RIGHT SHOULDERS (x = +/-0.21, y = 1.46) up to canopy cells!
+                    auto drawRiser = [&](XMFLOAT3 a, XMFLOAT3 b) {
+                        float dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+                        float len = std::max(0.05f, std::sqrt(dx * dx + dy * dy + dz * dz));
+                        XMFLOAT3 mid = { (a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f, (a.z + b.z) * 0.5f };
+                        float tiltZ = -std::atan2(dx, std::max(0.01f, dy));
+                        float tiltX =  std::atan2(dz, std::max(0.01f, dy));
+                        DrawUnitBox(ctx, objectCB, fallbackWhite,
+                            XMMatrixScaling(0.022f, len, 0.022f) * XMMatrixRotationX(tiltX) * XMMatrixRotationZ(tiltZ)
+                            * XMMatrixTranslation(mid.x, mid.y, mid.z) * pBase, riserMat, shadowPass);
+                    };
+                    drawRiser({ -0.21f, 1.46f, -0.02f }, { -1.25f, 3.96f, -0.45f });
+                    drawRiser({ -0.21f, 1.46f, -0.02f }, { -1.25f, 3.96f,  0.25f });
+                    drawRiser({  0.21f, 1.46f, -0.02f }, {  1.25f, 3.96f, -0.45f });
+                    drawRiser({  0.21f, 1.46f, -0.02f }, {  1.25f, 3.96f,  0.25f });
                 }
             }
 

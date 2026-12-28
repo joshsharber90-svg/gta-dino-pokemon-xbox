@@ -69,7 +69,7 @@ check("4b_live_rider_bone_bob_coupling", "Couple rider directly to live dino str
 check("4c_continuous_pteranodon_wing_flap", "std::max(p.flapAmp, 0.42f)" in city_cpp)
 check("4d_brachiosaurus_camera_pullback", "float giantPad = std::max(0.0f, dinoEffH - 4.2f);" in rend_cpp)
 check("4e_auto_parachute_on_flying_bailout", "p.hasParachute = true;" in gp_cpp and "kParachuteSafeDescentMps = -5.6f" in gp_cpp and "!landedWithParachute" in gp_cpp)
-check("4f_3d_parachute_canopy_and_hud_prompt", "Arched 5-cell ram-air parachute canopy" in city_cpp and "[A] OPEN PARACHUTE" in hud_cpp)
+check("4f_3d_parachute_canopy_and_hud_prompt", "Curved 5-cell ram-air parachute canopy" in city_cpp and "[A] OPEN PARACHUTE" in hud_cpp)
 
 # 5. Driving Physics: Post-Bump Lateral Damping, Flipped Car Stability, Cop PIT Cooldown, Car-vs-Dino Collision
 check("5a_post_bump_lateral_tire_damping", "float vLat = (v.velX * rX + v.velZ * rZ) * 0.42f;" in gp_cpp)
@@ -120,6 +120,28 @@ check("7f_natural_unarmed_arm_swing", "Natural opposite-phase arm swing + torso 
 # 8. Wild Dino Clustering, Stride Sync & Telegraphed Carnivore Bite
 check("8a_wild_dino_separation_38_to_48m", "const float minSep = isCarn ? 48.0f : 38.0f;" in gp_cpp)
 check("8b_telegraphed_carnivore_bite_windup", "Telegraphed 0.75s roar + jaw-lunge windup" in gp_cpp and "wd.biteWindupTimer" in gp_cpp)
+
+
+# 9. Whole-Category Grounding Audit (All 12 Dino GLBs minY==0.000, Arena Floor Top==0.000, Slim Shoulder-Anchored Parachute)
+bad_dinos = []
+for fn in ["allosaurus.glb", "brachiosaurus.glb", "carnotaurus.glb", "dilophosaurus.glb", "diplodocus.glb",
+           "pachycephalosaurus.glb", "pteranodon.glb", "quetzalcoatlus.glb", "stegosaurus.glb",
+           "trex.glb", "triceratops.glb", "velociraptor.glb"]:
+    with open(os.path.join(ROOT, "assets", "models", fn), "rb") as f:
+        data = f.read()
+    jlen = struct.unpack_from("<I", data, 12)[0]
+    g = json.loads(data[20:20+jlen])
+    ymin = 1e9
+    for m in g.get("meshes", []):
+        for pr in m.get("primitives", []):
+            ai = pr.get("attributes", {}).get("POSITION")
+            if ai is not None and "min" in g["accessors"][ai]:
+                ymin = min(ymin, g["accessors"][ai]["min"][1])
+    if abs(ymin) >= 0.01:
+        bad_dinos.append(f"{fn}={ymin:+.4f}")
+check("9a_all_12_dino_glbs_min_y_zero", len(bad_dinos) == 0, f"bad={bad_dinos}")
+check("9b_arena_floor_top_strictly_zero", "AddBatchedBox(buckets, StaticMatBucket::Grass,      { ax, -0.03f, az }, { R * 1.45f, 0.06f, R * 1.45f }, false);" in city_cpp)
+check("9c_slim_parachute_pack_and_shoulder_risers", "XMMatrixScaling(0.26f, 0.36f, 0.11f)" in city_cpp and "drawRiser({ -0.21f, 1.46f, -0.02f }" in city_cpp)
 
 passed = sum(1 for _, ok, _ in results if ok)
 total = len(results)
