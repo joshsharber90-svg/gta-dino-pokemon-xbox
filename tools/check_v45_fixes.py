@@ -141,7 +141,7 @@ for fn in ["allosaurus.glb", "brachiosaurus.glb", "carnotaurus.glb", "dilophosau
         bad_dinos.append(f"{fn}={ymin:+.4f}")
 check("9a_all_12_dino_glbs_min_y_zero", len(bad_dinos) == 0, f"bad={bad_dinos}")
 check("9b_arena_floor_top_strictly_zero", "AddBatchedBox(buckets, StaticMatBucket::Grass,      { ax, -0.03f, az }, { R * 1.45f, 0.06f, R * 1.45f }, false);" in city_cpp)
-check("9c_slim_parachute_pack_and_shoulder_risers", "XMMatrixScaling(0.26f, 0.36f, 0.11f)" in city_cpp and "drawRiser({ -0.21f, 1.46f, -0.02f }" in city_cpp)
+check("9c_slim_parachute_pack_and_shoulder_risers", "XMMatrixScaling(0.26f, 0.36f, 0.11f)" in city_cpp and "XMMatrixTranslation(-0.20f, 1.765f, 0.01f)" in city_cpp and "XMMatrixTranslation(-0.22f, 1.72f,  0.04f)" in city_cpp and "drawRiser({ -0.20f, 2.05f, 0.01f }" in city_cpp)
 
 passed = sum(1 for _, ok, _ in results if ok)
 total = len(results)

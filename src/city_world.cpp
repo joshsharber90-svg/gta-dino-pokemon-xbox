@@ -3995,25 +3995,43 @@ void CityWorld::Draw(
                 }
             }
 
-            // v4.5.0: Slim tactical parachute backpack on upper back + shoulder-harness risers + curved 5-cell ram-air canopy
+            // v4.5.0: Full skydiving harness (chest/shoulder/hip/leg straps) + slim upper-back pack + parallel vertical risers + toggles + curved 5-cell ram-air canopy
             if (!transparentPass && p.hasParachute && p.ridingDinoIdx < 0 && p.drivingVehicleIdx < 0 && p.respawnTimer <= 0.0f)
             {
                 XMMATRIX pBase = XMMatrixRotationY(humanYaw) * XMMatrixTranslation(riderPos.x, riderPos.y, riderPos.z);
-                PbrMaterial packMat; packMat.baseColorFactor = { 0.12f, 0.14f, 0.18f, 1.0f }; packMat.roughnessFactor = 0.78f;
-                // Compact dark tactical pack snug on upper back (NEVER a boxy hip block!)
+                PbrMaterial packMat;    packMat.baseColorFactor    = { 0.10f, 0.11f, 0.14f, 1.0f }; packMat.roughnessFactor    = 0.78f;
+                PbrMaterial strapMat;   strapMat.baseColorFactor   = { 0.07f, 0.08f, 0.10f, 1.0f }; strapMat.roughnessFactor   = 0.82f;
+                PbrMaterial buckleMat;  buckleMat.baseColorFactor  = { 0.76f, 0.79f, 0.84f, 1.0f }; buckleMat.metallicFactor   = 0.85f; buckleMat.roughnessFactor = 0.28f;
+                // Compact dark tactical parachute container snug on upper back
                 DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.26f, 0.36f, 0.11f) * XMMatrixTranslation(0.0f, 1.28f, -0.14f) * pBase, packMat, shadowPass);
+                // Snug skydiving harness straps: 2 vertical front shoulder straps + shoulder wrap + horizontal chest buckle + hip belt + 2 thigh loops
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.055f, 0.50f, 0.032f) * XMMatrixTranslation(-0.16f, 1.23f,  0.135f) * pBase, strapMat, shadowPass);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.055f, 0.50f, 0.032f) * XMMatrixTranslation( 0.16f, 1.23f,  0.135f) * pBase, strapMat, shadowPass);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.060f, 0.032f, 0.27f) * XMMatrixTranslation(-0.17f, 1.48f,  0.00f)  * pBase, strapMat, shadowPass);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.060f, 0.032f, 0.27f) * XMMatrixTranslation( 0.17f, 1.48f,  0.00f)  * pBase, strapMat, shadowPass);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.36f,  0.045f, 0.036f) * XMMatrixTranslation( 0.00f, 1.32f,  0.145f) * pBase, strapMat, shadowPass);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.07f,  0.058f, 0.044f) * XMMatrixTranslation( 0.00f, 1.32f,  0.152f) * pBase, buckleMat, shadowPass);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.38f,  0.050f, 0.27f)  * XMMatrixTranslation( 0.00f, 0.98f,  0.00f)  * pBase, strapMat, shadowPass);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.16f,  0.055f, 0.22f)  * XMMatrixTranslation(-0.12f, 0.84f,  0.01f)  * pBase, strapMat, shadowPass);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.16f,  0.055f, 0.22f)  * XMMatrixTranslation( 0.12f, 0.84f,  0.01f)  * pBase, strapMat, shadowPass);
                 if (p.parachuteOpen)
                 {
                     PbrMaterial canopyMain; canopyMain.baseColorFactor = { 0.14f, 0.54f, 0.92f, 1.0f }; canopyMain.roughnessFactor = 0.65f;
                     PbrMaterial canopyTrim; canopyTrim.baseColorFactor = { 0.98f, 0.78f, 0.18f, 1.0f }; canopyTrim.roughnessFactor = 0.65f;
-                    PbrMaterial riserMat;   riserMat.baseColorFactor   = { 0.86f, 0.89f, 0.94f, 1.0f }; riserMat.roughnessFactor   = 0.78f;
+                    PbrMaterial lineMat;    lineMat.baseColorFactor    = { 0.90f, 0.92f, 0.96f, 1.0f }; lineMat.roughnessFactor    = 0.72f;
+                    PbrMaterial toggleMat;  toggleMat.baseColorFactor  = { 1.00f, 0.76f, 0.06f, 1.0f }; toggleMat.roughnessFactor  = 0.45f;
                     // Curved 5-cell ram-air parachute canopy above player
                     DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.68f, 0.24f, 1.58f) * XMMatrixTranslation(0.0f, 4.16f, -0.10f) * pBase, canopyMain, shadowPass);
                     DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.26f, 0.22f, 1.52f) * XMMatrixRotationZ( 0.20f) * XMMatrixTranslation(-1.36f, 4.02f, -0.10f) * pBase, canopyTrim, shadowPass);
                     DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.26f, 0.22f, 1.52f) * XMMatrixRotationZ(-0.20f) * XMMatrixTranslation( 1.36f, 4.02f, -0.10f) * pBase, canopyTrim, shadowPass);
                     DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.96f, 0.20f, 1.44f) * XMMatrixRotationZ( 0.42f) * XMMatrixTranslation(-2.34f, 3.70f, -0.10f) * pBase, canopyMain, shadowPass);
                     DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.96f, 0.20f, 1.44f) * XMMatrixRotationZ(-0.42f) * XMMatrixTranslation( 2.34f, 3.70f, -0.10f) * pBase, canopyMain, shadowPass);
-                    // 4 suspension riser lines anchored directly to LEFT & RIGHT SHOULDERS (x = +/-0.21, y = 1.46) up to canopy cells!
+                    // Two parallel shoulder-width thick dark vertical main risers straight UP from shoulders (x = +/-0.20, y = 1.48..2.05) + yellow/orange steering toggles at y = 1.72!
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.044f, 0.57f, 0.036f) * XMMatrixTranslation(-0.20f, 1.765f, 0.01f) * pBase, strapMat, shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.044f, 0.57f, 0.036f) * XMMatrixTranslation( 0.20f, 1.765f, 0.01f) * pBase, strapMat, shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.060f, 0.11f, 0.055f) * XMMatrixTranslation(-0.22f, 1.72f,  0.04f) * pBase, toggleMat, shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.060f, 0.11f, 0.055f) * XMMatrixTranslation( 0.22f, 1.72f,  0.04f) * pBase, toggleMat, shadowPass);
+                    // Thin white suspension lines fanning OUTWARD from top of left/right vertical risers (x = +/-0.20, y = 2.05) to left/right halves of canopy!
                     auto drawRiser = [&](XMFLOAT3 a, XMFLOAT3 b) {
                         float dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
                         float len = std::max(0.05f, std::sqrt(dx * dx + dy * dy + dz * dz));
@@ -4021,13 +4039,17 @@ void CityWorld::Draw(
                         float tiltZ = -std::atan2(dx, std::max(0.01f, dy));
                         float tiltX =  std::atan2(dz, std::max(0.01f, dy));
                         DrawUnitBox(ctx, objectCB, fallbackWhite,
-                            XMMatrixScaling(0.022f, len, 0.022f) * XMMatrixRotationX(tiltX) * XMMatrixRotationZ(tiltZ)
-                            * XMMatrixTranslation(mid.x, mid.y, mid.z) * pBase, riserMat, shadowPass);
+                            XMMatrixScaling(0.016f, len, 0.016f) * XMMatrixRotationX(tiltX) * XMMatrixRotationZ(tiltZ)
+                            * XMMatrixTranslation(mid.x, mid.y, mid.z) * pBase, lineMat, shadowPass);
                     };
-                    drawRiser({ -0.21f, 1.46f, -0.02f }, { -1.25f, 3.96f, -0.45f });
-                    drawRiser({ -0.21f, 1.46f, -0.02f }, { -1.25f, 3.96f,  0.25f });
-                    drawRiser({  0.21f, 1.46f, -0.02f }, {  1.25f, 3.96f, -0.45f });
-                    drawRiser({  0.21f, 1.46f, -0.02f }, {  1.25f, 3.96f,  0.25f });
+                    drawRiser({ -0.20f, 2.05f, 0.01f }, { -1.25f, 3.96f, -0.45f });
+                    drawRiser({ -0.20f, 2.05f, 0.01f }, { -1.25f, 3.96f,  0.25f });
+                    drawRiser({ -0.20f, 2.05f, 0.01f }, { -2.20f, 3.68f, -0.35f });
+                    drawRiser({ -0.20f, 2.05f, 0.01f }, { -2.20f, 3.68f,  0.20f });
+                    drawRiser({  0.20f, 2.05f, 0.01f }, {  1.25f, 3.96f, -0.45f });
+                    drawRiser({  0.20f, 2.05f, 0.01f }, {  1.25f, 3.96f,  0.25f });
+                    drawRiser({  0.20f, 2.05f, 0.01f }, {  2.20f, 3.68f, -0.35f });
+                    drawRiser({  0.20f, 2.05f, 0.01f }, {  2.20f, 3.68f,  0.20f });
                 }
             }
 

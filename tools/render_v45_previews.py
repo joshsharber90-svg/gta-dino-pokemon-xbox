@@ -311,42 +311,84 @@ def render_arena_battle():
 # 4. 04_dino_rider_and_parachute.png (SLIM BACKPACK + SHOULDER-ANCHORED RISERS + SKYDIVING POSE!)
 # =========================================================================
 def render_rider_and_parachute():
-    scene = reset_scene(samples=18)
-    m_asph = make_mat("Road", (0.16, 0.17, 0.19, 1), rough=0.88)
-    m_bld = make_mat("Bld", (0.48, 0.52, 0.58, 1), rough=0.65)
-    m_blue = make_mat("CanopyBlue", (0.14, 0.54, 0.92, 1), rough=0.65)
-    m_gold = make_mat("CanopyGold", (0.98, 0.78, 0.18, 1), rough=0.65)
-    m_riser = make_mat("Riser", (0.90, 0.92, 0.96, 1), rough=0.70)
-    m_pack = make_mat("Pack", (0.10, 0.12, 0.16, 1), rough=0.78)
+    scene = reset_scene(samples=22)
+    m_asph   = make_mat("Road", (0.16, 0.17, 0.19, 1), rough=0.88)
+    m_bld    = make_mat("Bld", (0.48, 0.52, 0.58, 1), rough=0.65)
+    m_blue   = make_mat("CanopyBlue", (0.14, 0.54, 0.92, 1), rough=0.65)
+    m_gold   = make_mat("CanopyGold", (0.98, 0.78, 0.18, 1), rough=0.65)
+    m_line   = make_mat("SuspLine", (0.92, 0.94, 0.97, 1), rough=0.70)
+    m_pack   = make_mat("Pack", (0.09, 0.10, 0.13, 1), rough=0.78)
+    m_strap  = make_mat("HarnessStrap", (0.05, 0.06, 0.08, 1), rough=0.82)
+    m_buckle = make_mat("Buckle", (0.78, 0.81, 0.86, 1), rough=0.25, metal=0.88)
+    m_toggle = make_mat("Toggle", (1.00, 0.76, 0.05, 1), rough=0.40)
 
     add_box("CityFloor", (0, 0, -18), (160, 160, 0.5), m_asph)
     for bx, by, bh in [(-24, 22, 22), (24, 25, 28), (0, 32, 34), (-32, 6, 16), (32, 8, 18)]:
         add_box(f"SkyBld_{bx}", (bx, by, -18 + bh * 0.5), (12, 12, bh), m_bld)
 
     # Flapping Pteranodon in flight
-    import_glb("pteranodon.glb", loc=(-4.8, 2.0, 2.2), rot_z=0.45, target_h=2.4)
+    import_glb("pteranodon.glb", loc=(-4.6, 2.0, 2.2), rot_z=0.45, target_h=2.4)
 
-    # Parachuting player posed hanging upright with arms raised gripping steering toggles & legs slightly dangling!
+    # Parachuting player posed cleanly like a GTA V skydiver:
+    # elbows bent outward/forward, BOTH HANDS gripping the yellow/orange steering toggles on parallel shoulder-width risers, knees neatly bent!
     px, py, pz = 2.6, 0.0, 0.0
     _, arm, _ = import_glb("soldier.glb", loc=(px, py, pz), rot_z=0.0, target_h=1.82, return_armature=True)
+
+    # Parallel shoulder-width vertical main risers & steering toggle positions (world coords, player faces -Y toward camera)
+    l_sh_pt  = Vector((px - 0.20, py - 0.01, pz + 1.48))
+    r_sh_pt  = Vector((px + 0.20, py - 0.01, pz + 1.48))
+    l_ris_hi = Vector((px - 0.20, py - 0.01, pz + 2.05))
+    r_ris_hi = Vector((px + 0.20, py - 0.01, pz + 2.05))
+    l_tog_pt = Vector((px - 0.22, py - 0.05, pz + 1.72))
+    r_tog_pt = Vector((px + 0.22, py - 0.05, pz + 1.72))
+
     if arm:
-        # Raise both arms upward to grip the left/right steering risers/toggles + slight natural knee bend
-        pose_bone(arm, "LeftArm",      (-2.25, 0.0, -0.35))
-        pose_bone(arm, "LeftForeArm",  (-0.35, 0.0,  0.20))
-        pose_bone(arm, "RightArm",     (-2.25, 0.0,  0.35))
-        pose_bone(arm, "RightForeArm", (-0.35, 0.0, -0.20))
-        pose_bone(arm, "LeftUpLeg",    (-0.22, 0.0, -0.05))
-        pose_bone(arm, "LeftLeg",      ( 0.35, 0.0,  0.0))
-        pose_bone(arm, "RightUpLeg",   (-0.18, 0.0,  0.05))
-        pose_bone(arm, "RightLeg",     ( 0.28, 0.0,  0.0))
+        def aim_bone(bone_name, world_target):
+            for pb in arm.pose.bones:
+                if pb.name.lower() == bone_name.lower() or pb.name.lower().endswith(bone_name.lower()):
+                    t_emp = bpy.data.objects.new(f"chute_tgt_{bone_name}", None)
+                    t_emp.location = Vector(world_target)
+                    bpy.context.collection.objects.link(t_emp)
+                    c = pb.constraints.new('DAMPED_TRACK')
+                    c.target = t_emp
+                    c.track_axis = 'TRACK_Y'
+                    break
+        # Note: with rot_z=0 facing -Y, character's own LeftArm is at +X (viewer's right) and RightArm is at -X (viewer's left)!
+        la_pos = get_bone_world_pos(arm, "LeftArm")
+        ra_pos = get_bone_world_pos(arm, "RightArm")
+        # Determine which side (+X or -X) each arm sits on so hands NEVER cross!
+        l_arm_tog = r_tog_pt if la_pos.x > px else l_tog_pt
+        r_arm_tog = l_tog_pt if ra_pos.x < px else r_tog_pt
+        l_elb_x   = px + (0.36 if la_pos.x > px else -0.36)
+        r_elb_x   = px + (0.36 if ra_pos.x > px else -0.36)
+        aim_bone("LeftArm",      (l_elb_x, py - 0.14, pz + 1.44))
+        aim_bone("LeftForeArm",  l_arm_tog)
+        aim_bone("RightArm",     (r_elb_x, py - 0.14, pz + 1.44))
+        aim_bone("RightForeArm", r_arm_tog)
+        # Knees slightly bent, feet neatly together underneath
+        lu_pos = get_bone_world_pos(arm, "LeftUpLeg")
+        ru_pos = get_bone_world_pos(arm, "RightUpLeg")
+        lx_leg = px + (0.11 if lu_pos.x > px else -0.11)
+        rx_leg = px + (0.11 if ru_pos.x > px else -0.11)
+        aim_bone("LeftUpLeg",  (lx_leg, py - 0.16, pz + 0.50))
+        aim_bone("LeftLeg",    (lx_leg, py + 0.02, pz + 0.08))
+        aim_bone("RightUpLeg", (rx_leg, py - 0.13, pz + 0.50))
+        aim_bone("RightLeg",   (rx_leg, py + 0.04, pz + 0.08))
         bpy.context.view_layer.update()
 
-    l_sh = get_bone_world_pos(arm, "LeftArm") if arm else Vector((px - 0.21, py, pz + 1.46))
-    r_sh = get_bone_world_pos(arm, "RightArm") if arm else Vector((px + 0.21, py, pz + 1.46))
-    spine_p = get_bone_world_pos(arm, "Spine2") if arm else Vector((px, py, pz + 1.28))
+    # Slim compact dark parachute container snug on upper back (+Y is behind the player)
+    add_box("ChutePack", (px, py + 0.14, pz + 1.28), (0.26, 0.11, 0.36), m_pack)
 
-    # Slim compact dark tactical backpack snug on upper back (NEVER a boxy chair!)
-    add_box("ChutePack", (spine_p.x, spine_p.y + 0.14, spine_p.z + 0.02), (0.26, 0.11, 0.36), m_pack)
+    # Visible snug skydiving harness straps wrapping chest, shoulders, waist & thighs!
+    add_box("StrapFrontL",  (px - 0.15, py - 0.135, pz + 1.23), (0.055, 0.032, 0.50), m_strap)
+    add_box("StrapFrontR",  (px + 0.15, py - 0.135, pz + 1.23), (0.055, 0.032, 0.50), m_strap)
+    add_box("StrapShTopL",  (px - 0.17, py + 0.00,  pz + 1.48), (0.060, 0.27,  0.032), m_strap)
+    add_box("StrapShTopR",  (px + 0.17, py + 0.00,  pz + 1.48), (0.060, 0.27,  0.032), m_strap)
+    add_box("ChestStrap",   (px,        py - 0.145, pz + 1.32), (0.36,  0.036, 0.048), m_strap)
+    add_box("ChestBuckle",  (px,        py - 0.152, pz + 1.32), (0.075, 0.044, 0.062), m_buckle)
+    add_box("HipBelt",      (px,        py + 0.00,  pz + 0.98), (0.38,  0.27,  0.052), m_strap)
+    add_box("ThighLoopL",   (px - 0.12, py - 0.03,  pz + 0.84), (0.17,  0.22,  0.058), m_strap)
+    add_box("ThighLoopR",   (px + 0.12, py - 0.03,  pz + 0.84), (0.17,  0.22,  0.058), m_strap)
 
     # Curved 5-cell ram-air parachute wing overhead
     add_box("CellC",  (px,        py, pz + 4.16), (1.68, 1.58, 0.24), m_blue)
@@ -355,13 +397,24 @@ def render_rider_and_parachute():
     add_box("CellL2", (px - 2.34, py, pz + 3.70), (0.96, 1.44, 0.20), m_blue, rot=(0, -0.42, 0))
     add_box("CellR2", (px + 2.34, py, pz + 3.70), (0.96, 1.44, 0.20), m_blue, rot=(0,  0.42, 0))
 
-    # 4 taut riser lines anchored DIRECTLY to LEFT & RIGHT SHOULDERS (harness rings) up to canopy cells!
-    add_beam("RiserLF", l_sh, (px - 1.25, py - 0.38, pz + 3.96), 0.014, m_riser)
-    add_beam("RiserLB", l_sh, (px - 1.25, py + 0.38, pz + 3.96), 0.014, m_riser)
-    add_beam("RiserRF", r_sh, (px + 1.25, py - 0.38, pz + 3.96), 0.014, m_riser)
-    add_beam("RiserRB", r_sh, (px + 1.25, py + 0.38, pz + 3.96), 0.014, m_riser)
+    # Two parallel shoulder-width thick dark vertical main risers rising STRAIGHT UP from shoulders (x = +/-0.20, z = 1.48..2.05)
+    add_beam("MainRiserL", l_sh_pt, l_ris_hi, 0.022, m_strap)
+    add_beam("MainRiserR", r_sh_pt, r_ris_hi, 0.022, m_strap)
+    # Bright yellow/orange steering toggle handles gripped by hands at head/ear height (x = +/-0.22, z = 1.72)
+    add_box("ToggleL", l_tog_pt, (0.062, 0.058, 0.115), m_toggle)
+    add_box("ToggleR", r_tog_pt, (0.062, 0.058, 0.115), m_toggle)
 
-    set_camera(scene, loc=(0.2, -11.5, 2.8), target=(0.2, 0.2, 2.1), lens=35.0)
+    # Thin white suspension lines fanning OUTWARD from top of left/right vertical risers to left/right halves of canopy!
+    add_beam("LineL1F", l_ris_hi, (px - 1.25, py - 0.38, pz + 3.96), 0.009, m_line)
+    add_beam("LineL1B", l_ris_hi, (px - 1.25, py + 0.38, pz + 3.96), 0.009, m_line)
+    add_beam("LineL2F", l_ris_hi, (px - 2.20, py - 0.32, pz + 3.68), 0.009, m_line)
+    add_beam("LineL2B", l_ris_hi, (px - 2.20, py + 0.32, pz + 3.68), 0.009, m_line)
+    add_beam("LineR1F", r_ris_hi, (px + 1.25, py - 0.38, pz + 3.96), 0.009, m_line)
+    add_beam("LineR1B", r_ris_hi, (px + 1.25, py + 0.38, pz + 3.96), 0.009, m_line)
+    add_beam("LineR2F", r_ris_hi, (px + 2.20, py - 0.32, pz + 3.68), 0.009, m_line)
+    add_beam("LineR2B", r_ris_hi, (px + 2.20, py + 0.32, pz + 3.68), 0.009, m_line)
+
+    set_camera(scene, loc=(0.8, -9.8, 2.5), target=(0.8, 0.1, 2.05), lens=36.0)
     raw_path = os.path.join(OUT_DIR, "_raw_chute.png")
     scene.render.filepath = raw_path
     bpy.ops.render.render(write_still=True)
@@ -372,7 +425,7 @@ def render_rider_and_parachute():
     f_sm = ImageFont.truetype(FONT_PATH, 16)
     draw_shadow_text(d, (390, 560), "PARACHUTE OPEN  [LS: GLIDE]  SAFE LANDING (5.6 m/s)", f_lg, (115, 250, 174, 255))
     draw_shadow_text(d, (28, 22), "FLYING DINO BAIL-OUT + AUTO-PARACHUTE + STRICT TAMING LOCK", f_lg, (255, 232, 120, 255))
-    draw_shadow_text(d, (28, 676), "v4.5.0: Slim upper-back pack • Shoulder-harness risers • Arms gripping steering toggles • 0 fall damage", f_sm, (235, 245, 255, 255))
+    draw_shadow_text(d, (28, 676), "v4.5.0: Full chest/leg harness • Parallel shoulder risers • Hands on steering toggles • 0 fall damage", f_sm, (235, 245, 255, 255))
     im.convert("RGB").save(os.path.join(OUT_DIR, "04_dino_rider_and_parachute.png"))
     os.remove(raw_path)
 
@@ -438,8 +491,13 @@ def render_cod_weapons():
     os.remove(raw_path)
 
 if __name__ == "__main__":
-    render_street_and_pause()
-    render_arena_battle()
-    render_rider_and_parachute()
-    render_cod_weapons()
-    print("Re-rendered grounded v4.5.0 previews (01, 02, 04, 05, 06)!")
+    import sys
+    if "--only-04" in sys.argv:
+        render_rider_and_parachute()
+        print("Re-rendered 04_dino_rider_and_parachute.png!")
+    else:
+        render_street_and_pause()
+        render_arena_battle()
+        render_rider_and_parachute()
+        render_cod_weapons()
+        print("Re-rendered grounded v4.5.0 previews (01, 02, 04, 05, 06)!")
