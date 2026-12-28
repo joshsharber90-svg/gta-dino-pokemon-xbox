@@ -116,8 +116,8 @@ namespace physics
             if (pos.x + pad >= b.minPt.x && pos.x - pad <= b.maxPt.x &&
                 pos.z + pad >= b.minPt.z && pos.z - pad <= b.maxPt.z)
             {
-                // Solid rooftop surface if entity is at or above roof level (with generous landing tolerance)
-                if (currentY >= b.maxPt.y - 1.15f)
+                // v4.5.0: Strict 0.52m max step-up tolerance (prevents sky-walking up walls/low props off grass!)
+                if (b.maxPt.y >= 1.8f && currentY >= b.maxPt.y - 0.52f && currentY <= b.maxPt.y + 1.8f)
                     supportY = b.maxPt.y;
             }
         }

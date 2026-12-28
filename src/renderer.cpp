@@ -642,9 +642,11 @@ HRESULT Renderer::RenderFrame(
             {
                 XMFLOAT3 seat = gp.GetDinoSaddleWorldPos(p.dinos[p.ridingDinoIdx]);
                 const auto& rSp = gp.species[std::clamp(p.dinos[p.ridingDinoIdx].speciesIdx, 0, static_cast<int>(gp.species.size()) - 1)];
-                riderHeight = (seat.y - p.pos.y) + (rSp.canFly ? 2.05f : 1.55f);
-                target = { seat.x, seat.y + (rSp.canFly ? 1.95f : 1.45f), seat.z };
-                float baseRide = std::clamp((rSp.canFly ? 10.8f : 8.4f) + (seat.y - p.pos.y) * 1.25f, rSp.canFly ? 11.4f : 9.2f, 19.5f);
+                float dinoEffH = gp.GetDinoEffectiveHeight(p.dinos[p.ridingDinoIdx]);
+                float giantPad = std::max(0.0f, dinoEffH - 4.2f); // v4.5.0: pull camera cleanly outside Brachiosaurus / Diplodocus body!
+                riderHeight = (seat.y - p.pos.y) + (rSp.canFly ? 2.05f : 1.65f) + giantPad * 0.45f;
+                target = { seat.x, seat.y + (rSp.canFly ? 1.95f : 1.55f) + giantPad * 0.35f, seat.z };
+                float baseRide = std::clamp((rSp.canFly ? 10.8f : 8.8f) + (seat.y - p.pos.y) * 1.35f + giantPad * 1.55f, rSp.canFly ? 11.4f : 9.4f, 28.0f);
                 camDist = isFP ? 0.20f : (aimingNow ? baseRide * 0.60f : (baseRide * kRideScale[cm] + speedPullback * 0.85f));
             }
             else if (p.drivingVehicleIdx >= 0)

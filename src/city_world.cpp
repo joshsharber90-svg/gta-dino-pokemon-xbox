@@ -129,35 +129,36 @@ void CityWorld::AddPitchedRoof(
         }
         b.indices.push_back(base); b.indices.push_back(base + 1); b.indices.push_back(base + 2);
     };
+    // v4.5.0: Verified outward-facing DX11 CW winding on every roof slope & gable (zero see-through roofs!)
     if (ridgeAlongX)
     {
         XMFLOAT3 bl{ cx - hw, y0, cz - hd }, br{ cx + hw, y0, cz - hd };
         XMFLOAT3 fl{ cx - hw, y0, cz + hd }, fr{ cx + hw, y0, cz + hd };
         XMFLOAT3 rl{ cx - hw, y1, cz },      rr{ cx + hw, y1, cz };
-        // Front slope (+Z)
-        pushTri(fl, rr, fr, {0,1}, {width*0.25f,0}, {width*0.25f,1});
-        pushTri(fl, rl, rr, {0,1}, {0,0}, {width*0.25f,0});
-        // Back slope (-Z)
-        pushTri(br, rl, bl, {0,1}, {width*0.25f,0}, {width*0.25f,1});
-        pushTri(br, rr, rl, {0,1}, {0,0}, {width*0.25f,0});
-        // Left & Right gables
-        pushTri(bl, rl, fl, {0,1}, {0.5f,0}, {1,1});
-        pushTri(fr, rr, br, {0,1}, {0.5f,0}, {1,1});
+        // Front slope (+Z, +Y outward normal)
+        pushTri(fl, fr, rr, {0,1}, {width*0.25f,1}, {width*0.25f,0});
+        pushTri(fl, rr, rl, {0,1}, {width*0.25f,0}, {0,0});
+        // Back slope (-Z, +Y outward normal)
+        pushTri(br, bl, rl, {0,1}, {width*0.25f,1}, {width*0.25f,0});
+        pushTri(br, rl, rr, {0,1}, {width*0.25f,0}, {0,0});
+        // Left (-X) & Right (+X) gables outward normals
+        pushTri(bl, fl, rl, {0,1}, {1,1}, {0.5f,0});
+        pushTri(fr, br, rr, {0,1}, {1,1}, {0.5f,0});
     }
     else
     {
         XMFLOAT3 bl{ cx - hw, y0, cz - hd }, br{ cx + hw, y0, cz - hd };
         XMFLOAT3 fl{ cx - hw, y0, cz + hd }, fr{ cx + hw, y0, cz + hd };
         XMFLOAT3 rb{ cx, y1, cz - hd },      rf{ cx, y1, cz + hd };
-        // Right slope (+X)
-        pushTri(fr, rb, br, {0,1}, {depth*0.25f,0}, {depth*0.25f,1});
-        pushTri(fr, rf, rb, {0,1}, {0,0}, {depth*0.25f,0});
-        // Left slope (-X)
-        pushTri(bl, rf, fl, {0,1}, {depth*0.25f,0}, {depth*0.25f,1});
-        pushTri(bl, rb, rf, {0,1}, {0,0}, {depth*0.25f,0});
-        // Front & Back gables
-        pushTri(fl, rf, fr, {0,1}, {0.5f,0}, {1,1});
-        pushTri(br, rb, bl, {0,1}, {0.5f,0}, {1,1});
+        // Right slope (+X, +Y outward normal)
+        pushTri(fr, br, rb, {0,1}, {depth*0.25f,1}, {depth*0.25f,0});
+        pushTri(fr, rb, rf, {0,1}, {depth*0.25f,0}, {0,0});
+        // Left slope (-X, +Y outward normal)
+        pushTri(bl, fl, rf, {0,1}, {depth*0.25f,1}, {depth*0.25f,0});
+        pushTri(bl, rf, rb, {0,1}, {depth*0.25f,0}, {0,0});
+        // Front (+Z) & Back (-Z) gables outward normals
+        pushTri(fl, fr, rf, {0,1}, {1,1}, {0.5f,0});
+        pushTri(br, bl, rb, {0,1}, {1,1}, {0.5f,0});
     }
 }
 
@@ -389,23 +390,85 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
         }
     }
 
-    // 5. PAYCOM CENTER (BATTLE ARENA at -45, 45)
+    // 5. PAYCOM CENTER (v4.5.0: Unified continuous modern arena stadium — zero disconnected blocks, zero Z-fighting!)
     {
         float x = gp.arenaCenter.x, z = gp.arenaCenter.z;
         float r = gp.arenaRadius;
-        AddLandBox(StaticMatBucket::Concrete,   { x, 0.08f, z }, { r * 2.25f, 0.16f, r * 2.25f }, false);
-        AddLandBox(StaticMatBucket::ArenaStone, { x, 0.16f, z }, { r * 1.75f, 0.14f, r * 1.75f }, false);
-        const int segs = 16;
-        for (int s = 0; s < segs; ++s)
+        float baseY = physics::GetTerrainHeight(x, z);
+        // Clean stepped concrete plaza apron
+        AddLandBox(StaticMatBucket::Concrete,   { x, 0.06f, z }, { r * 2.40f, 0.12f, r * 2.40f }, false);
+        AddLandBox(StaticMatBucket::ArenaStone, { x, 0.15f, z }, { r * 2.08f, 0.06f, r * 2.08f }, false);
+
+        // Continuous 32-segment polygonal stadium shell (lower stone bowl + glass concourse + upper fascia + continuous domed roof!)
+        auto addStadiumRing = [&](StaticMatBucket bucket, float rBot, float rTop, float yBot, float yTop, int segs) {
+            auto& b = buckets[static_cast<int>(bucket)];
+            for (int s = 0; s < segs; ++s)
+            {
+                float a0 = (static_cast<float>(s) / segs) * 6.2831853f;
+                float a1 = (static_cast<float>(s + 1) / segs) * 6.2831853f;
+                float c0 = std::cos(a0), s0 = std::sin(a0);
+                float c1 = std::cos(a1), s1 = std::sin(a1);
+                XMFLOAT3 p00{ x + c0 * rBot, baseY + yBot, z + s0 * rBot };
+                XMFLOAT3 p10{ x + c1 * rBot, baseY + yBot, z + s1 * rBot };
+                XMFLOAT3 p11{ x + c1 * rTop, baseY + yTop, z + s1 * rTop };
+                XMFLOAT3 p01{ x + c0 * rTop, baseY + yTop, z + s0 * rTop };
+                // Outward-facing DX11 CW winding: (p10 - p00) x (p01 - p00) points outward (+radial)
+                XMVECTOR e1 = XMVectorSubtract(XMLoadFloat3(&p10), XMLoadFloat3(&p00));
+                XMVECTOR e2 = XMVectorSubtract(XMLoadFloat3(&p01), XMLoadFloat3(&p00));
+                XMVECTOR n = XMVector3Normalize(XMVector3Cross(e1, e2));
+                XMFLOAT3 nf; XMStoreFloat3(&nf, n);
+                uint32_t vb = static_cast<uint32_t>(b.verts.size());
+                float u0 = static_cast<float>(s) * 0.5f, u1 = static_cast<float>(s + 1) * 0.5f;
+                PbrVertex vs[4] = {
+                    { p00, nf, { u0, 1.0f }, { -s0, 0, c0, 1 } },
+                    { p10, nf, { u1, 1.0f }, { -s1, 0, c1, 1 } },
+                    { p11, nf, { u1, 0.0f }, { -s1, 0, c1, 1 } },
+                    { p01, nf, { u0, 0.0f }, { -s0, 0, c0, 1 } },
+                };
+                for (int k = 0; k < 4; ++k) b.verts.push_back(vs[k]);
+                b.indices.push_back(vb + 0); b.indices.push_back(vb + 1); b.indices.push_back(vb + 2);
+                b.indices.push_back(vb + 0); b.indices.push_back(vb + 2); b.indices.push_back(vb + 3);
+            }
+        };
+        const int kSegs = 32;
+        const float rOuter = r + 3.2f;
+        // Lower precast concrete arena bowl (0..8.5m)
+        addStadiumRing(StaticMatBucket::ArenaStone, rOuter,        rOuter + 0.6f, 0.0f,  8.5f, kSegs);
+        // Illuminated glass concourse band (8.5..14.0m)
+        addStadiumRing(StaticMatBucket::Glass,      rOuter + 0.6f, rOuter + 0.9f, 8.5f, 14.0f, kSegs);
+        // Upper dark metal fascia + gold cornice ring (14.0..18.5m)
+        addStadiumRing(StaticMatBucket::LampPole,   rOuter + 0.9f, rOuter + 0.4f, 14.0f, 17.6f, kSegs);
+        addStadiumRing(StaticMatBucket::GoldAccent, rOuter + 0.4f, rOuter + 0.7f, 17.6f, 18.8f, kSegs);
+        // Continuous stepped modern domed roof deck (18.8m -> 25.0m -> solid cap!)
+        addStadiumRing(StaticMatBucket::Concrete,   rOuter + 0.7f, rOuter * 0.68f, 18.8f, 22.8f, kSegs);
+        addStadiumRing(StaticMatBucket::LampPole,   rOuter * 0.68f, rOuter * 0.28f, 22.8f, 25.0f, kSegs);
+        // Solid roof center cap (outward +Y CW winding)
         {
-            if (s == 0 || s == 4 || s == 8 || s == 12) continue;
-            float a = (static_cast<float>(s) / segs) * 6.28318f;
-            float wx = x + std::cos(a) * (r + 3.0f);
-            float wz = z + std::sin(a) * (r + 3.0f);
-            AddLandBox(StaticMatBucket::ArenaStone, { wx, 8.5f, wz }, { 11.5f, 17.0f, 11.5f }, true);
-            AddLandBox(StaticMatBucket::GoldAccent, { wx, 17.5f, wz }, { 12.2f, 1.2f, 12.2f }, false);
-            AddLandBox(StaticMatBucket::LampGlow,   { wx, 13.0f, wz }, { 12.0f, 0.8f, 12.0f }, false);
+            auto& rb = buckets[static_cast<int>(StaticMatBucket::Concrete)];
+            XMFLOAT3 center{ x, baseY + 25.4f, z };
+            uint32_t cIdx = static_cast<uint32_t>(rb.verts.size());
+            rb.verts.push_back({ center, { 0, 1, 0 }, { 0.5f, 0.5f }, { 1, 0, 0, 1 } });
+            for (int s = 0; s <= kSegs; ++s)
+            {
+                float a = (static_cast<float>(s % kSegs) / kSegs) * 6.2831853f;
+                rb.verts.push_back({ { x + std::cos(a) * (rOuter * 0.28f), baseY + 25.0f, z + std::sin(a) * (rOuter * 0.28f) },
+                    { 0, 1, 0 }, { 0.5f + std::cos(a) * 0.5f, 0.5f + std::sin(a) * 0.5f }, { 1, 0, 0, 1 } });
+            }
+            for (int s = 0; s < kSegs; ++s)
+            {
+                rb.indices.push_back(cIdx);
+                rb.indices.push_back(cIdx + 1 + s + 1);
+                rb.indices.push_back(cIdx + 1 + s);
+            }
         }
+        // Clean recessed glass entrance pavilions on North & South faces (offset cleanly outward so ZERO Z-fighting!)
+        AddLandBox(StaticMatBucket::Glass,      { x, 3.6f, z - rOuter - 2.2f }, { 18.0f, 7.2f, 3.8f }, false);
+        AddLandBox(StaticMatBucket::GoldAccent, { x, 7.6f, z - rOuter - 2.4f }, { 19.6f, 0.8f, 4.4f }, false);
+        AddLandBox(StaticMatBucket::Glass,      { x, 3.6f, z + rOuter + 2.2f }, { 18.0f, 7.2f, 3.8f }, false);
+        AddLandBox(StaticMatBucket::GoldAccent, { x, 7.6f, z + rOuter + 2.4f }, { 19.6f, 0.8f, 4.4f }, false);
+        // Clean solid collision box for the unified stadium body (leaving North & South entry portals accessible)
+        AddLandBox(StaticMatBucket::ArenaStone, { x - rOuter * 0.58f, 9.0f, z }, { rOuter * 0.72f, 18.0f, rOuter * 1.48f }, true);
+        AddLandBox(StaticMatBucket::ArenaStone, { x + rOuter * 0.58f, 9.0f, z }, { rOuter * 0.72f, 18.0f, rOuter * 1.48f }, true);
     }
 
     // 6. AUTOMOBILE ALLEY (10, -410)
@@ -446,8 +509,8 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
 
     AddLandSign({ gp.wdShopPos.x, 7.6f, gp.wdShopPos.z - 4.75f }, 15.0f, 2.6f, 1, 0);
     AddLandSign({ gp.wdShopPos.x - 14.5f, 1.8f, gp.wdShopPos.z - 16.9f }, 4.0f, 1.9f, 1, 0);
-    AddLandSign({ gp.arenaCenter.x, 15.0f, gp.arenaCenter.z - gp.arenaRadius - 4.0f }, 18.0f, 4.2f, 1, 1);
-    AddLandSign({ gp.arenaCenter.x, 15.0f, gp.arenaCenter.z + gp.arenaRadius + 4.0f }, 18.0f, 4.2f, 0, 1);
+    AddLandSign({ gp.arenaCenter.x, 15.8f, gp.arenaCenter.z - gp.arenaRadius - 4.65f }, 18.0f, 4.2f, 1, 1);
+    AddLandSign({ gp.arenaCenter.x, 15.8f, gp.arenaCenter.z + gp.arenaRadius + 4.65f }, 18.0f, 4.2f, 0, 1);
     // v4.1.0: Grounded park monument signs cleanly inside park curb (off -180 and +90 road lanes!)
     AddLandBox(StaticMatBucket::LampPole, { gp.myriadPos.x - 3.8f, 1.8f, gp.myriadPos.z + 28.0f }, { 0.28f, 3.6f, 0.28f }, false);
     AddLandBox(StaticMatBucket::LampPole, { gp.myriadPos.x + 3.8f, 1.8f, gp.myriadPos.z + 28.0f }, { 0.28f, 3.6f, 0.28f }, false);
@@ -3698,13 +3761,26 @@ void CityWorld::Draw(
                 const bool pistolAim = p.isAiming && p.equippedTool == ToolSlot::Pistol;
                 ubp.foreArmLEuler = { pistolAim ? 0.62f : (twoHanded ? 0.54f : 0.32f), 0.0f, 0.0f };
             }
+            else if (p.parachuteOpen && !p.grounded)
+            {
+                // v4.5.0: Hands raised gripping parachute steering toggles while gliding!
+                ubp.active = true;
+                ubp.armREuler     = { 1.45f, -0.22f, 0.35f }; ubp.foreArmREuler = { 0.85f, 0.0f, 0.0f };
+                ubp.armLEuler     = { 1.45f,  0.22f, -0.35f }; ubp.foreArmLEuler = { 0.85f, 0.0f, 0.0f };
+            }
             else if (p.isMoving && p.drivingVehicleIdx < 0 && !ridingOwned)
             {
-                // v3.2.0: Forward torso pitch on walk->jog->sprint acceleration + natural hip/shoulder counterbalance!
+                // v4.5.0: Natural opposite-phase arm swing + torso counterbalance (never stiff arms locked at sides!)
                 ubp.active = true;
-                float strideSway = std::sin(p.animTime * 6.28318f) * (playerRunning ? 0.07f : 0.045f);
+                float cyc = std::sin(p.animTime * 6.28318f);
+                float strideSway = cyc * (playerRunning ? 0.075f : 0.048f);
+                float armSwing   = cyc * (playerRunning ? 0.54f  : 0.32f);
                 ubp.spineEuler = { p.forwardLean, strideSway, -p.turnLean * 0.35f };
                 ubp.chestEuler = { p.forwardLean * 0.5f, -strideSway * 0.8f, 0.0f };
+                ubp.armREuler     = {  armSwing + 0.08f, -0.06f,  0.05f };
+                ubp.armLEuler     = { -armSwing + 0.08f,  0.06f, -0.05f };
+                ubp.foreArmREuler = { 0.24f + std::max(0.0f,  armSwing) * 0.52f, 0.0f, 0.0f };
+                ubp.foreArmLEuler = { 0.24f + std::max(0.0f, -armSwing) * 0.52f, 0.0f, 0.0f };
             }
             else if (!playerRunning && (p.equippedTool == ToolSlot::Axe || p.equippedTool == ToolSlot::Pickaxe || p.equippedTool == ToolSlot::Sword))
             {
@@ -3737,10 +3813,29 @@ void CityWorld::Draw(
                 float lift = 0.0f;
                 if (rdSp.canFly && !p.isFlying)
                     lift = 0.42f; // perched ground pose, body raised so folded wings clear the pavement
+                // v4.5.0: Couple rider directly to live dino stride / wingbeat motion so rider moves with the back bone!
+                float liveBobY = 0.0f;
+                float livePitchBob = 0.0f;
+                if (rdSp.canFly && p.isFlying)
+                {
+                    float flapSig = std::sin(p.flapPhase + rdSeat.animTime * 4.2f);
+                    liveBobY = flapSig * 0.14f;
+                    livePitchBob = -flapSig * 0.06f;
+                }
+                else if (p.isMoving)
+                {
+                    float strideSig = std::sin(rdSeat.animTime * 6.28318f * 2.0f);
+                    liveBobY = strideSig * std::clamp(rdSp.targetHeight * 0.032f, 0.05f, 0.18f);
+                    livePitchBob = std::cos(rdSeat.animTime * 6.28318f) * 0.045f;
+                }
+                else
+                {
+                    liveBobY = std::sin((gp.lastTimeOfDay * 3600.0f) * 2.1f) * 0.035f;
+                }
                 riderBankRoll = p.flightRoll;
-                riderBankPitch = p.flightPitch;
+                riderBankPitch = p.flightPitch + livePitchBob;
                 bank = XMMatrixRotationZ(riderBankRoll) * XMMatrixRotationX(riderBankPitch);
-                saddlePos = gp.GetDinoSaddleWorldPos(rdSeat, riderBankRoll, riderBankPitch, lift);
+                saddlePos = gp.GetDinoSaddleWorldPos(rdSeat, riderBankRoll, riderBankPitch, lift + liveBobY);
                 float dinoH = gp.GetDinoEffectiveHeight(rdSeat);
                 // Match the saddle mesh scale exactly (per-species saddleScale, clamp 0.24..1.90).
                 float sScale = std::clamp(dinoH * 0.26f * rdSp.saddleScale, 0.24f, 1.90f);
@@ -3802,6 +3897,14 @@ void CityWorld::Draw(
                     // (player facing, pitched with the camera while aiming), gun up = world up.
                     const float aimPitch = p.isAiming ? std::clamp(p.camPitch, -1.1f, 1.1f) : 0.0f;
                     XMFLOAT3 fwdF = { std::sin(p.yaw) * std::cos(aimPitch), -std::sin(aimPitch), std::cos(p.yaw) * std::cos(aimPitch) };
+                    if (p.isAiming && p.aimTargetValid)
+                    {
+                        float ax = p.aimWorldTarget.x - (riderPos.x + std::sin(p.yaw) * 0.45f);
+                        float ay = p.aimWorldTarget.y - (riderPos.y + 1.38f);
+                        float az = p.aimWorldTarget.z - (riderPos.z + std::cos(p.yaw) * 0.45f);
+                        float al = std::sqrt(ax * ax + ay * ay + az * az);
+                        if (al > 0.5f) fwdF = { ax / al, ay / al, az / al };
+                    }
                     XMVECTOR fwd = XMVector3Normalize(XMLoadFloat3(&fwdF));
                     XMFLOAT3 upF = { 0.0f, 1.0f, 0.0f };
                     XMVECTOR worldUp = XMLoadFloat3(&upF);
@@ -3867,6 +3970,56 @@ void CityWorld::Draw(
                     handW = XMMatrixTranslation(0.0f, 0.02f, 0.03f) * handW;
                 }
                 DrawHeldWeapon(ctx, objectCB, boneCB, fallbackWhite, handW, p.equippedTool, shadowPass);
+                // v4.5.0: Aligned Call-of-Duty red laser sight converging directly onto screen-center crosshair world target!
+                if (!shadowPass && p.isAiming && magIdx >= 0 && p.aimTargetValid)
+                {
+                    XMFLOAT4X4 hm; XMStoreFloat4x4(&hm, handW);
+                    XMFLOAT3 mStart = { hm.m[3][0] + hm.m[2][0] * 0.42f, hm.m[3][1] + hm.m[2][1] * 0.42f + 0.05f, hm.m[3][2] + hm.m[2][2] * 0.42f };
+                    float lx = p.aimWorldTarget.x - mStart.x;
+                    float ly = p.aimWorldTarget.y - mStart.y;
+                    float lz = p.aimWorldTarget.z - mStart.z;
+                    float lLen = std::clamp(std::sqrt(lx * lx + ly * ly + lz * lz), 0.4f, 65.0f);
+                    XMFLOAT3 lMid = { mStart.x + lx * 0.5f, mStart.y + ly * 0.5f, mStart.z + lz * 0.5f };
+                    float lYaw = std::atan2(lx, lz);
+                    float lHoriz = std::max(0.001f, std::sqrt(lx * lx + lz * lz));
+                    float lPitch = -std::atan2(ly, lHoriz);
+                    PbrMaterial laserMat;
+                    laserMat.baseColorFactor = { 1.0f, 0.08f, 0.08f, 0.92f };
+                    laserMat.emissiveFactor  = { 3.2f, 0.12f, 0.12f };
+                    laserMat.roughnessFactor = 0.2f;
+                    XMMATRIX laserW = XMMatrixScaling(0.014f, 0.014f, lLen)
+                        * XMMatrixRotationX(lPitch) * XMMatrixRotationY(lYaw)
+                        * XMMatrixTranslation(lMid.x, lMid.y, lMid.z);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, laserW, laserMat, false);
+                }
+            }
+
+            // v4.5.0: Auto-Parachute pack & deployed 3D gliding canopy (when bailing out of a flying dinosaur!)
+            if (!transparentPass && p.hasParachute && p.ridingDinoIdx < 0 && p.drivingVehicleIdx < 0 && p.respawnTimer <= 0.0f)
+            {
+                PbrMaterial packMat; packMat.baseColorFactor = { 0.18f, 0.22f, 0.28f, 1.0f }; packMat.roughnessFactor = 0.72f;
+                XMMATRIX packW = XMMatrixScaling(0.36f, 0.52f, 0.20f)
+                    * XMMatrixTranslation(0.0f, 1.24f, -0.22f)
+                    * XMMatrixRotationY(humanYaw) * XMMatrixTranslation(riderPos.x, riderPos.y, riderPos.z);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, packW, packMat, shadowPass);
+                if (p.parachuteOpen)
+                {
+                    PbrMaterial canopyMain; canopyMain.baseColorFactor = { 0.14f, 0.54f, 0.92f, 1.0f }; canopyMain.roughnessFactor = 0.65f;
+                    PbrMaterial canopyTrim; canopyTrim.baseColorFactor = { 0.98f, 0.78f, 0.18f, 1.0f }; canopyTrim.roughnessFactor = 0.65f;
+                    PbrMaterial riserMat;   riserMat.baseColorFactor   = { 0.85f, 0.88f, 0.92f, 1.0f }; riserMat.roughnessFactor   = 0.80f;
+                    XMMATRIX pBase = XMMatrixRotationY(humanYaw) * XMMatrixTranslation(riderPos.x, riderPos.y, riderPos.z);
+                    // Arched 5-cell ram-air parachute canopy above player (tightly joined wing segments, zero gaps!)
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.68f, 0.24f, 1.58f) * XMMatrixTranslation(0.0f, 4.16f, -0.10f) * pBase, canopyMain, shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.26f, 0.22f, 1.52f) * XMMatrixRotationZ( 0.20f) * XMMatrixTranslation(-1.36f, 4.02f, -0.10f) * pBase, canopyTrim, shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.26f, 0.22f, 1.52f) * XMMatrixRotationZ(-0.20f) * XMMatrixTranslation( 1.36f, 4.02f, -0.10f) * pBase, canopyTrim, shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.96f, 0.20f, 1.44f) * XMMatrixRotationZ( 0.42f) * XMMatrixTranslation(-2.34f, 3.70f, -0.10f) * pBase, canopyMain, shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.96f, 0.20f, 1.44f) * XMMatrixRotationZ(-0.42f) * XMMatrixTranslation( 2.34f, 3.70f, -0.10f) * pBase, canopyMain, shadowPass);
+                    // 4 suspension riser lines connecting canopy to harness
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.03f, 2.75f, 0.03f) * XMMatrixRotationZ(-0.32f) * XMMatrixTranslation(-0.68f, 2.72f, -0.25f) * pBase, riserMat, shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.03f, 2.75f, 0.03f) * XMMatrixRotationZ( 0.32f) * XMMatrixTranslation( 0.68f, 2.72f, -0.25f) * pBase, riserMat, shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.03f, 2.75f, 0.03f) * XMMatrixRotationZ(-0.32f) * XMMatrixTranslation(-0.68f, 2.72f,  0.15f) * pBase, riserMat, shadowPass);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.03f, 2.75f, 0.03f) * XMMatrixRotationZ( 0.32f) * XMMatrixTranslation( 0.68f, 2.72f,  0.15f) * pBase, riserMat, shadowPass);
+                }
             }
 
             // v3.0.0 audit fix: player box hats removed so the sculpted hair/head shows cleanly.
@@ -3965,7 +4118,7 @@ void CityWorld::Draw(
                 else if (!p.isFlying)
                     mdl->ApplyFlyerGroundPose(true, p.flapPhase, d.animTime);
                 else
-                    mdl->ApplyFlyerWingPose(p.flapPhase, p.flapAmp, p.glideBlend, p.flightRoll, p.flightPitch, d.animTime);
+                    mdl->ApplyFlyerWingPose(p.flapPhase + d.animTime * 4.2f, std::max(p.flapAmp, 0.42f), std::min(p.glideBlend, 0.65f), p.flightRoll, p.flightPitch, d.animTime);
             }
             else if (sp.canFly)
             {

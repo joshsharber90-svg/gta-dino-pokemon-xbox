@@ -293,40 +293,75 @@ void HudRenderer::PushQuad(float x0, float y0, float x1, float y1, float u0, flo
 
 void HudRenderer::DrawRect(float x, float y, float w, float h, const XMFLOAT4& color)
 {
-    PushQuad(x, y, x + w, y + h, 122.0f / 128.0f, 58.0f / 64.0f, 126.0f / 128.0f, 62.0f / 64.0f, color);
+    if (m_hasHiResFont)
+        PushQuad(x, y, x + w, y + h, kHudWhiteU0, kHudWhiteV0, kHudWhiteU1, kHudWhiteV1, color);
+    else
+        PushQuad(x, y, x + w, y + h, 122.0f / 128.0f, 58.0f / 64.0f, 126.0f / 128.0f, 62.0f / 64.0f, color);
 }
 
 void HudRenderer::DrawTextFitted(float x, float y, float maxWidthPx, float scale, const std::string& text, const XMFLOAT4& color)
 {
     float effScale = EffectiveTextScale(scale);
-    float adv = 6.5f * effScale;
-    if (maxWidthPx <= adv * 3.0f || text.empty()) return;
-    int maxChars = static_cast<int>(std::floor(maxWidthPx / adv));
-    if (static_cast<int>(text.size()) <= maxChars)
+    if (maxWidthPx <= 12.0f || text.empty()) return;
+    if (MeasureTextWidth(text, effScale) <= maxWidthPx)
     {
         DrawText(x, y, effScale, text, color);
         return;
     }
-    if (maxChars <= 3)
+    const float ellW = MeasureTextWidth("...", effScale);
+    if (maxWidthPx <= ellW + 4.0f) return;
+    std::string out;
+    out.reserve(text.size());
+    float acc = 0.0f;
+    for (char ch : text)
     {
-        DrawText(x, y, effScale, text.substr(0, static_cast<size_t>(std::max(1, maxChars))), color);
-        return;
+        unsigned char uc = static_cast<unsigned char>(ch);
+        if (uc < 32 || uc > 126) uc = '?';
+        float adv = kHudFontGlyphs[uc - 32].advance * effScale;
+        if (acc + adv + ellW > maxWidthPx) break;
+        out.push_back(ch);
+        acc += adv;
     }
-    DrawText(x, y, effScale, text.substr(0, static_cast<size_t>(maxChars - 3)) + "...", color);
+    out += "...";
+    DrawText(x, y, effScale, out, color);
 }
 
 void HudRenderer::DrawText(float x, float y, float scale, const std::string& text, const XMFLOAT4& color)
 {
-    // v4.1.0: Boxless GTA V-style TV-readable text (>=1.24f min scale) with crisp 4-way dark outline + drop shadow!
+    // v4.5.0: Crisp anti-aliased modern sans-serif TrueType font atlas (Fira Sans Bold, mixed-case, proportional!)
     float effScale = EffectiveTextScale(scale);
     float cx = x;
+    bool drawShadow = (color.w > 0.12f) && ((color.x + color.y + color.z) > 0.45f);
+    XMFLOAT4 shCol = { 0.0f, 0.0f, 0.0f, std::min(0.84f, color.w * 0.84f) };
+    if (m_hasHiResFont)
+    {
+        float sx = std::max(1.2f, effScale * 0.65f);
+        float sy = std::max(1.4f, effScale * 0.80f);
+        for (char ch : text)
+        {
+            unsigned char c = static_cast<unsigned char>(ch);
+            if (c < 32 || c > 126) c = '?';
+            const TrueTypeGlyph& g = kHudFontGlyphs[c - 32];
+            if (g.w > 0.0f && g.h > 0.0f)
+            {
+                float gx0 = cx + g.xoff * effScale;
+                float gy0 = y + g.yoff * effScale;
+                float gx1 = gx0 + g.w * effScale;
+                float gy1 = gy0 + g.h * effScale;
+                if (drawShadow)
+                    PushQuad(gx0 + sx, gy0 + sy, gx1 + sx, gy1 + sy, g.u0, g.v0, g.u1, g.v1, shCol);
+                PushQuad(gx0, gy0, gx1, gy1, g.u0, g.v0, g.u1, g.v1, color);
+            }
+            cx += g.advance * effScale;
+        }
+        return;
+    }
+
+    // Legacy 5x7 fallback only if assets/textures/ui_font.png failed to load
     float adv = 6.5f * effScale;
     float gw = 7.0f * effScale;
     float gh = 8.0f * effScale;
-    bool drawOutline = (color.w > 0.12f) && ((color.x + color.y + color.z) > 0.50f);
-    XMFLOAT4 outCol = { 0.0f, 0.0f, 0.0f, std::min(0.92f, color.w * 0.92f) };
-    float o1 = std::max(1.2f, effScale * 0.85f);
-    float o2 = std::max(2.0f, effScale * 1.45f);
+    float o2 = std::max(1.6f, effScale * 1.10f);
     for (char ch : text)
     {
         unsigned char c = static_cast<unsigned char>(ch);
@@ -337,14 +372,8 @@ void HudRenderer::DrawText(float x, float y, float scale, const std::string& tex
         float v0 = static_cast<float>((g / 16) * 8) / 64.0f;
         float u1 = u0 + 7.0f / 128.0f;
         float v1 = v0 + 8.0f / 64.0f;
-        if (drawOutline)
-        {
-            PushQuad(cx - o1, y,      cx + gw - o1, y + gh,      u0, v0, u1, v1, outCol);
-            PushQuad(cx + o1, y,      cx + gw + o1, y + gh,      u0, v0, u1, v1, outCol);
-            PushQuad(cx,      y - o1, cx + gw,      y + gh - o1, u0, v0, u1, v1, outCol);
-            PushQuad(cx,      y + o1, cx + gw,      y + gh + o1, u0, v0, u1, v1, outCol);
-            PushQuad(cx + o2, y + o2, cx + gw + o2, y + gh + o2, u0, v0, u1, v1, outCol);
-        }
+        if (drawShadow)
+            PushQuad(cx + o2, y + o2, cx + gw + o2, y + gh + o2, u0, v0, u1, v1, shCol);
         PushQuad(cx, y, cx + gw, y + gh, u0, v0, u1, v1, color);
         cx += adv;
     }
@@ -804,42 +833,6 @@ void HudRenderer::DrawMenuOverlay(
         return;
     }
 
-    // v4.4.0: High-contrast 70-inch TV couch-readable Pause & Modal Menu overhaul!
-    const bool isPauseFamily = (p.menu == MenuMode::Pause || p.menu == MenuMode::Settings || p.menu == MenuMode::Customize);
-    const bool compactMenu   = (vp.h < 600.0f);
-    // Full-viewport dark charcoal/navy backdrop scrim (0.86 alpha) so bright OKC streets never wash out menu text
-    DrawRect(vp.x, vp.y, vp.w, vp.h, { 0.02f, 0.03f, 0.06f, 0.86f });
-
-    float pw = isPauseFamily ? std::min(vp.w * 0.84f, 940.0f) : std::min(vp.w * 0.80f, 760.0f);
-    float ph = isPauseFamily ? std::min(vp.h * 0.86f, 700.0f) : std::min(vp.h * 0.78f, 520.0f);
-    float px = vp.x + (vp.w - pw) * 0.5f;
-    float py = vp.y + (vp.h - ph) * 0.5f;
-    float baseMenuSc = 2.45f; // v4.3.0: 70-inch TV
-    float sc = compactMenu ? (isPauseFamily ? 2.05f : 1.85f) : (isPauseFamily ? 3.05f : std::max(baseMenuSc, 2.60f));
-
-    DrawRect(px - 2, py - 2, pw + 4, ph + 4, { 0.85f, 0.90f, 1.0f, 0.28f });
-    DrawRect(px, py, pw, ph, { 0.035f, 0.05f, 0.085f, 0.96f });
-    DrawRect(px, py, pw, 5.0f, { 0.98f, 0.78f, 0.22f, 1.0f });
-
-    auto drawRow = [&](int idx, float y, const std::string& label) {
-        bool sel = (idx == p.menuCursor);
-        float rowH = std::max(34.0f, 13.5f * sc);
-        if (sel)
-        {
-            DrawRect(px + 18, y - 6, pw - 36, rowH, { 0.14f, 0.40f, 0.76f, 0.96f });
-            DrawRect(px + 18, y - 6, 7.0f, rowH, { 1.00f, 0.82f, 0.20f, 1.0f });
-        }
-        else
-        {
-            DrawRect(px + 18, y - 6, pw - 36, rowH, { 0.07f, 0.10f, 0.16f, 0.55f });
-        }
-        std::string txt = (sel ? "> " : "  ") + label;
-        float maxW = pw - 58.0f;
-        // Crisp dark drop-shadow + high-contrast pure white / warm gold text
-        DrawTextFitted(px + 32, y + 2, maxW, sc, txt, { 0.0f, 0.0f, 0.0f, 0.92f });
-        DrawTextFitted(px + 30, y,     maxW, sc, txt, sel ? XMFLOAT4{ 1.0f, 0.96f, 0.62f, 1.0f } : XMFLOAT4{ 0.96f, 0.98f, 1.0f, 1.0f });
-    };
-
     // ---------------- v4.2.0 Pokemon-Style Dinosaur Arena menus ----------------
     if (p.menu == MenuMode::ArenaModeSelect || p.menu == MenuMode::TrainerPrep || p.menu == MenuMode::PokemonBattle ||
         p.menu == MenuMode::PokemonSwitch || p.menu == MenuMode::PokemonBetween)
@@ -915,7 +908,8 @@ void HudRenderer::DrawMenuOverlay(
         }
         if (gp.pk.active)
         {
-            float tsc = compact ? 1.25f : 1.60f;
+            // v4.5.0: Unobstructed 3D Arena Battle HUD — compact translucent corner HP cards + bottom move strip, ZERO center black box!
+            float tsc = compact ? 1.25f : 1.55f;
             for (int s = 0; s < 2; ++s)
             {
                 const PkBattleSide& side = gp.pk.sides[s];
@@ -923,8 +917,10 @@ void HudRenderer::DrawMenuOverlay(
                 const PkBattleDino& b = side.team[std::clamp(side.active, 0, static_cast<int>(side.team.size()) - 1)];
                 float bw = std::min(vp.w * 0.36f, 380.0f);
                 float bx = (s == 0) ? vp.x + 22.0f : vp.x + vp.w - bw - 22.0f;
-                float by = vp.y + 20.0f;
-                DrawText(bx, by, tsc * 0.80f, side.trainerName, { 0.85f, 0.92f, 1.0f, 1 });
+                float by = vp.y + 18.0f;
+                DrawRect(bx - 12.0f, by - 8.0f, bw + 24.0f, compact ? 112.0f : 132.0f, { 0.03f, 0.05f, 0.09f, 0.72f });
+                DrawRect(bx - 12.0f, by - 8.0f, bw + 24.0f, 3.0f, (s == 0) ? XMFLOAT4{ 0.25f, 0.78f, 1.0f, 0.95f } : XMFLOAT4{ 1.0f, 0.42f, 0.36f, 0.95f });
+                DrawText(bx, by, tsc * 0.76f, side.trainerName, { 0.82f, 0.90f, 1.0f, 1 });
                 DrawText(bx, by + 28, tsc, b.name + "  LV " + std::to_string(b.level), { 1.0f, 0.96f, 0.80f, 1 });
                 float frac = std::clamp(b.hp / std::max(1.0f, b.maxHp), 0.0f, 1.0f);
                 float barY = by + 58;
@@ -1033,6 +1029,42 @@ void HudRenderer::DrawMenuOverlay(
         }
         return;
     }
+
+
+    // v4.4.0: High-contrast 70-inch TV couch-readable Pause & Modal Menu overhaul!
+    const bool isPauseFamily = (p.menu == MenuMode::Pause || p.menu == MenuMode::Settings || p.menu == MenuMode::Customize);
+    const bool compactMenu   = (vp.h < 600.0f);
+    // Full-viewport dark charcoal/navy backdrop scrim (0.86 alpha) so bright OKC streets never wash out menu text
+    DrawRect(vp.x, vp.y, vp.w, vp.h, { 0.02f, 0.03f, 0.06f, 0.86f });
+
+    float pw = isPauseFamily ? std::min(vp.w * 0.84f, 940.0f) : std::min(vp.w * 0.80f, 760.0f);
+    float ph = isPauseFamily ? std::min(vp.h * 0.86f, 700.0f) : std::min(vp.h * 0.78f, 520.0f);
+    float px = vp.x + (vp.w - pw) * 0.5f;
+    float py = vp.y + (vp.h - ph) * 0.5f;
+    float baseMenuSc = 2.45f; // v4.3.0: 70-inch TV
+    float sc = compactMenu ? (isPauseFamily ? 2.05f : 1.85f) : (isPauseFamily ? 3.05f : std::max(baseMenuSc, 2.60f));
+
+    DrawRect(px - 2, py - 2, pw + 4, ph + 4, { 0.85f, 0.90f, 1.0f, 0.28f });
+    DrawRect(px, py, pw, ph, { 0.035f, 0.05f, 0.085f, 0.90f });
+    DrawRect(px, py, pw, 5.0f, { 0.98f, 0.78f, 0.22f, 1.0f });
+
+    auto drawRow = [&](int idx, float y, const std::string& label) {
+        bool sel = (idx == p.menuCursor);
+        float rowH = std::max(34.0f, 13.5f * sc);
+        if (sel)
+        {
+            DrawRect(px + 18, y - 6, pw - 36, rowH, { 0.14f, 0.40f, 0.76f, 0.96f });
+            DrawRect(px + 18, y - 6, 7.0f, rowH, { 1.00f, 0.82f, 0.20f, 1.0f });
+        }
+        else
+        {
+            DrawRect(px + 18, y - 6, pw - 36, rowH, { 0.07f, 0.10f, 0.16f, 0.55f });
+        }
+        std::string txt = (sel ? "> " : "  ") + label;
+        float maxW = pw - 58.0f;
+        // Crisp dark drop-shadow + high-contrast pure white / warm gold text
+        DrawTextFitted(px + 30, y,     maxW, sc, txt, sel ? XMFLOAT4{ 1.0f, 0.96f, 0.62f, 1.0f } : XMFLOAT4{ 0.95f, 0.97f, 1.0f, 1.0f });
+    };
 
     float y = py + 18.0f;
     float step = 14.0f * sc;
@@ -1232,8 +1264,8 @@ void HudRenderer::DrawMenuOverlay(
     {
         float pStep = compactMenu ? 36.0f : 54.0f;
         float pyCur = py + (compactMenu ? 18.0f : 26.0f);
-        DrawTextFitted(px + 26, pyCur + 2, pw - 52, sc * 1.25f, "PAUSE MENU  -  OKC 1:1 (V4.4.0)", { 0.0f, 0.0f, 0.0f, 0.92f });
-        DrawTextFitted(px + 24, pyCur,     pw - 52, sc * 1.25f, "PAUSE MENU  -  OKC 1:1 (V4.4.0)", { 1.00f, 0.88f, 0.36f, 1.0f });
+        DrawTextFitted(px + 26, pyCur + 2, pw - 52, sc * 1.25f, "PAUSE MENU  -  OKC 1:1 (v4.5.0)", { 0.0f, 0.0f, 0.0f, 0.92f });
+        DrawTextFitted(px + 24, pyCur,     pw - 52, sc * 1.25f, "PAUSE MENU  -  OKC 1:1 (v4.5.0)", { 1.00f, 0.88f, 0.36f, 1.0f });
         pyCur += pStep * 1.18f;
         int rowOff = 0;
         drawRow(0, pyCur, "RESUME GAME"); pyCur += pStep;
@@ -1473,6 +1505,16 @@ void HudRenderer::DrawPlayerViewportHud(
         float tx = vp.x + (vp.w - tw) * 0.5f;
         float ty = vp.y + vp.h - ((p.toastTimer > 0.0f && !p.toastText.empty()) ? 114.0f : 86.0f);
         DrawText(tx + 12.0f, ty + 7.0f, sc * 0.88f, p.howToTipText, { 0.92f, 0.98f, 1.0f, 1.0f });
+    }
+
+    // v4.5.0: Auto-parachute prompt when jumping off a flying dinosaur (boxless crisp TrueType text)
+    if (p.menu == MenuMode::None && p.hasParachute && !p.grounded && p.ridingDinoIdx < 0 && p.drivingVehicleIdx < 0 && p.pos.y > 3.0f)
+    {
+        std::string pTxt = p.parachuteOpen ? "PARACHUTE OPEN  [LS: GLIDE]  SAFE LANDING" : "[A] OPEN PARACHUTE";
+        float pSc = (vp.h < 600.0f) ? 1.45f : 1.95f;
+        float tw = MeasureTextWidth(pTxt, pSc);
+        DrawText(vp.x + (vp.w - tw) * 0.5f, vp.y + vp.h * 0.74f, pSc, pTxt,
+            p.parachuteOpen ? XMFLOAT4{ 0.45f, 0.98f, 0.68f, 1.0f } : XMFLOAT4{ 1.0f, 0.92f, 0.36f, 1.0f });
     }
 
     // v3.2.0: Minimalist solid white center-dot reticle while aiming (with subtle recoil bloom)

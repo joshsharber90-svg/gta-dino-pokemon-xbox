@@ -2,6 +2,7 @@
 #include "asset_resolver.h"
 #include "d3d_types.h"
 #include "gameplay.h"
+#include "hud_font_atlas.h"
 #include <string>
 #include <vector>
 
@@ -27,7 +28,18 @@ public:
 
     void DrawRect(float x, float y, float w, float h, const XMFLOAT4& color);
     static float EffectiveTextScale(float scale) { return std::max(scale, 1.24f); }
-    static float MeasureTextWidth(const std::string& text, float scale) { return static_cast<float>(text.size()) * 6.5f * EffectiveTextScale(scale); }
+    static float MeasureTextWidth(const std::string& text, float scale)
+    {
+        float eff = EffectiveTextScale(scale);
+        float w = 0.0f;
+        for (char ch : text)
+        {
+            unsigned char c = static_cast<unsigned char>(ch);
+            if (c < 32 || c > 126) c = '?';
+            w += kHudFontGlyphs[c - 32].advance * eff;
+        }
+        return w;
+    }
     void DrawText(float x, float y, float scale, const std::string& text, const XMFLOAT4& color);
     void DrawTextFitted(float x, float y, float maxWidthPx, float scale, const std::string& text, const XMFLOAT4& color);
 

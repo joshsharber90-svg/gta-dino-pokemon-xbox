@@ -197,6 +197,7 @@ struct WildDino
     float ropedTimer = 0.0f;
     float buckPitch = 0.0f;
     float buckRoll = 0.0f;
+    float biteWindupTimer = 0.0f; // v4.5.0: telegraphed carnivore lunge windup before bite damage
     float hitFlashTimer = 0.0f;
     bool  isDevonApexBoss = false;
 };
@@ -571,6 +572,7 @@ struct PoliceUnit
     bool  yelpMode = false;
     float velX = 0.0f;
     float velZ = 0.0f;
+    float pitCooldown = 0.0f; // v4.5.0: PIT maneuver cooldown so cops don't endlessly ram cars until explosion
 };
 
 struct BloodParticle
@@ -776,6 +778,11 @@ struct PlayerState
     float flapAmp = 0.0f;
     float glideBlend = 0.0f;
     float fallPeakY = 0.0f;
+    // v4.5.0: Auto-parachute on flying dino bail-out + crosshair-aligned world aim target
+    bool  hasParachute = false;
+    bool  parachuteOpen = false;
+    XMFLOAT3 aimWorldTarget = { 0, 1.7f, 20.0f };
+    bool  aimTargetValid = false;
     bool  wasAirborneOnFoot = false;
     float arenaReentryCooldown = 0.0f;
     bool  climbing = false;

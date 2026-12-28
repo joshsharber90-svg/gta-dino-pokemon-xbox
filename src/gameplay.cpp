@@ -743,26 +743,28 @@ const CareerStageDef* GameplayState::GetActiveCareerStage() const
 
 bool GameplayState::GetWaterSurfaceY(float x, float z, float& outWaterY) const
 {
+    // v4.5.0: All 5 OKC water basins use terrain-relative surface height so walking into water ALWAYS triggers wading/swimming!
+    const float gY = physics::GetTerrainHeight(x, z);
     // 1. Bricktown Canal (bricktownPos, 16m x 210m)
-    if (std::fabs(x - bricktownPos.x) <= 7.8f && std::fabs(z - bricktownPos.z) <= 104.0f)
-    { outWaterY = 0.12f; return true; }
+    if (std::fabs(x - bricktownPos.x) <= 8.0f && std::fabs(z - bricktownPos.z) <= 105.0f)
+    { outWaterY = gY + 0.16f; return true; }
     // 2. Myriad Botanical Gardens Pond
-    if (std::fabs(x - myriadPos.x) <= 18.5f && std::fabs(z - (myriadPos.z + 10.0f)) <= 10.5f)
-    { outWaterY = 0.14f; return true; }
+    if (std::fabs(x - myriadPos.x) <= 19.0f && std::fabs(z - (myriadPos.z + 10.0f)) <= 11.0f)
+    { outWaterY = gY + 0.18f; return true; }
     // 3. Scissortail Park Pond
-    if (std::fabs(x - (scissortailPos.x - 18.0f)) <= 15.5f && std::fabs(z - (scissortailPos.z - 12.0f)) <= 9.5f)
-    { outWaterY = 0.12f; return true; }
+    if (std::fabs(x - (scissortailPos.x - 18.0f)) <= 16.0f && std::fabs(z - (scissortailPos.z - 12.0f)) <= 10.0f)
+    { outWaterY = gY + 0.16f; return true; }
     // 4. Oklahoma River (E-W mid-block corridor, bridges carry the N-S 1:1 roads across)
     if (std::fabs(x) <= 710.0f && std::fabs(z - physics::kOklahomaRiverZ) <= physics::kOklahomaRiverHalfW)
     {
         bool onBridge = false;
         for (float rc : physics::kOkcRoadCoords) if (std::fabs(x - rc) <= 8.0f) { onBridge = true; break; }
-        if (!onBridge) { outWaterY = physics::GetTerrainHeight(x, z) - 0.18f; return true; }
+        if (!onBridge) { outWaterY = gY + 0.12f; return true; }
     }
     // 5. Bricktown density canal (N-S mid-block corridor)
     if (std::fabs(x - physics::kBricktownCanalX) <= physics::kBricktownCanalHalfW &&
         std::fabs(z - physics::kBricktownCanalZ) <= physics::kBricktownCanalHalfLen)
-    { outWaterY = physics::GetTerrainHeight(x, z) - 0.14f; return true; }
+    { outWaterY = gY + 0.12f; return true; }
     return false;
 }
 
@@ -891,14 +893,25 @@ void GameplayState::ApplyVehiclePressurePointImpact(
     float ldLen = std::max(0.01f, std::sqrt(ldx * ldx + ldz * ldz));
     XMFLOAT3 lDir = { ldx / ldLen, -0.10f, ldz / ldLen };
 
-    // Linear shove velocity + torque-arm yaw spin impulse!
-    float massRatio = std::clamp(attackerMass / mass, 0.20f, 2.5f);
-    v.shoveVelX = std::clamp(v.shoveVelX + (impulseXZ.x * massRatio) / mass, -18.0f, 18.0f);
-    v.shoveVelZ = std::clamp(v.shoveVelZ + (impulseXZ.y * massRatio) / mass, -18.0f, 18.0f);
-    v.velX += (impulseXZ.x * massRatio) / (mass * 1.4f);
-    v.velZ += (impulseXZ.y * massRatio) / (mass * 1.4f);
-    float torqueY = (rx * impulseXZ.y - rz * impulseXZ.x) * (massRatio / (mass * 2.2f));
-    v.angVelY = std::clamp(v.angVelY + torqueY, -2.6f, 2.6f); // v4.4.0: weighty GTA-style angular velocity limit
+    // v4.5.0: Inelastic mass-weighted bump impulse + immediate tire-contact lateral damping (ZERO ice-sliding!)
+    float massRatio = std::clamp(attackerMass / mass, 0.20f, 2.2f);
+    float impScale = 0.55f; // Inelastic body absorption (~0.28 restitution feel)
+    v.shoveVelX = std::clamp(v.shoveVelX + (impulseXZ.x * massRatio * impScale) / mass, -9.5f, 9.5f);
+    v.shoveVelZ = std::clamp(v.shoveVelZ + (impulseXZ.y * massRatio * impScale) / mass, -9.5f, 9.5f);
+    v.velX += (impulseXZ.x * massRatio * impScale) / (mass * 1.65f);
+    v.velZ += (impulseXZ.y * massRatio * impScale) / (mass * 1.65f);
+    // Damp lateral tire slip immediately on bump so cars feel heavy & grounded instead of gliding sideways like ice
+    {
+        float fX = std::sin(v.yaw), fZ = std::cos(v.yaw);
+        float rX = std::cos(v.yaw), rZ = -std::sin(v.yaw);
+        float vFwd = v.velX * fX + v.velZ * fZ;
+        float vLat = (v.velX * rX + v.velZ * rZ) * 0.42f;
+        v.velX = fX * vFwd + rX * vLat;
+        v.velZ = fZ * vFwd + rZ * vLat;
+        v.speed = vFwd;
+    }
+    float torqueY = (rx * impulseXZ.y - rz * impulseXZ.x) * (massRatio / (mass * 3.0f));
+    v.angVelY = std::clamp(v.angVelY + torqueY, -1.85f, 1.85f);
 
     // Stamp exact continuous 3D impact into GPU crumple-zone impact list (accumulating nearby hits!)
     float newRad   = std::clamp(0.45f + attackerMass * 0.28f + impactSpeed * 0.025f, 0.45f, 1.85f);
@@ -1662,8 +1675,15 @@ void GameplayState::TriggerRpgExplosion(const XMFLOAT3& pos, const XMFLOAT3& nor
             XMFLOAT3 hitPt = { v.pos.x - nx * v.halfW * 0.8f, v.pos.y + 0.85f, v.pos.z - nz * v.halfL * 0.5f };
             ApplyVehiclePressurePointImpact(v, hitPt, { nx * 12.0f * falloff, nz * 12.0f * falloff }, 18.0f * falloff, 1.8f, audio);
             v.hp = std::max(0.0f, v.hp - 145.0f * falloff);
-            v.shoveVelX += nx * 11.0f * falloff;
-            v.shoveVelZ += nz * 11.0f * falloff;
+            // v4.5.0: Real radial RPG blast knockback + vertical vehicle lift & roll kick!
+            v.shoveVelX += nx * 16.5f * falloff;
+            v.shoveVelZ += nz * 16.5f * falloff;
+            v.velX += nx * 11.5f * falloff;
+            v.velZ += nz * 11.5f * falloff;
+            v.velY = std::max(v.velY, 4.8f * falloff);
+            v.airborne = true;
+            v.rollOverVel = std::max(v.rollOverVel, 1.15f * falloff);
+            v.rollOverDir = (nx >= 0.0f) ? 1.0f : -1.0f;
             v.smokeTimer = std::max(v.smokeTimer, 8.0f);
             v.smokeLevel = std::max(v.smokeLevel, 0.75f);
             if (v.hp <= 0.0f && !v.wrecked)
@@ -2823,25 +2843,40 @@ void GameplayState::UpdateWorldGameplay(
             }
             else if (wd.attackCooldown <= 0.0f)
             {
-                wd.attackCooldown = 1.85f;
-                float biteDmg = 15.0f;
-                if (targetP.ridingDinoIdx >= 0 && targetP.ridingDinoIdx < static_cast<int>(targetP.dinos.size()))
+                // v4.5.0: Telegraphed 0.75s roar + jaw-lunge windup before bite lands (NEVER silent instant death!)
+                if (wd.biteWindupTimer <= 0.0f)
                 {
-                    auto& rd = targetP.dinos[targetP.ridingDinoIdx];
-                    rd.hp = std::max(5.0f, rd.hp - biteDmg);
+                    wd.biteWindupTimer = 0.75f;
+                    wd.combatMove = 0;
+                    wd.combatMoveTimer = 0.75f;
+                    audio.Play(SfxId::DinoRoar, 0.82f, sp.roarPitch * 1.05f);
                 }
                 else
                 {
-                    targetP.hp -= biteDmg;
-                    targetP.damageFlashTimer = 0.55f;
-                    SpawnBloodBurst(targetP.pos, 8);
-                    if (targetP.hp <= 0.0f)
-                        TriggerPlayerDown(targetP, "KNOCKED OUT BY PREDATOR! RESPAWNING...", false, audio);
+                    wd.biteWindupTimer -= dt;
+                    if (wd.biteWindupTimer <= 0.0f && dist <= 3.6f)
+                    {
+                        wd.attackCooldown = 2.15f;
+                        float biteDmg = 16.0f;
+                        if (targetP.ridingDinoIdx >= 0 && targetP.ridingDinoIdx < static_cast<int>(targetP.dinos.size()))
+                        {
+                            auto& rd = targetP.dinos[targetP.ridingDinoIdx];
+                            rd.hp = std::max(5.0f, rd.hp - biteDmg);
+                        }
+                        else
+                        {
+                            targetP.hp -= biteDmg;
+                            targetP.damageFlashTimer = 0.55f;
+                            SpawnBloodBurst(targetP.pos, 8);
+                            if (targetP.hp <= 0.0f)
+                                TriggerPlayerDown(targetP, "KNOCKED OUT BY PREDATOR! RESPAWNING...", false, audio);
+                        }
+                        targetP.cameraShakeTimer = std::max(targetP.cameraShakeTimer, 0.24f);
+                        targetP.toastText = "Bitten by wild " + sp.name + "! Fight back (RT) or Sprint (LS)!";
+                        targetP.toastTimer = 2.2f;
+                        audio.Play(SfxId::BattleHit, 0.8f, 0.9f);
+                    }
                 }
-                targetP.cameraShakeTimer = std::max(targetP.cameraShakeTimer, 0.22f);
-                targetP.toastText = "Bitten by wild " + sp.name + "! Fight back (RT) or Sprint (LS)!";
-                targetP.toastTimer = 2.2f;
-                audio.Play(SfxId::BattleHit, 0.8f, 0.9f);
             }
             float chasedDist = physics::Dist2D(prevPos, wd.pos);
             if (chasedDist > 0.001f)
@@ -2871,7 +2906,7 @@ void GameplayState::UpdateWorldGameplay(
         // v4.4.0: Active pairwise anti-clustering separation so wild dinosaurs NEVER stand together in clumps!
         {
             const bool isCarn = IsSpeciesCarnivore(wd.speciesIdx);
-            const float minSep = isCarn ? 28.0f : 18.0f;
+            const float minSep = isCarn ? 48.0f : 38.0f; // v4.5.0: break up motionless dino clusters across OKC
             for (const auto& owd : wildDinos)
             {
                 if (&owd == &wd || owd.tamed || owd.respawnTimer > 0.0f || owd.hp <= 0.0f) continue;
@@ -3291,6 +3326,13 @@ void GameplayState::UpdateWorldGameplay(
             v.rollOverVel = std::max(0.0f, v.rollOverVel - 4.8f * sdt);
             v.rollOver = std::clamp(v.rollOver, -0.61f, 0.61f); // Max 35 deg tilt
             v.rolledOver = false;
+            if (std::fabs(v.rollOver) > 0.12f)
+            {
+                // v4.5.0: Prevent tilted/overturned cars from spinning like tops or sinking into asphalt!
+                v.yawRate *= std::max(0.0f, 1.0f - 8.0f * sdt);
+                v.angVelY *= std::max(0.0f, 1.0f - 8.0f * sdt);
+                v.pos.y = std::max(v.pos.y, physics::GetSurfaceHeight(v.pos.x, v.pos.z, v.pos.y));
+            }
             if (v.rollOverVel <= 0.05f || std::fabs(v.rollOver) >= 0.55f)
             {
                 v.rollOver *= std::max(0.0f, 1.0f - 6.5f * sdt);
@@ -3537,7 +3579,7 @@ void GameplayState::UpdateWorldGameplay(
             if (pu.isPatrolling)
             {
                 float spd = pu.isCruiser ? 11.0f : 2.4f;
-                pu.moveSpeed = spd; pu.animTime += dt * 3.0f;
+                pu.moveSpeed = spd; pu.animTime += dt * std::clamp(spd / 1.65f, 0.35f, 1.35f); // v4.5.0: real human walk cadence
                 pu.pos.x += std::sin(pu.yaw) * spd * dt;
                 pu.pos.z += std::cos(pu.yaw) * spd * dt;
                 if (pu.pos.x < WORLD_MIN_X + 30.0f || pu.pos.x > WORLD_MAX_X - 30.0f || pu.pos.z < WORLD_MIN_Z + 30.0f || pu.pos.z > WORLD_MAX_Z - 30.0f)
@@ -3648,7 +3690,7 @@ void GameplayState::UpdateWorldGameplay(
             pu.pos.z += std::cos(pu.yaw) * step;
             pu.pos.y = physics::GetTerrainHeight(pu.pos.x, pu.pos.z);
             pu.moveSpeed = spd;
-            pu.animTime += step / 1.55f;
+            pu.animTime += dt * std::clamp((pu.moveSpeed / 2.85f) * 0.78f, 0.30f, 1.55f); // v4.5.0: synced run cadence (no fast-forward!)
         }
         else
         {
@@ -3729,14 +3771,22 @@ void GameplayState::UpdateWorldGameplay(
                         float ovRx = std::cos(ov.yaw), ovRz = -std::sin(ov.yaw);
                         float latPush = -(n.x * ovRx + n.y * ovRz);
                         float pushSign = (latPush >= 0.0f) ? 1.0f : -1.0f;
-                        if (pu.tactic == 4 || pu.tactic == 3 || pu.tactic == 5)
+                        if (pu.pitCooldown > 0.0f) pu.pitCooldown = std::max(0.0f, pu.pitCooldown - dt);
+                        if (pu.pitCooldown <= 0.0f && (pu.tactic == 4 || pu.tactic == 3 || pu.tactic == 5) && std::fabs(ov.speed) > 4.5f)
                         {
-                            // v4.1.0: Clamped PIT impulse & yawRate so collisions never violently flip or launch cars!
-                            float pitForce = (pu.tactic == 4) ? 3.8f : 2.1f;
-                            float blend = std::min(1.0f, dt * 6.0f + 0.22f);
+                            // v4.5.0: Realistic PIT maneuver with 3.8s cooldown (cops never endlessly ram a slow/stopped car until it explodes!)
+                            pu.pitCooldown = 3.8f;
+                            float pitForce = (pu.tactic == 4) ? 2.6f : 1.6f;
+                            float blend = std::min(1.0f, dt * 5.0f + 0.16f);
                             ov.velX += ovRx * pushSign * pitForce * blend;
                             ov.velZ += ovRz * pushSign * pitForce * blend;
-                            ov.yawRate = std::clamp(ov.yawRate + pushSign * ((pu.tactic == 4) ? 1.15f : 0.65f), -2.2f, 2.2f);
+                            ov.yawRate = std::clamp(ov.yawRate + pushSign * ((pu.tactic == 4) ? 0.85f : 0.48f), -1.75f, 1.75f);
+                        }
+                        if (std::fabs(ov.speed) < 3.5f)
+                        {
+                            // Back off / brake instead of grinding into a stopped player car
+                            pu.moveSpeed *= 0.25f;
+                            pu.velX *= 0.25f; pu.velZ *= 0.25f;
                         }
                         players[ov.driverPlayerIdx].pos = ov.pos;
                         if (relSpd > 3.5f)
@@ -3863,8 +3913,12 @@ void GameplayState::UpdateWorldGameplay(
                 XMFLOAT3 missHit{}, missNrm{};
                 bool missHitsWall = (!shotHits && !blockedByWall) && physics::RaycastAABBs(mPos, actualDir, 48.0f, colliders, missWallT, missHit, missNrm);
                 float tracerLife = blockedByWall ? (wallT / 85.0f) : (missHitsWall ? (missWallT / 85.0f) : 0.42f);
-                bulletTracers.push_back({ mPos, { tdx * 85.0f, tdy * 85.0f, tdz * 85.0f }, tracerLife, 2.6f, false, true, -1, { 1.0f, 0.65f, 0.25f, 1.0f } });
-                audio.Play(SfxId::GunPistol, 0.55f, 1.08f);
+                if (!blockedByWall && dist < 44.0f)
+                {
+                    bulletTracers.push_back({ mPos, { tdx * 85.0f, tdy * 85.0f, tdz * 85.0f }, tracerLife, 2.6f, false, true, -1, { 1.0f, 0.65f, 0.25f, 1.0f } });
+                    float copGunVol = 0.48f * std::clamp(1.0f - dist / 52.0f, 0.14f, 1.0f);
+                    audio.Play(SfxId::GunPistol, copGunVol, 1.02f);
+                }
 
                 if (blockedByWall)
                 {
@@ -3967,14 +4021,22 @@ void GameplayState::UpdateWorldGameplay(
         if (ped.attackCooldown > 0.0f) ped.attackCooldown -= dt;
         if (ped.state == PedState::KnockedOut)
         {
+            // v4.5.0: High ground friction (no back-sliding!) + unconditional sidewalk/road grounding (no concrete sinking!)
             ped.pos.x += ped.velX * dt;
             ped.pos.z += ped.velZ * dt;
-            float kd = std::max(0.0f, 1.0f - 5.5f * dt);
+            float kd = std::max(0.0f, 1.0f - 12.5f * dt);
             ped.velX *= kd; ped.velZ *= kd;
-            if (ped.velY > 0.0f || ped.pos.y > HumanSupportY(ped.pos, 0.45f, colliders) + 0.02f)
+            if (ped.velX * ped.velX + ped.velZ * ped.velZ < 0.04f) { ped.velX = 0.0f; ped.velZ = 0.0f; }
+            float koGnd = HumanSupportY(ped.pos, 0.45f, colliders);
+            if (ped.velY > 0.0f || ped.pos.y > koGnd + 0.02f)
             {
                 ped.velY -= 16.0f * dt;
-                ped.pos.y = std::max(HumanSupportY(ped.pos, 0.45f, colliders), ped.pos.y + ped.velY * dt);
+                ped.pos.y = std::max(koGnd, ped.pos.y + ped.velY * dt);
+            }
+            else
+            {
+                ped.pos.y = koGnd;
+                ped.velY = 0.0f;
             }
             ped.moveSpeed = 0.0f;
             ped.knockPitch = 1.52f;
@@ -4122,7 +4184,7 @@ void GameplayState::UpdateWorldGameplay(
                 ped.pos.z += std::cos(steerYaw) * spd * dt;
                 ped.yaw = steerYaw;
                 ped.moveSpeed = spd;
-                ped.animTime += (spd * dt) / 1.45f;
+                ped.animTime += dt * std::clamp((spd / 2.85f) * 0.78f, 0.25f, 1.50f); // v4.5.0: synced flee/run cadence
             }
             if (ped.stateTimer <= 0.0f || d > 42.0f) ped.state = PedState::Walk;
         }
@@ -4141,7 +4203,7 @@ void GameplayState::UpdateWorldGameplay(
                 ped.pos.z += (dz / d) * spd * dt;
                 ped.yaw = std::atan2(dx, dz);
                 ped.moveSpeed = spd;
-                ped.animTime += (spd * dt) / 1.45f;
+                ped.animTime += dt * std::clamp((spd / 2.85f) * 0.78f, 0.25f, 1.50f); // v4.5.0: synced flee/run cadence
             }
             else if (ped.attackCooldown <= 0.0f && tp.pos.y < 2.0f)
             {
@@ -4220,7 +4282,7 @@ void GameplayState::UpdateWorldGameplay(
                 ped.pos.x += safeVel.x * dt;
                 ped.pos.z += safeVel.y * dt;
                 ped.moveSpeed = safeSpd;
-                ped.animTime += (safeSpd * dt) / std::max(0.95f, ped.gaitStride);
+                ped.animTime += dt * std::clamp(safeSpd / std::max(1.55f, ped.gaitStride), 0.20f, 1.35f); // v4.5.0: real sidewalk walk cadence
             }
         }
         physics::ResolveCircleVsAABBsGrid(ped.pos, 0.55f, colliders, &bldGrid);
@@ -5083,7 +5145,8 @@ void GameplayState::UpdateWorldGameplay(
                     float impMag = std::clamp(relSpd * 0.55f, 3.0f, 14.0f);
                     ApplyVehiclePressurePointImpact(v,  contact, {  nrm.x * impMag,  nrm.y * impMag }, relSpd, v2.mass, audio);
                     ApplyVehiclePressurePointImpact(v2, contact, { -nrm.x * impMag, -nrm.y * impMag }, relSpd, v.mass,  audio);
-                    v.speed *= 0.42f; v2.speed *= 0.42f;
+                    v.velX *= 0.55f; v.velZ *= 0.55f; v.speed *= 0.55f;
+                    v2.velX *= 0.55f; v2.velZ *= 0.55f; v2.speed *= 0.55f;
                 }
             }
         }
@@ -5092,7 +5155,7 @@ void GameplayState::UpdateWorldGameplay(
             if (wd.tamed || wd.respawnTimer > 0.0f) continue;
             float imp = 0.0f;
             float dH = species[std::clamp(wd.speciesIdx, 0, (int)species.size() - 1)].targetHeight;
-            if (dH < 2.2f && wd.moveSpeed < 3.0f) continue;
+            // v4.5.0: ALL dinosaurs collide solidly with vehicles (zero driving through dino packs!)
             XMFLOAT3 oldV = v.pos;
             if (resolveMultiCapsuleDino(v.pos, 1.65f, wd.pos, wd.yaw, dH, wd.moveSpeed, imp))
             {
@@ -5118,7 +5181,7 @@ void GameplayState::UpdateWorldGameplay(
                 if (d.isEgg || d.knockedOut || d.pos.y > 2.0f) continue;
                 float dH = GetDinoEffectiveHeight(d);
                 float dSpd = (players[pi].ridingDinoIdx >= 0 && &players[pi].dinos[players[pi].ridingDinoIdx] == &d) ? players[pi].moveSpeed : d.moveSpeed;
-                if (dH < 2.2f && dSpd < 3.0f) continue;
+                // v4.5.0: ALL owned dinosaurs collide solidly with vehicles!
                 float imp = 0.0f;
                 XMFLOAT3 oldV = v.pos;
                 if (resolveMultiCapsuleDino(v.pos, 1.65f, d.pos, d.yaw, dH, dSpd, imp))
@@ -6012,11 +6075,27 @@ void GameplayState::HandleMountToggle(PlayerState& p, AudioEngine& audio)
             return;
         }
         float curGroundY = physics::GetSurfaceHeight(p.pos.x, p.pos.z, p.pos.y);
-        if (p.isFlying && p.pos.y > curGroundY + 3.2f)
+        const bool bailedMidAir = (p.isFlying && p.pos.y > curGroundY + 3.2f);
+        if (bailedMidAir)
         {
-            p.velY = -cfg.flightClimbSpeed * 0.85f;
-            p.toastText = "Hold [B] to descend & land safely before dismounting!";
-            p.toastTimer = 2.5f;
+            // v4.5.0: Jump off a flying dinosaur mid-air with an automatic parachute you can pop open anytime!
+            p.ridingDinoIdx = -1;
+            p.isFlying = false;
+            p.flightRoll = 0.0f;
+            p.flightPitch = 0.0f;
+            p.glideBlend = 0.0f;
+            p.flapAmp = 0.0f;
+            p.climbing = false;
+            p.swimming = false;
+            p.grounded = false;
+            p.wasAirborneOnFoot = true;
+            p.fallPeakY = p.pos.y;
+            p.hasParachute = true;
+            p.parachuteOpen = false;
+            p.velY = std::max(p.velY, -1.5f);
+            p.toastText = "Bailed out! Press [A] anytime to open Parachute!";
+            p.toastTimer = 3.2f;
+            audio.Play(SfxId::DinoWingFlap, 0.72f, 1.15f);
             return;
         }
         p.ridingDinoIdx = -1;
@@ -6114,22 +6193,33 @@ void GameplayState::HandleMountToggle(PlayerState& p, AudioEngine& audio)
         bool alreadyRodeoed = false;
         for (int oi = 0; oi < MAX_LOCAL_PLAYERS; ++oi)
             if (oi != p.playerIndex && players[oi].tamingWildIdx == bestWild) { alreadyRodeoed = true; break; }
-        if (bestWild >= 0 && !p.inInstancedArena && !alreadyRodeoed)
+        if (bestWild >= 0 && !p.inInstancedArena)
         {
-            auto& wd = wildDinos[bestWild];
+            // v4.5.0: Strict Taming Lock — players can ONLY ride dinosaurs they have tamed and own!
+            const auto& wd = wildDinos[bestWild];
             const auto& sp = species[std::clamp(wd.speciesIdx, 0, static_cast<int>(species.size()) - 1)];
-            p.tamingWildIdx = bestWild;
-            p.tameBalance = 0.0f;
-            p.tameProgress = (wd.ropedTimer > 0.0f) ? 0.25f : 0.0f;
-            p.tameBuckTimer = 0.45f;
-            p.tameBuckDir = 1.0f;
-            wd.aggro = false;
-            p.toastText = "BAREBACK RODEO! Counter-lean [LS] & Hold [LT/A] to tame " + sp.name + "!";
-            p.toastTimer = 3.8f;
-            audio.Play(SfxId::DinoRoar, 0.85f, sp.roarPitch);
+            p.toastText = "Catch or tame this wild " + sp.name + " first! (Use Lasso or Tranq)";
+            p.toastTimer = 3.2f;
+            audio.Play(SfxId::UiClick, 0.5f, 0.72f);
             return;
         }
-        p.toastText = "Walk up to a Car, Owned Dino, or Wild Dino and press [Y]!";
+        // Check if near another player's owned dinosaur -> deny mounting
+        for (int oi = 0; oi < MAX_LOCAL_PLAYERS; ++oi)
+        {
+            if (oi == p.playerIndex) continue;
+            for (const auto& od : players[oi].dinos)
+            {
+                if (od.isEgg || od.knockedOut) continue;
+                if (physics::Dist2D(p.pos, od.pos) < 8.5f)
+                {
+                    p.toastText = "You can only ride dinosaurs you own!";
+                    p.toastTimer = 2.8f;
+                    audio.Play(SfxId::UiClick, 0.5f, 0.72f);
+                    return;
+                }
+            }
+        }
+        p.toastText = "Walk up to a Car or your own Tamed Dino and press [Y]!";
         p.toastTimer = 2.4f;
         return;
     }
@@ -6565,6 +6655,8 @@ void GameplayState::ComputePlayerAimRay(PlayerState& p, bool holdLT, const std::
     float hitT = 135.0f; XMFLOAT3 wHit{}, wNrm{};
     if (physics::RaycastAABBs(eye, dir, 135.0f, colliders, hitT, wHit, wNrm)) p.aimHitPoint = wHit;
     else p.aimHitPoint = { eye.x + dir.x * 135.0f, std::max(0.1f, eye.y + dir.y * 135.0f), eye.z + dir.z * 135.0f };
+    p.aimWorldTarget = p.aimHitPoint;
+    p.aimTargetValid = true;
 }
 
 void GameplayState::HandleToolOrAttack(PlayerState& p, AudioEngine& audio)
@@ -8488,6 +8580,17 @@ void GameplayState::UpdatePlayer(
         if (in.btnB && !p.grounded && p.ridingDinoIdx < 0 && p.velY < -2.0f)
             p.parkourRollTimer = 0.45f;
 
+        // v4.5.0: Open auto-parachute anytime mid-fall with [A] or [X]!
+        if (!p.grounded && p.ridingDinoIdx < 0 && p.hasParachute && !p.parachuteOpen && (in.btnA || in.btnX) && p.pos.y > supportY + 1.8f)
+        {
+            p.parachuteOpen = true;
+            p.velY = std::max(p.velY, -6.2f);
+            p.fallPeakY = p.pos.y;
+            p.toastText = "Parachute Deployed! Glide with [LS] for a safe landing!";
+            p.toastTimer = 2.4f;
+            audio.Play(SfxId::DinoWingFlap, 0.80f, 0.90f);
+        }
+
         if (!p.grounded || p.pos.y > supportY)
         {
             if (p.ridingDinoIdx < 0)
@@ -8495,13 +8598,26 @@ void GameplayState::UpdatePlayer(
                 if (!p.wasAirborneOnFoot) { p.wasAirborneOnFoot = true; p.fallPeakY = p.pos.y; }
                 else p.fallPeakY = std::max(p.fallPeakY, p.pos.y);
             }
-            p.velY -= 22.0f * dt;
+            if (p.parachuteOpen && p.ridingDinoIdx < 0)
+            {
+                // Crisp, fun descent speed (~5.6 m/s) — just slow enough to guarantee ZERO fall damage on touchdown!
+                constexpr float kParachuteSafeDescentMps = -5.6f;
+                p.velY += (kParachuteSafeDescentMps - p.velY) * std::min(1.0f, 6.5f * dt);
+                p.fallPeakY = p.pos.y;
+            }
+            else
+            {
+                p.velY -= 22.0f * dt;
+            }
             p.pos.y += p.velY * dt;
             if (p.pos.y <= supportY)
             {
                 p.pos.y = supportY;
-                // v2.5: Progressive Player Fall Damage (> 4.5m drop on foot; Parkour Roll cuts damage by 45%!)
-                if (p.ridingDinoIdx < 0 && p.wasAirborneOnFoot && p.respawnTimer <= 0.0f)
+                const bool landedWithParachute = p.parachuteOpen;
+                p.hasParachute = false;
+                p.parachuteOpen = false;
+                // v2.5 + v4.5.0: Progressive Player Fall Damage (> 4.5m drop on foot; 0 damage if parachute was open!)
+                if (!landedWithParachute && p.ridingDinoIdx < 0 && p.wasAirborneOnFoot && p.respawnTimer <= 0.0f)
                 {
                     float fallH = p.fallPeakY - p.pos.y;
                     if (fallH > 4.5f)

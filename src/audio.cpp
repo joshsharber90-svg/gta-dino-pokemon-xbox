@@ -174,64 +174,67 @@ void AudioEngine::SynthesizeAll()
         return body * env * 0.42f;
     });
 
-    // v3.3.0: GunPistol — crisp ballistic 9mm crack + tight low-end punch
-    makeBuf(SfxId::GunPistol, 0.22f, [lp = 0.0f](float t, float u, auto& noise) mutable {
-        float crack = std::exp(-u * 34.0f);
-        float body  = std::exp(-u * 10.5f);
+    // v4.5.0: Call of Duty-style broadband ballistic gunfire (ZERO tonal sine-wave pitch drops!)
+    makeBuf(SfxId::GunPistol, 0.24f, [lp1 = 0.0f, lp2 = 0.0f](float t, float u, auto& noise) mutable {
+        float crack = std::exp(-t / 0.0032f);
+        float thump = std::exp(-t / 0.016f);
+        float tail  = std::exp(-t / 0.042f);
         float n = noise();
-        lp = lp * 0.65f + n * 0.35f;
-        float thump = std::sin(TWO_PI * (92.0f - 34.0f * u) * t) * 0.85f * body;
-        float snap  = n * 1.15f * crack + lp * 0.55f * body;
-        return std::tanh((thump + snap) * 2.3f) * 0.95f;
+        lp1 = lp1 * 0.88f + n * 0.12f; // 90-260 Hz filtered-noise muzzle blast
+        lp2 = lp2 * 0.55f + n * 0.45f; // mid-band crack body
+        float bolt = (t >= 0.016f) ? (n * 0.42f * std::exp(-(t - 0.016f) / 0.004f)) : 0.0f;
+        return std::tanh((n * 1.45f * crack + lp1 * 2.1f * thump + lp2 * 0.72f * tail + bolt) * 1.95f) * 0.94f;
     });
 
-    // v3.3.0: GunShotgun — authentic ballistic 12-gauge punch (sharp transient crack + deep sub-bass boom + wide filtered roar, no synth sweep)
-    makeBuf(SfxId::GunShotgun, 0.46f, [lp = 0.0f](float t, float u, auto& noise) mutable {
-        float crack = std::exp(-u * 38.0f);
-        float blast = std::exp(-u * 8.2f);
-        float tail  = std::exp(-u * 3.8f);
+    makeBuf(SfxId::GunShotgun, 0.44f, [lp1 = 0.0f, lp2 = 0.0f](float t, float u, auto& noise) mutable {
+        float crack = std::exp(-t / 0.0045f);
+        float blast = std::exp(-t / 0.042f);
+        float tail  = std::exp(-t / 0.135f);
         float n = noise();
-        lp = lp * 0.72f + n * 0.28f;
-        float sub = std::sin(TWO_PI * (64.0f - 24.0f * std::min(1.0f, u * 2.5f)) * t) * 1.15f * blast;
-        float body = lp * (1.25f * blast + 0.42f * tail);
-        float snap = n * 1.10f * crack;
-        return std::tanh((sub + body + snap) * 2.4f) * 0.98f;
+        lp1 = lp1 * 0.93f + n * 0.07f; // deep 45-180 Hz pressure wave
+        lp2 = lp2 * 0.70f + n * 0.30f; // wide street roar
+        return std::tanh((n * 1.40f * crack + lp1 * 2.8f * blast + lp2 * (1.25f * blast + 0.45f * tail)) * 2.1f) * 0.96f;
     });
 
-    // GunRifle: crisp tactical rapid-fire crack
-    makeBuf(SfxId::GunRifle, 0.16f, [](float t, float u, auto& noise) {
-        float crack = std::exp(-u * 22.0f);
-        float body  = std::exp(-u * 12.0f);
-        float punch = std::sin(TWO_PI * (210.0f - 140.0f * u) * t) * 0.65f;
-        float snap  = noise() * (1.0f * crack + 0.35f * body);
-        return std::tanh((punch * body + snap) * 2.4f) * 0.95f;
+    makeBuf(SfxId::GunRifle, 0.26f, [lp1 = 0.0f, lp2 = 0.0f](float t, float u, auto& noise) mutable {
+        float crack = std::exp(-t / 0.0024f);
+        float thump = std::exp(-t / 0.014f);
+        float tail  = std::exp(-t / 0.038f);
+        float n = noise();
+        lp1 = lp1 * 0.85f + n * 0.15f; // tight 5.56mm gas blast
+        lp2 = lp2 * 0.48f + n * 0.52f; // sharp supersonic crack
+        float bolt = (t >= 0.012f) ? (n * 0.52f * std::exp(-(t - 0.012f) / 0.0035f)) : 0.0f;
+        return std::tanh((n * 1.65f * crack + lp1 * 2.0f * thump + lp2 * 0.85f * tail + bolt) * 2.05f) * 0.95f;
     });
 
-    // GunSniper: thunderous high-caliber snap + echo tail
-    makeBuf(SfxId::GunSniper, 0.48f, [](float t, float u, auto& noise) {
-        float snap = std::exp(-u * 18.0f);
-        float boom = std::exp(-u * 6.0f);
-        float sub  = std::sin(TWO_PI * (160.0f - 115.0f * u) * t) * 0.85f;
-        float crack = noise() * (1.1f * snap + 0.40f * boom);
-        return std::tanh((sub * boom + crack) * 2.6f) * 0.98f;
+    makeBuf(SfxId::GunSniper, 0.54f, [lp1 = 0.0f, lp2 = 0.0f](float t, float u, auto& noise) mutable {
+        float crack = std::exp(-t / 0.0028f);
+        float blast = std::exp(-t / 0.055f);
+        float tail  = std::exp(-t / 0.170f);
+        float n = noise();
+        lp1 = lp1 * 0.92f + n * 0.08f;
+        lp2 = lp2 * 0.62f + n * 0.38f;
+        return std::tanh((n * 1.75f * crack + lp1 * 2.7f * blast + lp2 * (1.15f * blast + 0.48f * tail)) * 2.15f) * 0.96f;
     });
 
-    // RocketLaunch: ignition thump + roaring exhaust whoosh
-    makeBuf(SfxId::RocketLaunch, 0.50f, [](float t, float u, auto& noise) {
-        float ign   = std::exp(-u * 14.0f);
+    // RocketLaunch: ignition pressure burst + roaring filtered exhaust whoosh (zero tonal beep)
+    makeBuf(SfxId::RocketLaunch, 0.52f, [lp1 = 0.0f](float t, float u, auto& noise) mutable {
+        float ign    = std::exp(-t / 0.025f);
         float whoosh = std::sin(3.14159f * std::pow(u, 0.55f));
-        float thump = std::sin(TWO_PI * (110.0f - 60.0f * u) * t) * 0.85f * ign;
-        float jet   = noise() * (0.65f * whoosh + 0.35f * ign);
-        return std::tanh((thump + jet) * 2.0f) * 0.95f;
+        float n = noise();
+        lp1 = lp1 * 0.88f + n * 0.12f;
+        return std::tanh((lp1 * 2.2f * ign + n * (0.72f * whoosh + 0.45f * ign)) * 1.95f) * 0.94f;
     });
 
-    // Explosion: huge sub-bass shockwave + crumbling debris roar
-    makeBuf(SfxId::Explosion, 0.85f, [](float t, float u, auto& noise) {
-        float shock = std::exp(-u * 5.2f);
-        float rumble = std::exp(-u * 2.8f);
-        float sub = std::sin(TWO_PI * (78.0f - 48.0f * u) * t) * 1.1f * shock;
-        float crackle = noise() * (0.95f * shock + 0.45f * rumble);
-        return std::tanh((sub + crackle) * 2.4f) * 0.98f;
+    // Explosion: seismic broadband shockwave + fireball rumble + debris crackle (zero sine beep)
+    makeBuf(SfxId::Explosion, 0.95f, [lp1 = 0.0f, lp2 = 0.0f](float t, float u, auto& noise) mutable {
+        float shock  = std::exp(-t / 0.015f);
+        float rumble = std::exp(-t / 0.210f);
+        float debris = std::exp(-t / 0.260f);
+        float n = noise();
+        lp1 = lp1 * 0.95f + n * 0.05f;
+        lp2 = lp2 * 0.72f + n * 0.28f;
+        return std::tanh((n * 1.55f * shock + lp1 * 3.1f * rumble + lp2 * 1.35f * debris) * 2.0f) * 0.96f;
     });
 
     // PoliceSiren: warm low-pitched wail strictly below 600 Hz (340-540 Hz)
@@ -594,6 +597,7 @@ void AudioEngine::Play(SfxId id, float volume, float pitch)
     XAUDIO2_BUFFER xb = {};
     xb.AudioBytes = static_cast<UINT32>(buf.size() * sizeof(int16_t));
     xb.pAudioData = reinterpret_cast<const BYTE*>(buf.data());
+    xb.LoopCount = 0; // v4.5.0: strictly one-shot, NEVER loop gunfire!
     xb.Flags = XAUDIO2_END_OF_STREAM;
     if (SUCCEEDED(v->SubmitSourceBuffer(&xb)))
         v->Start(0);

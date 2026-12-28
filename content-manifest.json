@@ -78,37 +78,37 @@
     {
       "path": "audio/explosion.wav",
       "version": "3.3.0",
-      "sha256": "dc54d81aebbe2a3be7887b1d3f2e571328db384e1f4bc155750a77f60771b413",
-      "size": 83834,
-      "bytes": 83834
+      "sha256": "35427215ffd81659e5df52d24cd664596215dd88ace2652a489a315697f0bbae",
+      "size": 92654,
+      "bytes": 92654
     },
     {
       "path": "audio/gun_pistol.wav",
       "version": "3.3.0",
-      "sha256": "a3c6a2503991342f29ee972f021619d3c4ab16f11c6c889d9ac524643e74f0c1",
-      "size": 19448,
-      "bytes": 19448
+      "sha256": "e3c00cada2d73c71153f4bb7fe27379bca5ac650aef81c3f517cca8eb865a746",
+      "size": 21212,
+      "bytes": 21212
     },
     {
       "path": "audio/gun_rifle.wav",
       "version": "3.3.0",
-      "sha256": "17b6a9f3179bbaf865266965c345568289fcfbe03542770312c022cfef784646",
+      "sha256": "f7954359df1182a9b64ba631d0a8fa4f8dcf2f427941f197d34206e544dd3386",
       "size": 22976,
       "bytes": 22976
     },
     {
       "path": "audio/gun_shotgun.wav",
       "version": "3.3.0",
-      "sha256": "3386b7e13f1ff97ff0afadfa52da5fc7c00ad2c42cf7a23773217195c40b0371",
-      "size": 33560,
-      "bytes": 33560
+      "sha256": "35611a6132133895f1c0044db53a964d1dc5bcbb8d0603a38905ee9b2031a6dc",
+      "size": 38852,
+      "bytes": 38852
     },
     {
       "path": "audio/gun_sniper.wav",
       "version": "3.3.0",
-      "sha256": "1c0351ad7a3d2a864d7fde52a024d6216aedd141ebf1c057c82cd74bb0cc2358",
-      "size": 42380,
-      "bytes": 42380
+      "sha256": "fb690b1311e58a824ef0dfd0c30f9cf1ede25ce469a9078e1383b6b066d4d3b6",
+      "size": 49436,
+      "bytes": 49436
     },
     {
       "path": "audio/police_siren.wav",
@@ -1107,9 +1107,9 @@
     {
       "path": "textures/ui_font.png",
       "version": "3.3.0",
-      "sha256": "39c53fae78f1cdbb2c3a98a7f2f2e203876d8ce2ce146836118c964388439c0b",
-      "size": 71017,
-      "bytes": 71017
+      "sha256": "a1a19dedb391e0d0773409318f2061e1848a50e045983a61acb7d2bc46b8509c",
+      "size": 48876,
+      "bytes": 48876
     }
   ]
 }
