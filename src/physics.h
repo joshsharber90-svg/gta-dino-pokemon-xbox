@@ -172,12 +172,38 @@ inline float GetTerrainHeight(float x, float z)
     return h;
 }
 
-// v2.5: Two-Level Surface Height supporting Elevated I-40 Crosstown Expressway (z in [112, 138])
-// + 4 Real OKC On/Off-Ramps (Western, Robinson, Shields, Bricktown/Reno)!
+// v4.3.0: Single-Source-of-Truth Road/Sidewalk/Terrain Surface Constants shared by BOTH
+// visual road/sidewalk ribbons (city_world.cpp) AND physics grounding (GetSurfaceHeight)!
+static constexpr float kRoadSurfaceLift     = 0.065f;
+static constexpr float kSidewalkSurfaceLift = 0.135f;
+static constexpr float kCurbSurfaceLift     = 0.160f;
+static constexpr float kRoadHalfWidth       = 13.0f;
+static constexpr float kSidewalkOuterHalf   = 18.2f;
+static constexpr float kI40RampX[4]         = { -540.6f, -270.3f, 0.0f, 269.1f }; // 1:1 OKC I-40 exits
+static constexpr float kOkcRoadCoords[15]   = {
+    -982.2f, -810.8f, -675.6f, -540.6f, -406.5f, -270.3f, -136.2f,
+       0.0f,  134.1f,  269.1f,  404.3f,  539.4f,  673.5f,  809.7f, 980.0f
+};
+
+inline float GetGroundRoadSurfaceLift(float x, float z)
+{
+    if (std::fabs(x) > 1125.0f || std::fabs(z) > 1125.0f) return 0.0f;
+    float minD = 1e9f;
+    for (float rc : kOkcRoadCoords)
+    {
+        minD = std::min(minD, std::fabs(x - rc));
+        minD = std::min(minD, std::fabs(z - rc));
+    }
+    if (minD <= kRoadHalfWidth) return kRoadSurfaceLift;
+    if (minD <= kSidewalkOuterHalf) return kSidewalkSurfaceLift;
+    return 0.0f;
+}
+
+// v4.3.0: Unified Ground/Road/Sidewalk + Elevated I-40 Surface Height (preserves GetRoofSupportY rooftops & flying!)
 inline float GetSurfaceHeight(float x, float z, float currentY)
 {
-    float gY = GetTerrainHeight(x, z);
     if (x > 1600.0f || x < -1600.0f) return 0.0f;
+    float gY = GetTerrainHeight(x, z);
     // Elevated I-40 Crosstown Deck (z = 112..138, x = -1100..+1100, deck = gY + 7.2m)
     float deckY = gY + 7.2f;
     if (x >= -1100.0f && x <= 1100.0f && z >= 112.0f && z <= 138.0f)
@@ -185,7 +211,7 @@ inline float GetSurfaceHeight(float x, float z, float currentY)
         if (currentY >= deckY - 2.6f) return deckY;
     }
     // 4 Real OKC Sloped On/Off-Ramps along I-40 (x near -360, -180, 0, +180; z = 138..180 slopes down to ground!)
-    static const float kExitX[4] = { -360.0f, -180.0f, 0.0f, 180.0f };
+    const float (&kExitX)[4] = kI40RampX;
     for (float ex : kExitX)
     {
         if (std::fabs(x - (ex + 14.0f)) <= 7.5f && z >= 136.0f && z <= 182.0f)
@@ -195,7 +221,7 @@ inline float GetSurfaceHeight(float x, float z, float currentY)
             if (currentY >= rampY - 2.4f) return rampY;
         }
     }
-    return gY;
+    return gY + GetGroundRoadSurfaceLift(x, z);
 }
 
 // =========================================================================

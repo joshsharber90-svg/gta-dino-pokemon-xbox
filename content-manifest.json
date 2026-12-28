@@ -162,9 +162,9 @@
     {
       "path": "data/okc_layout.json",
       "version": "3.3.0",
-      "sha256": "7b11631327a93c6af3070ddebf71c21900fad919bb50dcb91d8b292225e80a3f",
-      "size": 183129,
-      "bytes": 183129
+      "sha256": "8d44c67e77ac139d6631ee2f038d99dae2f95fd9375e709dddfadecf316ab2f8",
+      "size": 185481,
+      "bytes": 185481
     },
     {
       "path": "data/pokemon_arena.json",
@@ -190,9 +190,9 @@
     {
       "path": "models/allosaurus.glb",
       "version": "3.3.0",
-      "sha256": "ccf5760be5e2b4dab7ff26491c46145df5c80f82f2b8be8498b318faf2dad91c",
-      "size": 1060684,
-      "bytes": 1060684
+      "sha256": "099ce399da647a7c9041eaf10cc30d6e37355336c48c944f1d4528c32b837510",
+      "size": 1060564,
+      "bytes": 1060564
     },
     {
       "path": "models/bench.glb",
@@ -204,9 +204,9 @@
     {
       "path": "models/brachiosaurus.glb",
       "version": "3.3.0",
-      "sha256": "353ea4af569bcfc35a8fe0b0dd85b0b6c7e1d5a7917b583c03c4ccdaee08b983",
-      "size": 2223472,
-      "bytes": 2223472
+      "sha256": "d98c7113c294335edf3491b30138cb8535da883ce4cf431857880ebc3d496b6b",
+      "size": 2223468,
+      "bytes": 2223468
     },
     {
       "path": "models/bush.glb",
@@ -309,9 +309,9 @@
     {
       "path": "models/carnotaurus.glb",
       "version": "3.3.0",
-      "sha256": "2ac9aef08b0290d57625b6ec2d232284b775f380c621ba8777ff930db5a7bd8f",
-      "size": 4175332,
-      "bytes": 4175332
+      "sha256": "0768cfed0be1f4d609d7794e599615b86e55ee033469ba65b0456be655170397",
+      "size": 4175324,
+      "bytes": 4175324
     },
     {
       "path": "models/citizen_female_business_01.glb",
@@ -351,9 +351,9 @@
     {
       "path": "models/dilophosaurus.glb",
       "version": "3.3.0",
-      "sha256": "9c8ed7e06520f8a7746bc92c7d0114b437dcbb85d2c6eebf679563292706dc69",
-      "size": 1022796,
-      "bytes": 1022796
+      "sha256": "e3d60446bde03dd0efc09687e16a85eb8cc71ee03e0fe62a9c3ad6a272009b44",
+      "size": 1022660,
+      "bytes": 1022660
     },
     {
       "path": "models/dino_armor_allosaurus_t1.glb",
@@ -617,9 +617,9 @@
     {
       "path": "models/diplodocus.glb",
       "version": "3.3.0",
-      "sha256": "04e753a915fdd63b3f6c66bd07b004b899f25805402ce5319940549b826e8ac6",
-      "size": 941760,
-      "bytes": 941760
+      "sha256": "d2e0ef7af7150294fdab218889d01cd91f1a3727055758839a5e0c153ac7929b",
+      "size": 941664,
+      "bytes": 941664
     },
     {
       "path": "models/gun_assault_rifle.glb",
@@ -680,9 +680,9 @@
     {
       "path": "models/pachycephalosaurus.glb",
       "version": "3.3.0",
-      "sha256": "104b487a5e6b45ce03725aa4e514506aa978339092e4ac04d3818fc963850d37",
-      "size": 957852,
-      "bytes": 957852
+      "sha256": "2f5f83704a1fcc42139be14b19ff31735effa0a3c90af93a249fe4642be93d46",
+      "size": 957732,
+      "bytes": 957732
     },
     {
       "path": "models/planter_box.glb",
@@ -701,16 +701,16 @@
     {
       "path": "models/pteranodon.glb",
       "version": "3.3.0",
-      "sha256": "8f31b9172b37f1eafdedb832da54c3ae58f91bff488f52b5dee30a04632d44c9",
-      "size": 716156,
-      "bytes": 716156
+      "sha256": "2ca55d33b5aefdda49c4a184f1a2ee933392c610a1c67590dc8b6eb01490ec0e",
+      "size": 716072,
+      "bytes": 716072
     },
     {
       "path": "models/quetzalcoatlus.glb",
       "version": "3.3.0",
-      "sha256": "117282d7a9ecf4c2642661970ca8a73409217dd318e116291998e0e3e50cab9e",
-      "size": 716160,
-      "bytes": 716160
+      "sha256": "bd79c90b7917fbcfc165ac2cc773768265e9ea5fab679711e0b4e9dd2c48052c",
+      "size": 716080,
+      "bytes": 716080
     },
     {
       "path": "models/saddle.glb",
@@ -729,9 +729,9 @@
     {
       "path": "models/stegosaurus.glb",
       "version": "3.3.0",
-      "sha256": "12358c6a1a2b0ae1431cbb39b3e8cb43ee102660689417a96bcaeed7d0656a4c",
-      "size": 1932040,
-      "bytes": 1932040
+      "sha256": "a3f439ef06233196d628684ee00e822882b52fa6d9a8c998e730b145a9683af8",
+      "size": 1932036,
+      "bytes": 1932036
     },
     {
       "path": "models/streetlamp.glb",
@@ -764,21 +764,21 @@
     {
       "path": "models/trex.glb",
       "version": "3.3.0",
-      "sha256": "d4dae16142f5134c0c871aad3f969fed5c0a5009143dd54ff47c1fc11d3c1f6d",
-      "size": 4916164,
-      "bytes": 4916164
+      "sha256": "a8b40650baad6eeb2ce75a4719d13272003d9088bb3b9633359387c2836f2c3e",
+      "size": 4916156,
+      "bytes": 4916156
     },
     {
       "path": "models/triceratops.glb",
       "version": "3.3.0",
-      "sha256": "40ac345a250ce2e85c553b3552029e0b5f86151773a478a57d62416666da8b0f",
-      "size": 2334012,
-      "bytes": 2334012
+      "sha256": "598ac6c875240b82d86c0d3127d92fd84d3ed50cd1d910f3c323f7055c0f743a",
+      "size": 2334004,
+      "bytes": 2334004
     },
     {
       "path": "models/velociraptor.glb",
       "version": "3.3.0",
-      "sha256": "b25e0ba8e923bcb249abfdf80bae91f460158aadca79e00dc1909d5c13671d7c",
+      "sha256": "a0185e52f77a4e1399caa3aafdf46d64cc32d9b1dc1e82fb914c488376ae1da3",
       "size": 1470760,
       "bytes": 1470760
     },
@@ -792,9 +792,9 @@
     {
       "path": "shaders/pbr.hlsl",
       "version": "3.3.0",
-      "sha256": "058c8c770840f1119261049680cceae2a83722651aec998b076ecb5b8d557117",
-      "size": 56776,
-      "bytes": 56776
+      "sha256": "f33238dd914807792ee4ad0f9587e081c803006051117ba4ad2d25f440533d57",
+      "size": 57193,
+      "bytes": 57193
     },
     {
       "path": "shaders/post.hlsl",

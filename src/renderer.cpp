@@ -776,6 +776,47 @@ HRESULT Renderer::RenderFrame(
         }
         // v4.1.0: Keep camera strictly above steep red-dirt cliff terrain & ground surface along sightline
         {
+            // v4.3.0: Solid Camera-vs-Dino & Camera-vs-Vehicle push-out (camera NEVER clips inside hollow dinosaurs or cars!)
+            {
+                auto pushCamOutOfSphere = [&](const XMFLOAT3& c, float rad) {
+                    float dx = camPos.x - c.x, dy = camPos.y - c.y, dz = camPos.z - c.z;
+                    float d2 = dx * dx + dy * dy + dz * dz;
+                    if (d2 < rad * rad && d2 > 1e-5f)
+                    {
+                        float d = std::sqrt(d2);
+                        float push = (rad - d) + 0.12f;
+                        camPos.x += (dx / d) * push;
+                        camPos.y += std::max(0.0f, (dy / d)) * push + 0.08f;
+                        camPos.z += (dz / d) * push;
+                    }
+                };
+                for (const auto& wd : gp.wildDinos)
+                {
+                    if (wd.tamed || wd.respawnTimer > 0.0f || wd.hp <= 0.0f) continue;
+                    if (std::fabs(wd.pos.x - camPos.x) > 12.0f || std::fabs(wd.pos.z - camPos.z) > 12.0f) continue;
+                    float dRad = (wd.speciesIdx >= 0 && wd.speciesIdx < static_cast<int>(gp.species.size()))
+                        ? std::clamp(gp.species[wd.speciesIdx].targetHeight * 0.52f, 1.35f, 3.8f) : 2.0f;
+                    pushCamOutOfSphere({ wd.pos.x, wd.pos.y + dRad * 0.72f, wd.pos.z }, dRad + 0.55f);
+                }
+                for (int opi = 0; opi < activePlayers; ++opi)
+                {
+                    for (const auto& od : gp.players[opi].dinos)
+                    {
+                        if (od.isEgg || od.knockedOut || od.hp <= 0.0f) continue;
+                        if (std::fabs(od.pos.x - camPos.x) > 10.0f || std::fabs(od.pos.z - camPos.z) > 10.0f) continue;
+                        float dRad = 1.45f + 0.35f * static_cast<float>(std::clamp(od.stage, 0, 3));
+                        pushCamOutOfSphere({ od.pos.x, od.pos.y + dRad * 0.65f, od.pos.z }, dRad + 0.45f);
+                    }
+                }
+                for (size_t vi = 0; vi < gp.vehicles.size(); ++vi)
+                {
+                    if (static_cast<int>(vi) == p.drivingVehicleIdx) continue;
+                    const auto& vv = gp.vehicles[vi];
+                    if (std::fabs(vv.pos.x - camPos.x) > 6.5f || std::fabs(vv.pos.z - camPos.z) > 6.5f) continue;
+                    if (camPos.y < vv.pos.y + 2.15f)
+                        pushCamOutOfSphere({ vv.pos.x, vv.pos.y + 1.05f, vv.pos.z }, std::max(vv.halfW, vv.halfL * 0.65f) + 0.55f);
+                }
+            }
             float camGroundY = physics::GetTerrainHeight(camPos.x, camPos.z);
             if (camPos.y < camGroundY + 0.72f) camPos.y = camGroundY + 0.72f;
             float midX = 0.5f * (m_smoothTarget[pi].x + camPos.x);

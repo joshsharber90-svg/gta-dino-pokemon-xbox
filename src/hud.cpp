@@ -437,15 +437,50 @@ void HudRenderer::DrawCutsceneOverlay(const ViewportRect& vp, const PlayerState&
     DrawText(bx + 118.0f, by + 2.0f, sc * 0.72f, "SKIP", { 0.98f, 0.86f, 0.86f, 1.0f });
 }
 
+static std::string FormatIntWithCommas(int value)
+{
+    bool neg = value < 0;
+    std::string s = std::to_string(neg ? -static_cast<long long>(value) : static_cast<long long>(value));
+    std::string out;
+    int len = static_cast<int>(s.size());
+    for (int i = 0; i < len; ++i)
+    {
+        if (i > 0 && ((len - i) % 3) == 0) out.push_back(',');
+        out.push_back(s[i]);
+    }
+    return neg ? ("-" + out) : out;
+}
+
 void HudRenderer::DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, const PlayerState& p)
 {
     float mapSize = std::clamp(std::min(vp.w, vp.h) * 0.22f, 110.0f, 190.0f);
     float mx = vp.x + vp.w - mapSize - 16.0f;
     float my = vp.y + (p.wantedStars > 0 ? 64.0f : 16.0f);
 
-    // Real Oklahoma City Vector Mini-Map (aligned 1:1 with [-1150..+1150] x [-1450..+720] roadmap!)
+    // Real Oklahoma City Vector Mini-Map (aligned 1:1 with uncompressed OKC world bounds!)
     DrawRect(mx - 3, my - 3, mapSize + 6, mapSize + 6, { 0.06f, 0.09f, 0.14f, 0.94f });
     DrawRect(mx, my, mapSize, mapSize, { 0.12f, 0.18f, 0.16f, 0.92f });
+
+    // v4.3.0: Clean dedicated Arena Radar when inside the Instanced Paycom Coliseum (fixes stretched barcode glitch!)
+    if (p.inInstancedArena || p.inArenaZone || p.pos.x > 1600.0f)
+    {
+        DrawRect(mx + 6.0f, my + 6.0f, mapSize - 12.0f, mapSize - 12.0f, { 0.18f, 0.15f, 0.11f, 0.95f });
+        DrawRect(mx + 14.0f, my + 14.0f, mapSize - 28.0f, mapSize - 28.0f, { 0.34f, 0.27f, 0.18f, 0.95f });
+        // Raised Trainer Platforms (Player West & Rival East)
+        DrawRect(mx + 18.0f, my + mapSize * 0.5f - 10.0f, 14.0f, 20.0f, { 0.18f, 0.78f, 1.0f, 0.95f });
+        DrawRect(mx + mapSize - 32.0f, my + mapSize * 0.5f - 10.0f, 14.0f, 20.0f, { 1.0f, 0.36f, 0.24f, 0.95f });
+        // Center battle ring divider
+        DrawRect(mx + mapSize * 0.5f - 1.5f, my + 18.0f, 3.0f, mapSize - 36.0f, { 0.96f, 0.84f, 0.36f, 0.75f });
+        // Player blip inside arena
+        float ax = std::clamp((p.pos.x - 2000.0f) / 68.0f, -0.42f, 0.42f);
+        float az = std::clamp(p.pos.z / 68.0f, -0.42f, 0.42f);
+        float pxA = mx + mapSize * (0.5f + ax);
+        float pyA = my + mapSize * (0.5f + az);
+        DrawRect(pxA - 4.0f, pyA - 4.0f, 8.0f, 8.0f, { 1.0f, 1.0f, 1.0f, 1.0f });
+        DrawTextFitted(mx + 6.0f, my + mapSize + 5.0f, mapSize - 12.0f, 1.25f, "PAYCOM ARENA", { 1.0f, 0.90f, 0.45f, 1.0f });
+        return;
+    }
+
     const float radarSpan = 480.0f;
     float u0 = std::clamp((p.pos.x - radarSpan * 0.5f + 1150.0f) / 2300.0f, 0.0f, 1.0f);
     float u1 = std::clamp((p.pos.x + radarSpan * 0.5f + 1150.0f) / 2300.0f, 0.0f, 1.0f);
@@ -644,7 +679,7 @@ void HudRenderer::DrawMiniMap(const ViewportRect& vp, const GameplayState& gp, c
     std::snprintf(clkBuf, sizeof(clkBuf), "%d:%02d %s - %s", hr12, mn, (hr24 < 12 ? "AM" : "PM"), GameplayState::GetWeatherName(gp.weather.kind));
     // Keep the clock on its own line under the minimap so it never overlaps incident text.
     float clockY = my + mapSize + (gp.incident.active ? 22.0f : 4.0f);
-    DrawRect(mx, clockY - 1.0f, mapSize, 16.0f, { 0.04f, 0.05f, 0.08f, 0.72f });
+    // v4.3.0: Boxless GTA V clock under minimap (no dark rectangle!)
     DrawText(mx + 2, clockY, 1.15f, clkBuf, { 0.98f, 0.92f, 0.62f, 0.96f });
 }
 
@@ -678,8 +713,8 @@ void HudRenderer::DrawMenuOverlay(
         DrawRect(mx - 8, my - hdrH - 6, mw + 16, mw + hdrH + 30, { 0.06f, 0.10f, 0.16f, 0.98f });
         DrawRect(mx - 8, my - hdrH - 6, mw + 16, hdrH, { 0.10f, 0.24f, 0.44f, 0.98f });
         std::string mapHdr = isFull
-            ? "OKC MAP [LS:PAN LT/RT:ZOOM A:PIN Y:PANE VIEW B/VIEW:CLOSE]"
-            : "OKC MAP [LS:PAN LT/RT:ZOOM A:PIN Y:FULL SCREEN B:CLOSE]";
+            ? "OKC 1:1 MAP  [LS:MOVE  |  A:WAYPOINT  |  X:TELEPORT  |  LT/RT:ZOOM  |  B:BACK]"
+            : "OKC 1:1 MAP  [LS:MOVE | A:WAYPOINT | X:TELEPORT | Y:FULL | B:BACK]";
         DrawText(mx + 4, my - hdrH, hdrSc, mapHdr, { 0.98f, 0.94f, 0.58f, 1 });
         if (m_mapSRV) DrawMapImageQuad(vp, mx, my, mw, mw, u0, v0, u1, v1);
         else DrawRect(mx, my, mw, mw, { 0.18f, 0.22f, 0.28f, 1.0f });
@@ -757,10 +792,15 @@ void HudRenderer::DrawMenuOverlay(
         DrawRect(pp.x + std::sin(p.yaw) * 9.0f - 3.0f, pp.y + std::cos(p.yaw) * 9.0f - 3.0f, 6, 6, { 1, 1, 1, 1 });
         DrawText(pp.x + 10, pp.y - 7, 1.4f, "P" + std::to_string(p.playerIndex + 1), pc);
 
-        // Center Map Pan Crosshair
+        // Center Map Pan Crosshair + Live Cursor District / Distance Readout
         float cx = mx + mw * 0.5f, cy = my + mw * 0.5f;
-        DrawRect(cx - 10, cy - 1, 20, 2, { 0.08f, 0.12f, 0.18f, 0.85f });
-        DrawRect(cx - 1, cy - 10, 2, 20, { 0.08f, 0.12f, 0.18f, 0.85f });
+        DrawRect(cx - 12, cy - 2, 24, 4, { 0.04f, 0.08f, 0.14f, 0.92f });
+        DrawRect(cx - 2, cy - 12, 4, 24, { 0.04f, 0.08f, 0.14f, 0.92f });
+        DrawRect(cx - 10, cy - 1, 20, 2, { 0.35f, 0.96f, 1.00f, 1.0f });
+        DrawRect(cx - 1, cy - 10, 2, 20, { 0.35f, 0.96f, 1.00f, 1.0f });
+        float cDist = std::sqrt((p.mapPanX - p.pos.x) * (p.mapPanX - p.pos.x) + (p.mapPanZ - p.pos.z) * (p.mapPanZ - p.pos.z));
+        std::string curInfo = "CURSOR: " + gp.GetOkcDistrictName(p.mapPanX, p.mapPanZ) + " (" + std::to_string(static_cast<int>(cDist)) + "M)  |  [A] SET WAYPOINT  [X] TELEPORT";
+        DrawText(mx + 6, my + mw + 4, hdrSc * 0.90f, curInfo, { 0.62f, 0.95f, 1.00f, 1.0f });
         return;
     }
 
@@ -768,7 +808,7 @@ void HudRenderer::DrawMenuOverlay(
     float ph = std::min(vp.h * 0.72f, 360.0f);
     float px = vp.x + (vp.w - pw) * 0.5f;
     float py = vp.y + (vp.h - ph) * 0.5f;
-    float sc = (vp.h < 600.0f) ? 1.5f : 2.0f;
+    float sc = (vp.h < 600.0f) ? 1.72f : 2.45f; // v4.3.0: 70-inch TV couch-readable menu scaling
 
     DrawRect(px - 1, py - 1, pw + 2, ph + 2, { 1.0f, 1.0f, 1.0f, 0.14f });
     DrawRect(px, py, pw, ph, { 0.045f, 0.06f, 0.095f, 0.80f });
@@ -1156,18 +1196,19 @@ void HudRenderer::DrawMenuOverlay(
     }
     else if (p.menu == MenuMode::Pause)
     {
-        DrawText(px + 18, y, sc * 1.08f, "PAUSE MENU (V3.1.0.0 XBOX SERIES S)", { 0.95f, 0.85f, 0.45f, 1 });
-        y += step * 1.12f;
+        DrawText(px + 18, y, sc * 1.08f, "PAUSE MENU (V4.3.0 OKC 1:1)", { 0.95f, 0.85f, 0.45f, 1 });
+        y += step * 1.08f;
         int rowOff = 0;
-        drawRow(0, y, "RESUME GAME"); y += step * 0.84f;
-        if (p.inInstancedArena) { drawRow(1, y, p.pkInBattle ? "FORFEIT / LEAVE POKEMON BATTLE (RETURN TO OKC)" : "LEAVE BATTLE ARENA (RETURN TO OKC)"); y += step * 0.84f; rowOff = 1; }
-        else if (p.inInteriorSlot >= 0) { drawRow(1, y, "LEAVE BUILDING (RETURN TO OKC)"); y += step * 0.84f; rowOff = 1; }
-        drawRow(1 + rowOff, y, "SAVE GAME NOW"); y += step * 0.84f;
-        drawRow(2 + rowOff, y, "CHECK WI-FI CONTENT UPDATES"); y += step * 0.84f;
-        drawRow(3 + rowOff, y, "DAY/NIGHT SPEED: " + std::to_string((int)daySpeed) + "X"); y += step * 0.80f;
-        drawRow(4 + rowOff, y, "SETTINGS (CAMERA & SOUND)"); y += step * 0.78f;
-        drawRow(5 + rowOff, y, "CUSTOMIZE CHARACTER (P" + std::to_string(p.playerIndex + 1) + ")"); y += step * 0.78f;
-        drawRow(6 + rowOff, y, "EXIT GAME (SAVE & QUIT)"); y += step * 0.86f;
+        drawRow(0, y, "RESUME GAME"); y += step * 0.76f;
+        if (p.inInstancedArena) { drawRow(1, y, p.pkInBattle ? "FORFEIT / LEAVE POKEMON BATTLE (RETURN TO OKC)" : "LEAVE BATTLE ARENA (RETURN TO OKC)"); y += step * 0.76f; rowOff = 1; }
+        else if (p.inInteriorSlot >= 0) { drawRow(1, y, "LEAVE BUILDING (RETURN TO OKC)"); y += step * 0.76f; rowOff = 1; }
+        drawRow(1 + rowOff, y, "OKC MAP & TELEPORT (WAYPOINT)"); y += step * 0.76f;
+        drawRow(2 + rowOff, y, "SAVE GAME NOW"); y += step * 0.76f;
+        drawRow(3 + rowOff, y, "CHECK WI-FI CONTENT UPDATES"); y += step * 0.76f;
+        drawRow(4 + rowOff, y, "DAY/NIGHT SPEED: " + std::to_string((int)daySpeed) + "X"); y += step * 0.74f;
+        drawRow(5 + rowOff, y, "SETTINGS (CAMERA & SOUND)"); y += step * 0.74f;
+        drawRow(6 + rowOff, y, "CUSTOMIZE CHARACTER (P" + std::to_string(p.playerIndex + 1) + ")"); y += step * 0.74f;
+        drawRow(7 + rowOff, y, "EXIT GAME (SAVE & QUIT)"); y += step * 0.80f;
         DrawText(px + 18, y, sc * 0.70f, "A:JUMP B:DODGE X:USE Y:RIDE LS:SPRINT LT:AIM RT:ATK", { 0.82f, 0.88f, 0.95f, 1 });
         y += step * 0.72f;
         DrawText(px + 18, y, sc * 0.70f, "DPAD-UP:INV  DPAD-DN:CARE | " + updaterStatus, { 0.65f, 0.90f, 1.0f, 1 });
@@ -1214,7 +1255,7 @@ void HudRenderer::DrawPlayerViewportHud(
     int activePlayers)
 {
     m_curRangeStart = static_cast<UINT>(m_verts.size());
-    float sc = (vp.h < 600.0f) ? 1.42f : 1.85f;
+    float sc = (vp.h < 600.0f) ? 1.65f : 2.30f; // v4.3.0: 70-inch TV couch-readable HUD scaling
     float pad = 14.0f;
 
     if (p.inCutscene)
@@ -1285,7 +1326,7 @@ void HudRenderer::DrawPlayerViewportHud(
     if (p.drivingVehicleIdx >= 0) modeTag = "DRIVING";
     else if (mounted) modeTag = "RIDING " + SafeSpecies(gp, p.dinos[p.ridingDinoIdx].speciesIdx).name;
     std::string hdrPrefix = "P" + std::to_string(p.playerIndex + 1) + " - " + modeTag;
-    std::string cashStr   = "$" + std::to_string(p.coins);
+    std::string cashStr   = "$" + FormatIntWithCommas(p.coins);
     float hdrSc = EffectiveTextScale(sc * (splitMode ? 0.66f : 0.76f));
     float hdrMaxW = panelW - 18.0f;
     float cashW = MeasureTextWidth(cashStr, hdrSc);
@@ -1342,7 +1383,7 @@ void HudRenderer::DrawPlayerViewportHud(
         float bw = std::min(vp.w * 0.56f, 380.0f);
         float bx = vp.x + (vp.w - bw) * 0.5f;
         float by = vp.y + vp.h * 0.68f;
-        DrawRect(bx - 10, by - 30, bw + 20, 86, { 0.04f, 0.07f, 0.12f, 0.92f });
+        // v4.3.0: Boxless GTA V tame bar (no dark container box)
         std::string cue = (p.tameBuckDir > 0.0f) ? "<< LEAN LEFT (LS)  [LT/A: GRIP]" : "[LT/A: GRIP]  LEAN RIGHT (LS) >>";
         DrawText(bx, by - 24, 1.45f, cue, { 1.0f, 0.90f, 0.32f, 1 });
         // Balance Track + Green Center Safe Zone ([-0.65, +0.65]) + Moving Needle
@@ -1366,7 +1407,7 @@ void HudRenderer::DrawPlayerViewportHud(
         for (int oi = 0; oi < MAX_LOCAL_PLAYERS; ++oi) if (gp.race.playerInRace[oi]) ++totalR;
         int cp = gp.race.playerCheckpoint[p.playerIndex];
         int totalCp = std::max(1, static_cast<int>(gp.race.checkpoints.size()) - 1);
-        DrawRect(rx - 6, ry - 6, 250, 68, { 0.04f, 0.08f, 0.14f, 0.88f });
+        // v4.3.0: Boxless GTA V race HUD
         DrawText(rx, ry, 1.55f, "RACE POS: " + std::to_string(rank) + " / " + std::to_string(totalR) + "   CP: " + std::to_string(std::min(cp, totalCp)) + "/" + std::to_string(totalCp), { 1.0f, 0.88f, 0.28f, 1 });
         char tbuf[32]; std::snprintf(tbuf, sizeof(tbuf), "TIME: %.1fs", gp.race.elapsed);
         DrawText(rx, ry + 24, 1.45f, tbuf, { 0.72f, 0.96f, 1.0f, 1 });
@@ -1378,7 +1419,7 @@ void HudRenderer::DrawPlayerViewportHud(
     }
     if (gp.race.finishBannerTimer > 0.0f && !gp.race.finishBanner.empty())
     {
-        DrawRect(vp.x + vp.w * 0.16f, vp.y + 48.0f, vp.w * 0.68f, 34.0f, { 0.08f, 0.24f, 0.14f, 0.94f });
+        // v4.3.0: Boxless GTA V race finish banner
         DrawText(vp.x + vp.w * 0.18f, vp.y + 56.0f, 1.6f, gp.race.finishBanner, { 1.0f, 0.94f, 0.42f, 1 });
     }
 
@@ -1450,7 +1491,7 @@ void HudRenderer::DrawPlayerViewportHud(
         float bw = std::min(vp.w * 0.45f, 360.0f);
         float bx = vp.x + (vp.w - bw) * 0.5f;
         float by = vp.y + 20.0f;
-        DrawRect(bx - 6, by - 6, bw + 12, 30, { 0.05f, 0.05f, 0.12f, 0.88f });
+        // v4.3.0: Boxless GTA V PVP arena title
         DrawText(bx, by, sc * 0.9f, "LOCAL PVP: DEFEAT THE OTHER PLAYERS", { 0.65f, 0.85f, 1.0f, 1 });
     }
     else if (p.arenaActive)
@@ -1459,7 +1500,7 @@ void HudRenderer::DrawPlayerViewportHud(
         float bx = vp.x + (vp.w - bw) * 0.5f;
         float by = vp.y + 20.0f;
         float frac = std::clamp(p.arenaNpcHp / std::max(p.arenaNpcMaxHp, 1.0f), 0.0f, 1.0f);
-        DrawRect(bx - 6, by - 6, bw + 12, 42, { 0.12f, 0.05f, 0.05f, 0.88f });
+        // v4.3.0: Boxless GTA V arena boss header
         int aliveNpcs = 0;
         for (const auto& nf : p.arenaNpcs) if (nf.hp > 0.0f) ++aliveNpcs;
         std::string arenaTitle = (p.arenaNpcs.size() > 1)
@@ -1498,8 +1539,7 @@ void HudRenderer::DrawPlayerViewportHud(
         float bw = std::min(maxW, static_cast<float>(rTxt.size()) * 6.5f * rSc + 32.0f);
         float bx = vp.x + (vp.w - bw) * 0.5f;
         float by = vp.y + vp.h * 0.42f;
-        DrawRect(bx, by, bw, 46.0f, { 0.16f, 0.03f, 0.04f, 0.86f });
-        DrawRect(bx, by, bw, 2.0f, { 0.96f, 0.28f, 0.22f, 0.95f });
+        // v4.3.0: Boxless GTA V WASTED/BUSTED banner (no rectangular box!)
         DrawText(bx + 16, by + 15, rSc, rTxt, { 1.0f, 0.90f, 0.86f, 1.0f });
     }
 
@@ -1639,7 +1679,7 @@ void HudRenderer::DrawPlayerViewportHud(
                 float ax = vp.x + 14.0f;
                 float ay = vp.y + vp.h - 62.0f;
                 bool ready = (p.fieldAbilityCooldown <= 0.05f);
-                DrawRect(ax, ay, aw, 22.0f, { 0.05f, 0.09f, 0.14f, 0.82f });
+                // v4.3.0: Boxless GTA V dino field ability text (no bottom-left dark box!)
                 DrawRect(ax, ay, 3.0f, 22.0f, ready ? XMFLOAT4{ 0.22f, 0.96f, 0.55f, 1.0f } : XMFLOAT4{ 0.95f, 0.55f, 0.18f, 1.0f });
                 DrawText(ax + 8.0f, ay + 5.0f, aSc, abTxt, ready ? XMFLOAT4{ 0.85f, 1.0f, 0.90f, 1.0f } : XMFLOAT4{ 0.95f, 0.82f, 0.65f, 1.0f });
             }
@@ -1649,18 +1689,18 @@ void HudRenderer::DrawPlayerViewportHud(
                 float fw = 220.0f * std::clamp(sc * 0.85f, 0.7f, 1.1f);
                 float fx = vp.x + (vp.w - fw) * 0.5f;
                 float fy = vp.y + vp.h - 104.0f;
-                DrawRect(fx, fy, fw, 20.0f, { 0.05f, 0.14f, 0.22f, 0.84f });
+                // v4.3.0: Boxless GTA V flight cue
                 DrawText(fx + 10.0f, fy + 4.0f, sc * 0.74f, flCue, { 0.55f, 0.95f, 1.0f, 1.0f });
             }
         }
         if (p.climbing)
         {
-            DrawRect(vp.x + vp.w * 0.5f - 110.0f, vp.y + vp.h - 80.0f, 220.0f, 24.0f, { 0.06f, 0.12f, 0.18f, 0.84f });
+            // v4.3.0: Boxless GTA V climbing cue
             DrawText(vp.x + vp.w * 0.5f - 98.0f, vp.y + vp.h - 74.0f, sc * 0.85f, "CLIMBING  [A:KICK  B:DROP]", { 0.72f, 0.96f, 1.0f, 1.0f });
         }
         else if (p.swimming)
         {
-            DrawRect(vp.x + vp.w * 0.5f - 110.0f, vp.y + vp.h - 80.0f, 220.0f, 24.0f, { 0.05f, 0.14f, 0.22f, 0.84f });
+            // v4.3.0: Boxless GTA V swimming cue
             DrawText(vp.x + vp.w * 0.5f - 96.0f, vp.y + vp.h - 74.0f, sc * 0.85f, "SWIMMING  [LS:FAST  A:CLIMB]", { 0.55f, 0.92f, 1.0f, 1.0f });
         }
         else if (p.drivingVehicleIdx >= 0 && p.drivingVehicleIdx < static_cast<int>(gp.vehicles.size()))
@@ -1674,9 +1714,7 @@ void HudRenderer::DrawPlayerViewportHud(
             float spW = 196.0f * sc, spH = 54.0f * sc;
             float spX = vp.x + vp.w - spW - 12.0f;
             float spY = vp.y + vp.h - 38.0f - spH - 6.0f;
-            DrawRect(spX - 1.0f, spY - 1.0f, spW + 2.0f, spH + 2.0f, { 1.0f, 1.0f, 1.0f, 0.18f });
-            DrawRect(spX, spY, spW, spH, { 0.04f, 0.055f, 0.09f, 0.86f });
-            DrawRect(spX, spY, 4.0f, spH, dv.slipIntensity > 0.35f ? XMFLOAT4{ 1.0f, 0.72f, 0.18f, 1.0f } : XMFLOAT4{ 0.28f, 0.84f, 1.0f, 1.0f });
+            // v4.3.0: Boxless GTA V MPH speedometer (no bottom-right black box!)
             DrawText(spX + 10.0f, spY + 8.0f * sc, sc * 0.92f, gTxt, { 0.78f, 0.88f, 0.98f, 1.0f });
             DrawText(spX + 94.0f * sc, spY + 6.0f * sc, sc * 1.25f, mTxt, { 0.98f, 0.99f, 1.0f, 1.0f });
             float rpmFrac = std::clamp((dv.engineRpm - 850.0f) / 6200.0f, 0.0f, 1.0f);
@@ -1687,7 +1725,7 @@ void HudRenderer::DrawPlayerViewportHud(
             DrawRect(barX, barY, barW * rpmFrac, barH, rpmCol);
             if (dv.slipIntensity > 0.35f)
             {
-                DrawRect(vp.x + vp.w * 0.5f - 54.0f, vp.y + vp.h - 82.0f, 108.0f, 26.0f, { 0.24f, 0.12f, 0.03f, 0.88f });
+                // v4.3.0: Boxless GTA V DRIFT text
                 DrawText(vp.x + vp.w * 0.5f - 36.0f, vp.y + vp.h - 75.0f, sc * 1.05f, "DRIFT!", { 1.0f, 0.84f, 0.24f, 1.0f });
             }
         }
@@ -1695,6 +1733,10 @@ void HudRenderer::DrawPlayerViewportHud(
 
     // Modal overlay: in multiplayer (activePlayers >= 2), WorldMap opens inside YOUR OWN split-screen pane by default!
     // Press [Y] to widen to full-screen (handled by DrawFullScreenWorldMapIfOpen).
+    // v4.3.0: Smooth GTA fade-to-black overlay during BUSTED / WASTED respawn transitions!
+    if (p.respawnFadeAlpha > 0.01f)
+        DrawRect(vp.x, vp.y, vp.w, vp.h, { 0.0f, 0.0f, 0.0f, std::clamp(p.respawnFadeAlpha, 0.0f, 1.0f) });
+
     bool deferFullWorldMap = (p.menu == MenuMode::WorldMap && (activePlayers <= 1 || p.worldMapFullScreen));
     if (p.menu != MenuMode::None && !deferFullWorldMap)
         DrawMenuOverlay(vp, gp, p, updaterStatus, daySpeed);

@@ -97,10 +97,14 @@ void AudioEngine::SynthesizeAll()
         }
     };
 
-    // Footstep: crisp low thud
-    makeBuf(SfxId::Footstep, 0.08f, [](float t, float u, auto& noise) {
-        float env = std::exp(-u * 9.0f);
-        return (std::sin(TWO_PI * (95.0f - 45.0f * u) * t) * 0.7f + noise() * 0.3f) * env * 0.55f;
+    // v4.3.0: Footstep — realistic dry shoe-on-concrete tap (crisp filtered heel scuff, ZERO tonal "doo doo doo" sine sweep!)
+    makeBuf(SfxId::Footstep, 0.055f, [lp = 0.0f](float t, float u, auto& noise) mutable {
+        float n = noise();
+        lp = lp * 0.72f + n * 0.28f;
+        float scuff = (n - lp) * std::exp(-u * 26.0f) * 0.42f;
+        float heel  = lp * std::exp(-u * 18.0f) * 0.58f;
+        float env   = std::min(1.0f, u * 18.0f) * std::exp(-u * 14.0f);
+        return (scuff + heel) * env * 0.62f;
     });
 
     // DinoRoar: layered low growl + formant sweep + breathy noise
@@ -156,7 +160,7 @@ void AudioEngine::SynthesizeAll()
     // UiClick: crisp short blip
     makeBuf(SfxId::UiClick, 0.05f, [](float t, float u, auto& /*noise*/) {
         float env = std::exp(-u * 18.0f);
-        return std::sin(TWO_PI * (640.0f + 220.0f * u) * t) * env * 0.45f;
+        return std::sin(TWO_PI * (760.0f + 240.0f * u) * t) * env * 0.62f;
     });
 
     // v3.3.0: GunPistol — crisp ballistic 9mm crack + tight low-end punch
@@ -414,8 +418,10 @@ void AudioEngine::UpdateVehicleAudio(bool active, float rpmNorm, float throttle,
         }
     }
 
-    m_engineVolSmooth += (targetEngVol - m_engineVolSmooth) * 0.22f;
-    m_screechVolSmooth += (targetScrVol - m_screechVolSmooth) * 0.28f;
+    m_engineVolSmooth += (targetEngVol - m_engineVolSmooth) * (active ? 0.22f : 0.45f);
+    m_screechVolSmooth += (targetScrVol - m_screechVolSmooth) * (active ? 0.28f : 0.50f);
+    if (!active && m_engineVolSmooth < 0.003f) m_engineVolSmooth = 0.0f;
+    if (targetScrVol <= 0.0f && m_screechVolSmooth < 0.003f) m_screechVolSmooth = 0.0f;
 
     if (m_engineVoice)
     {
@@ -434,10 +440,12 @@ void AudioEngine::UpdateAmbience(float rainIntensity, float cityActivity)
     if (!m_ready || !m_ambienceVoice) return;
     float r = std::clamp(rainIntensity, 0.0f, 1.0f);
     float c = std::clamp(cityActivity, 0.0f, 1.0f);
-    float targetVol = std::clamp(0.05f * c + 0.34f * r, 0.0f, 0.42f);
-    m_ambienceVolSmooth += (targetVol - m_ambienceVolSmooth) * 0.08f;
+    // v4.3.0: Eliminate constant muffled background drone! Only play rain loop when actually raining & unpaused.
+    float targetVol = (r > 0.05f && c > 0.01f) ? std::clamp(0.32f * r * c, 0.0f, 0.36f) : 0.0f;
+    m_ambienceVolSmooth += (targetVol - m_ambienceVolSmooth) * 0.16f;
+    if (targetVol <= 0.0f && m_ambienceVolSmooth < 0.002f) m_ambienceVolSmooth = 0.0f;
     m_ambienceVoice->SetVolume(m_ambienceVolSmooth);
-    m_ambienceVoice->SetFrequencyRatio(0.94f + 0.12f * r);
+    m_ambienceVoice->SetFrequencyRatio(0.96f + 0.10f * r);
 }
 
 void AudioEngine::UpdatePoliceSiren(bool activePursuit, float nearestDistMeters, bool urgentYelp, float dt, bool hardMute)

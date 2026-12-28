@@ -137,6 +137,7 @@ public:
     ) const;
 
     float GetMinY() const { return m_minY; }
+    void  SetAutoGround(bool enable) { m_autoGround = enable; }
     float GetHeight() const { return m_maxY - m_minY; }
     float GetRadius() const { return m_radius; }
     XMFLOAT3 GetDriverDoorPivot() const { return m_vehPivots[5]; }
@@ -214,6 +215,7 @@ private:
     uint32_t m_transparentBatchCount = 0;
 
     float m_minY = 0.0f;
+    bool  m_autoGround = true; // v4.3.0: auto-ground every model's lowest vertex to local y = 0.000!
     float m_maxY = 1.0f;
     float m_radius = 1.0f;
 };

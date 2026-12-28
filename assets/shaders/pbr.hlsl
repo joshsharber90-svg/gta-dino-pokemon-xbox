@@ -83,11 +83,12 @@ void ApplySkinning(VSInput input, out float3 localPos, out float3 localNorm, out
         float4 skinnedPos = 0.0f;
         float3 skinnedN = 0.0f;
         float3 skinnedT = 0.0f;
+        float  wSum = 0.0f;
 
         [unroll]
         for (int i = 0; i < 4; ++i)
         {
-            float w = input.weights[i];
+            float w = max(input.weights[i], 0.0f);
             if (w > 0.0001f)
             {
                 uint idx = min(input.joints[i], 95u);
@@ -95,11 +96,23 @@ void ApplySkinning(VSInput input, out float3 localPos, out float3 localNorm, out
                 skinnedPos += mul(p, m) * w;
                 skinnedN   += mul(n, (float3x3)m) * w;
                 skinnedT   += mul(t, (float3x3)m) * w;
+                wSum += w;
             }
         }
-        localPos  = skinnedPos.xyz;
-        localNorm = normalize(skinnedN + 1e-5f);
-        localTan  = normalize(skinnedT + 1e-5f);
+        // v4.3.0: Normalize weight sum & guard against zero-weight vertices collapsing to origin
+        if (wSum > 0.001f)
+        {
+            float invW = 1.0f / wSum;
+            localPos  = skinnedPos.xyz * invW;
+            localNorm = normalize(skinnedN + 1e-5f);
+            localTan  = normalize(skinnedT + 1e-5f);
+        }
+        else
+        {
+            localPos  = input.pos;
+            localNorm = input.normal;
+            localTan  = input.tangent.xyz;
+        }
     }
     else
     {

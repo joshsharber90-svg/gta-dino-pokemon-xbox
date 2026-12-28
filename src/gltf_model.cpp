@@ -801,47 +801,147 @@ void GltfModel::ApplyFlyerWingPose(float flapPhase, float flapAmp, float glideBl
 void GltfModel::ApplyUpperBodyPose(const UpperBodyPose& pose)
 {
     if (!pose.active) return;
+    // Ensure node world matrices are current so we can map character-space rotations
+    // cleanly into ANY rig's exact bone-local frame (Mixamo, ReadyPlayerMe, Microsoft Rocketbox Bip01, etc.)!
+    ComputeWorldMatrices();
+
     auto toLower = [](const std::string& s) {
         std::string r = s;
         for (char& c : r) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
         return r;
     };
-    // Strip rig prefixes such as "mixamorig:" so matching is exact on the joint name.
     auto jointName = [&](const std::string& s) {
         std::string r = toLower(s);
         size_t colon = r.find_last_of(':');
         if (colon != std::string::npos) r = r.substr(colon + 1);
-        return r;
+        if (r.rfind("bip01 ", 0) == 0) r = r.substr(6);
+        std::string out;
+        out.reserve(r.size());
+        for (char c : r) if (c != ' ' && c != '_') out.push_back(c);
+        return out;
     };
     auto isZero = [](const XMFLOAT3& e) {
         return std::fabs(e.x) < 1e-5f && std::fabs(e.y) < 1e-5f && std::fabs(e.z) < 1e-5f;
     };
-    // v3.0.0 audit fix: compose an ADDITIVE local delta on top of the current bind/clip rotation
-    // (animR * delta). Zero deltas are skipped so Mixamo idle/walk/run motion stays untouched.
-    auto addDelta = [&](const char* exact1, const char* exact2, const XMFLOAT3& euler) {
-        if (isZero(euler)) return;
+
+    // v4.3.0: Rig-Independent Character-Space Quaternion Posing!
+    // In canonical glTF character space: +X = Character Left, +Y = Character Up, +Z = Character Forward.
+    // For any bone with current world rotation R_world (normalized 3x3 basis of node.worldMatrix):
+    //   A desired character-space rotation around axis_char by angle maps into bone-local space as:
+    //     axis_local = normalize(axis_char * R_world^T)   (row-vector DirectXMath convention)
+    //     q_new_local = normalize(RotAxis(axis_local, angle) * q_cur)
+    //   Proof: (u_local * R_delta) * R_world = u_local * (R_world * R_char * R_world^T) * R_world = u_world * R_char!
+    //   This guarantees 100% identical, anatomically human motion on Mixamo/RPM AND Rocketbox Bip01 (ZERO twisted arms!).
+    auto findBone = [&](const char* exact1, const char* exact2, const char* exact3) -> int {
         std::string k1 = exact1 ? toLower(exact1) : std::string();
         std::string k2 = exact2 ? toLower(exact2) : std::string();
-        for (auto& n : m_nodes)
+        std::string k3 = exact3 ? toLower(exact3) : std::string();
+        for (size_t i = 0; i < m_nodes.size(); ++i)
         {
-            std::string jn = jointName(n.name);
-            if (jn == k1 || (!k2.empty() && jn == k2))
-            {
-                XMVECTOR qCur = XMLoadFloat4(&n.animR);
-                XMVECTOR qAdd = XMQuaternionRotationRollPitchYaw(euler.x, euler.y, euler.z);
-                XMStoreFloat4(&n.animR, XMQuaternionNormalize(XMQuaternionMultiply(qAdd, qCur)));
-                break;
-            }
+            std::string jn = jointName(m_nodes[i].name);
+            if (jn == k1 || (!k2.empty() && jn == k2) || (!k3.empty() && jn == k3))
+                return static_cast<int>(i);
         }
+        return -1;
     };
-    addDelta("spine", nullptr, pose.spineEuler);
-    addDelta("spine2", "chest", pose.chestEuler);
-    addDelta("head", nullptr, pose.headEuler); // exact: never matches "HeadTop_End"
-    addDelta("rightarm", "upperarmr", pose.armREuler);
-    addDelta("rightforearm", "forearmr", pose.foreArmREuler);
-    addDelta("leftarm", "upperarml", pose.armLEuler);
-    addDelta("leftforearm", "forearml", pose.foreArmLEuler);
-    addDelta("righthand", nullptr, pose.handREuler);
+
+    auto applyCharSpaceRot = [&](int nodeIdx, XMVECTOR axisChar, float angleRad) {
+        if (nodeIdx < 0 || std::fabs(angleRad) < 1e-5f) return;
+        XMMATRIX W = XMLoadFloat4x4(&m_nodes[nodeIdx].worldMatrix);
+        // Orthonormalize 3x3 rows of W (removing any node scale)
+        XMVECTOR r0 = XMVector3Normalize(W.r[0]);
+        XMVECTOR r1 = XMVector3Normalize(W.r[1]);
+        XMVECTOR r2 = XMVector3Normalize(W.r[2]);
+        XMMATRIX Rw(r0, r1, r2, XMVectorSet(0.0f, 0.0f, 0.0f, 1.0f));
+        XMMATRIX RwT = XMMatrixTranspose(Rw);
+        XMVECTOR axisLocal = XMVector3Normalize(XMVector3TransformNormal(XMVector3Normalize(axisChar), RwT));
+        if (XMVectorGetX(XMVector3LengthSq(axisLocal)) < 1e-6f) return;
+        XMVECTOR qDelta = XMQuaternionRotationAxis(axisLocal, angleRad);
+        XMVECTOR qCur = XMLoadFloat4(&m_nodes[nodeIdx].animR);
+        XMStoreFloat4(&m_nodes[nodeIdx].animR, XMQuaternionNormalize(XMQuaternionMultiply(qDelta, qCur)));
+    };
+
+    const XMVECTOR cRight = XMVectorSet(-1.0f, 0.0f, 0.0f, 0.0f); // Pitch forward around character Right (-X)
+    const XMVECTOR cUp    = XMVectorSet( 0.0f, 1.0f, 0.0f, 0.0f); // Yaw turn around character Up (+Y)
+    const XMVECTOR cFwd   = XMVectorSet( 0.0f, 0.0f, 1.0f, 0.0f); // Roll lean around character Forward (+Z)
+
+    auto poseTorso = [&](int idx, const XMFLOAT3& e) {
+        if (idx < 0 || isZero(e)) return;
+        float pitchFwd = std::clamp(e.x, -0.58f, 0.72f);
+        float yawTurn  = std::clamp(e.y, -0.78f, 0.78f);
+        float rollLean = std::clamp(e.z, -0.45f, 0.45f);
+        applyCharSpaceRot(idx, cRight, pitchFwd);
+        applyCharSpaceRot(idx, cUp,    yawTurn);
+        applyCharSpaceRot(idx, cFwd,   rollLean);
+    };
+
+    auto poseUpperArm = [&](int idx, const XMFLOAT3& e, bool isRight) {
+        if (idx < 0 || isZero(e)) return;
+        // Strict human shoulder ROM: never pins arm behind back or clips through chest!
+        float raiseFwd  = std::clamp(e.x, -0.45f, 1.85f); // + raises arm forward/up toward +Z/+Y
+        float swingIn   = std::clamp(e.y, -0.55f, 0.85f); // + swings arm inward toward chest
+        float abductOut = std::clamp(e.z, -0.25f, 1.15f); // + raises arm outward away from torso
+        float s = isRight ? 1.0f : -1.0f;
+        // Right arm hangs down (-Y); rotating by -raiseFwd around Character Right (-X) swings -Y toward +Z (forward)!
+        applyCharSpaceRot(idx, cRight, -raiseFwd);
+        // Abduct outward: Right arm swings toward -X (negative roll around +Z); Left arm toward +X (positive roll around +Z)
+        applyCharSpaceRot(idx, cFwd,   -abductOut * s);
+        // Swing inward across chest around +Y
+        applyCharSpaceRot(idx, cUp,    -swingIn * s);
+    };
+
+    auto poseForeArm = [&](int idx, const XMFLOAT3& e, bool isRight) {
+        if (idx < 0 || isZero(e)) return;
+        // Strict human elbow hinge: ONLY bends forward/upward [0, 1.75 rad], NEVER backwards!
+        float flex = std::clamp(e.x, 0.0f, 1.75f);
+        if (flex > 1e-4f)
+            applyCharSpaceRot(idx, cRight, -flex);
+        (void)isRight;
+    };
+
+    // Apply parent-to-child and refresh world matrices between hierarchy levels so child bones
+    // always transform using their up-to-date post-parent world orientation!
+    int iSpine = findBone("spine", nullptr, nullptr);
+    int iChest = findBone("spine2", "chest", nullptr);
+    int iHead  = findBone("head", nullptr, nullptr);
+    poseTorso(iSpine, pose.spineEuler);
+    if (iSpine >= 0 && !isZero(pose.spineEuler)) ComputeWorldMatrices();
+    poseTorso(iChest, pose.chestEuler);
+    if (iChest >= 0 && !isZero(pose.chestEuler)) ComputeWorldMatrices();
+    poseTorso(iHead, pose.headEuler);
+
+    // v4.3.0: Anatomical Scapulo-Humeral Rhythm — distribute 35% of arm raise/abduction to the Clavicle
+    // (RightShoulder/LeftShoulder on Mixamo/RPM, Bip01 R/L Clavicle on Rocketbox) and 65% to UpperArm
+    // so linear-blend skinning preserves full deltoid volume with ZERO skinny-shoulder pinch!
+    int iClavR = findBone("rightshoulder", "rclavicle", "clavicler");
+    int iClavL = findBone("leftshoulder",  "lclavicle", "claviclel");
+    auto poseClavicle = [&](int idx, const XMFLOAT3& e, bool isRight) {
+        if (idx < 0 || isZero(e)) return;
+        float raiseFwd  = std::clamp(e.x, -0.45f, 1.85f) * 0.35f;
+        float abductOut = std::clamp(e.z, -0.25f, 1.15f) * 0.35f;
+        float s = isRight ? 1.0f : -1.0f;
+        applyCharSpaceRot(idx, cRight, -raiseFwd);
+        applyCharSpaceRot(idx, cFwd,   -abductOut * s);
+    };
+    poseClavicle(iClavR, pose.armREuler, true);
+    poseClavicle(iClavL, pose.armLEuler, false);
+    if ((iClavR >= 0 && !isZero(pose.armREuler)) || (iClavL >= 0 && !isZero(pose.armLEuler)))
+        ComputeWorldMatrices();
+
+    int iArmR = findBone("rightarm", "upperarmr", "rupperarm");
+    int iArmL = findBone("leftarm", "upperarml", "lupperarm");
+    XMFLOAT3 armRRem = (iClavR >= 0) ? XMFLOAT3{ pose.armREuler.x * 0.65f, pose.armREuler.y, pose.armREuler.z * 0.65f } : pose.armREuler;
+    XMFLOAT3 armLRem = (iClavL >= 0) ? XMFLOAT3{ pose.armLEuler.x * 0.65f, pose.armLEuler.y, pose.armLEuler.z * 0.65f } : pose.armLEuler;
+    poseUpperArm(iArmR, armRRem, true);
+    poseUpperArm(iArmL, armLRem, false);
+    if ((iArmR >= 0 && !isZero(pose.armREuler)) || (iArmL >= 0 && !isZero(pose.armLEuler)))
+        ComputeWorldMatrices();
+
+    int iForeR = findBone("rightforearm", "forearmr", "rforearm");
+    int iForeL = findBone("leftforearm", "forearml", "lforearm");
+    poseForeArm(iForeR, pose.foreArmREuler, true);
+    poseForeArm(iForeL, pose.foreArmLEuler, false);
+
     ComputeWorldMatrices();
 }
 
@@ -1670,9 +1770,14 @@ void GltfModel::Draw(
     uint8_t surfaceTypeOverride,
     bool allowAlphaMaskShadow) const
 {
+    // v4.3.0: Automatic foot/tire/base grounding (-m_minY) so EVERY grounded model's lowest vertex
+    // rests strictly at local y = 0.000 on terrain, roads, sidewalks, lots, overpasses, AND rooftops!
+    XMMATRIX groundedRoot = (m_autoGround && std::fabs(m_minY) > 0.0005f)
+        ? (XMMatrixTranslation(0.0f, -m_minY, 0.0f) * rootWorld)
+        : rootWorld;
     if (!m_batched)
     {
-        DrawLegacy(ctx, objectCB, boneCB, rootWorld, fallbackWhite, shadowPass, transparentPass, tintMul, appearance, surfaceTypeOverride);
+        DrawLegacy(ctx, objectCB, boneCB, groundedRoot, fallbackWhite, shadowPass, transparentPass, tintMul, appearance, surfaceTypeOverride);
         return;
     }
 
@@ -1680,7 +1785,7 @@ void GltfModel::Draw(
         UploadVehiclePalette(ctx, boneCB, 0.0f, 0.0f, 0.0f);
     else if (m_batchesUseNodePalette)
         UploadNodePalette(ctx, boneCB);
-    DrawBatchesOnly(ctx, objectCB, rootWorld, fallbackWhite, shadowPass, transparentPass, tintMul, surfaceTypeOverride, allowAlphaMaskShadow);
+    DrawBatchesOnly(ctx, objectCB, groundedRoot, fallbackWhite, shadowPass, transparentPass, tintMul, surfaceTypeOverride, allowAlphaMaskShadow);
 }
 
 void GltfModel::UploadVehiclePalette(ID3D11DeviceContext* ctx, ID3D11Buffer* boneCB, float wheelSpin, float steerAngle, float driverDoorAngle, float rearWheelSpin, float bodyRoll, float bodyPitch, float suspHeave) const

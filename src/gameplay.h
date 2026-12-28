@@ -213,6 +213,9 @@ struct Pedestrian
     float insideTimer = 0.0f;
     float attackCooldown = 0.0f;
     float hitFlashTimer = 0.0f;
+    float hitReactTimer = 0.0f; // v4.3.0: visible head-snap & torso-recoil flinch
+    float hitReactDir = 1.0f;
+    float staggerTimer = 0.0f;
     float koTimer = 0.0f;
     float velX = 0.0f;
     float velZ = 0.0f;
@@ -422,6 +425,7 @@ struct DebrisChunk
     float mass = 1.0f;
     int   bounces = 0;
     bool  isLeaf = false; // v3.4.0: green leafy foliage particles from smashed median bushes
+    bool  isBuildingCollapse = false; // v4.3.0: ONLY heavy collapsing building masonry can cause crush damage
 };
 
 struct BreakableBush
@@ -536,6 +540,9 @@ struct PoliceUnit
     float sirenPhase = 0.0f;
     float muzzleFlashTimer = 0.0f;
     float hitFlashTimer = 0.0f;
+    float hitReactTimer = 0.0f; // v4.3.0: visible hit-flinch / head-snap / stagger on ALL police officers
+    float hitReactDir = 1.0f;
+    float staggerTimer = 0.0f;
     bool  isAiming = false;
     bool  isPatrolling = false;
     float aimTimer = 0.0f;
@@ -812,6 +819,8 @@ struct PlayerState
     float timeSinceLastDamage = 99.0f;
     float respawnTimer = 0.0f;
     bool  respawnWasArena = false;
+    bool  respawnWasBusted = false;
+    float respawnFadeAlpha = 0.0f;
     std::string respawnBanner;
 
     int   level = 1;
@@ -1187,6 +1196,16 @@ public:
     static const char* GetArmorTierName(int tier) { static const char* kN[6] = { "NONE", "LEATHER", "IRON", "STEEL", "TITANIUM", "APEX GOLD" }; return kN[std::clamp(tier, 0, 5)]; }
     static const char* GetArenaDifficultyName(int diff) { static const char* kN[4] = { "ROOKIE", "PRO", "VETERAN", "APEX CHAMPION" }; return kN[std::clamp(diff, 0, 3)]; }
     static const char* GetWeatherName(WeatherKind wk) { static const char* kN[5] = { "CLEAR", "PARTLY CLOUDY", "OVERCAST", "RAIN", "STORM" }; return kN[std::clamp(static_cast<int>(wk), 0, 4)]; }
+    static std::string GetOkcDistrictName(float x, float z)
+    {
+        if (x > 160.0f && z > -240.0f && z < 240.0f) return "BRICKTOWN";
+        if (z < -260.0f && std::fabs(x) < 340.0f)    return "MIDTOWN / AUTO ALLEY";
+        if (z > 240.0f && z < 650.0f && std::fabs(x) < 360.0f) return "SCISSORTAIL / I-40 CORRIDOR";
+        if (z >= 650.0f)                              return "SOUTH OKC / SE 83RD";
+        if (std::fabs(x) <= 220.0f && std::fabs(z) <= 240.0f)  return "DOWNTOWN OKC";
+        if (x < -260.0f)                              return "WEST OKC / WHEELER";
+        return "OKLAHOMA CITY";
+    }
     static int GetArenaRewardCoins(int diff) { static const int kC[4] = { 150, 350, 750, 1600 }; return kC[std::clamp(diff, 0, 3)]; }
     static int GetArenaRewardXp(int diff)    { static const int kX[4] = {  60, 120, 220,  400 }; return kX[std::clamp(diff, 0, 3)]; }
     bool IsSpeciesCarnivore(int speciesIdx) const

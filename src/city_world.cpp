@@ -316,7 +316,7 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
     // 1. DEVON ENERGY CENTER (-412.5, -457.5): Real-world ~248m OKC landmark skyscraper (landable roof!)
     {
         float x = gp.devonTowerPos.x, z = gp.devonTowerPos.z;
-        AddLandBox(StaticMatBucket::Concrete,   { x, 0.30f, z },  { 68.0f, 0.6f, 68.0f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { x, 0.03f, z },  { 68.0f, 0.06f, 68.0f }, false);
         AddLandBox(StaticMatBucket::Concrete,   { x, 9.0f, z },   { 52.0f, 18.0f, 46.0f }, true);
         AddLandBox(StaticMatBucket::Glass,      { x, 62.0f, z },  { 42.0f, 88.0f, 36.0f }, true);
         AddLandBox(StaticMatBucket::Glass,      { x, 140.0f, z }, { 34.0f, 70.0f, 29.0f }, true);
@@ -362,7 +362,7 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
         AddLandBox(StaticMatBucket::GoldAccent, { x + 16.0f, 7.5f, z - 14.0f }, { 24.0f, 0.7f, 15.0f }, false);
         // Grounded Scissortail park promenade plaza (no floating glowing sky blocks!)
         float bx = x, bz = 195.0f;
-        AddLandBox(StaticMatBucket::Concrete,   { bx, 0.25f, bz }, { 14.0f, 0.5f, 44.0f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { bx, 0.03f, bz }, { 14.0f, 0.06f, 44.0f }, false);
         AddLandBox(StaticMatBucket::PaintWhite, { bx - 6.2f, 3.2f, bz }, { 0.7f, 6.4f, 0.7f }, false);
         AddLandBox(StaticMatBucket::PaintWhite, { bx + 6.2f, 3.2f, bz }, { 0.7f, 6.4f, 0.7f }, false);
         AddLandBox(StaticMatBucket::PaintWhite, { bx, 6.5f, bz }, { 13.4f, 0.6f, 1.0f }, false);
@@ -372,8 +372,8 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
     {
         float x = gp.bricktownPos.x, z = gp.bricktownPos.z;
         AddLandBox(StaticMatBucket::Water,      { x, 0.06f, z }, { 16.0f, 0.12f, 210.0f }, false);
-        AddLandBox(StaticMatBucket::Concrete,   { x - 11.0f, 0.35f, z }, { 6.0f, 0.7f, 212.0f }, false);
-        AddLandBox(StaticMatBucket::Concrete,   { x + 11.0f, 0.35f, z }, { 6.0f, 0.7f, 212.0f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { x - 11.0f, 0.04f, z }, { 6.0f, 0.08f, 212.0f }, false);
+        AddLandBox(StaticMatBucket::Concrete,   { x + 11.0f, 0.04f, z }, { 6.0f, 0.08f, 212.0f }, false);
         for (float bz : { z - 58.0f, z, z + 58.0f })
         {
             AddLandBox(StaticMatBucket::Brick,      { x, 1.2f, bz }, { 26.0f, 0.7f, 7.5f }, false);
@@ -582,7 +582,7 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
             AddBatchedBox(buckets, StaticMatBucket::Concrete, { px, pgy + 3.2f, i40Z - 7.5f }, { 1.8f, 6.8f, 1.8f }, true);
             AddBatchedBox(buckets, StaticMatBucket::Concrete, { px, pgy + 3.2f, i40Z + 7.5f }, { 1.8f, 6.8f, 1.8f }, true);
         }
-        static const float kExitX[4] = { -360.0f, -180.0f, 0.0f, 180.0f };
+        static const float (&kExitX)[4] = physics::kI40RampX; // v4.3.0: 1:1 OKC N-S streets (-540.6, -270.3, 0.0, 269.1)
         for (float ex : kExitX)
         {
             float gy = physics::GetTerrainHeight(ex, i40Z + 35.0f);
@@ -774,6 +774,16 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
                     if (physics::Dist2D({ bx, 0, bz }, gp.wdShopPos) < 34.0f) continue;
                     if (physics::Dist2D({ bx, 0, bz }, gp.devonTowerPos) < 48.0f) continue;
                     if (physics::Dist2D({ bx, 0, bz }, { 0.0f, 0.0f, -204.0f }) < 34.0f) continue;
+                    // v4.3.0: Enforce citywide >= 4.5m building-to-road setback against all 1:1 uncompressed OKC streets!
+                    static const float kOkcRoads1to1[15] = { -982.2f,-810.8f,-675.6f,-540.6f,-406.5f,-270.3f,-136.2f,0.0f,134.1f,269.1f,404.3f,539.4f,673.5f,809.7f,980.0f };
+                    constexpr float kMinWallFromRoadCenter = 17.5f; // 13.0m road half-width + 4.5m sidewalk/curb setback
+                    bool roadIntrusion = false;
+                    for (float rc : kOkcRoads1to1)
+                    {
+                        if ((bx - bw * 0.5f) < (rc + kMinWallFromRoadCenter) && (bx + bw * 0.5f) > (rc - kMinWallFromRoadCenter)) { roadIntrusion = true; break; }
+                        if ((bz - bd * 0.5f) < (rc + kMinWallFromRoadCenter) && (bz + bd * 0.5f) > (rc - kMinWallFromRoadCenter)) { roadIntrusion = true; break; }
+                    }
+                    if (roadIntrusion) continue;
 
                     std::string matStr  = bv.Get("mat").AsString("concrete");
                     std::string roofStr = bv.Get("roof").AsString("flat");
@@ -1065,22 +1075,58 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
     }
 
 
-    // Crisp tiled roads, raised curbs, sidewalks, and forward-readable painted street names.
+    // v4.3.0: Terrain-conforming 1:1 uncompressed OKC roads, raised curbs & sidewalks!
+    // Every vertex samples physics::GetTerrainHeight(x, z) + offset so ZERO roads float above valleys,
+    // ZERO cars vanish under roads, and ZERO grass/dirt bleeds through city streets!
     {
-        const float roads[] = { -654.8f,-540.5f,-450.4f,-360.4f,-271.0f,-180.2f,-90.8f,0.0f,89.4f,179.4f,269.5f,359.6f,449.0f,539.8f,653.3f };
+        const float roads[] = { -982.2f,-810.8f,-675.6f,-540.6f,-406.5f,-270.3f,-136.2f,0.0f,134.1f,269.1f,404.3f,539.4f,673.5f,809.7f,980.0f };
         const int nRoads = 15;
+        auto addTerrainRibbon = [&](StaticMatBucket mat, bool alongZ, float fixedCoord, float width, float yOffset, float minSpan, float maxSpan, float step) {
+            auto& b = buckets[static_cast<int>(mat)];
+            float hw = width * 0.5f;
+            float uvTile = 1.0f / 8.0f;
+            for (float s = minSpan; s < maxSpan - 0.5f; s += step)
+            {
+                float s1 = std::min(s + step, maxSpan);
+                float x0L = alongZ ? (fixedCoord - hw) : s;
+                float x0R = alongZ ? (fixedCoord + hw) : s;
+                float z0L = alongZ ? s : (fixedCoord - hw);
+                float z0R = alongZ ? s : (fixedCoord + hw);
+                float x1L = alongZ ? (fixedCoord - hw) : s1;
+                float x1R = alongZ ? (fixedCoord + hw) : s1;
+                float z1L = alongZ ? s1 : (fixedCoord - hw);
+                float z1R = alongZ ? s1 : (fixedCoord + hw);
+                // Sample max of center and edge terrain height so grass ridges NEVER poke through the road!
+                float y0c = physics::GetTerrainHeight(alongZ ? fixedCoord : s,  alongZ ? s  : fixedCoord);
+                float y1c = physics::GetTerrainHeight(alongZ ? fixedCoord : s1, alongZ ? s1 : fixedCoord);
+                float y0L = std::max(physics::GetTerrainHeight(x0L, z0L), y0c) + yOffset;
+                float y0R = std::max(physics::GetTerrainHeight(x0R, z0R), y0c) + yOffset;
+                float y1L = std::max(physics::GetTerrainHeight(x1L, z1L), y1c) + yOffset;
+                float y1R = std::max(physics::GetTerrainHeight(x1R, z1R), y1c) + yOffset;
+                uint32_t base = static_cast<uint32_t>(b.verts.size());
+                XMFLOAT3 pts[4] = { { x0L, y0L, z0L }, { x0R, y0R, z0R }, { x1R, y1R, z1R }, { x1L, y1L, z1L } };
+                XMFLOAT2 uvs[4] = { { 0.0f, s * uvTile }, { width * uvTile, s * uvTile }, { width * uvTile, s1 * uvTile }, { 0.0f, s1 * uvTile } };
+                for (int k = 0; k < 4; ++k)
+                {
+                    PbrVertex v = {};
+                    v.pos = pts[k]; v.normal = { 0.0f, 1.0f, 0.0f }; v.uv = uvs[k]; v.tangent = { 1.0f, 0.0f, 0.0f, 1.0f };
+                    b.verts.push_back(v);
+                }
+                b.indices.push_back(base + 0); b.indices.push_back(base + 2); b.indices.push_back(base + 1);
+                b.indices.push_back(base + 0); b.indices.push_back(base + 3); b.indices.push_back(base + 2);
+            }
+        };
         for (int i = 0; i < nRoads; ++i)
         {
             float a = roads[i];
-            float gy = 0.0f;
-            AddBatchedBox(buckets, StaticMatBucket::Asphalt, { a, gy + 0.03f, 0.0f }, { 26.0f, 0.06f, 2100.0f }, false);
-            AddBatchedBox(buckets, StaticMatBucket::Asphalt, { 0.0f, gy + 0.035f, a }, { 2100.0f, 0.06f, 26.0f }, false);
+            addTerrainRibbon(StaticMatBucket::Asphalt, true,  a, 26.0f, physics::kRoadSurfaceLift - 0.005f, -1120.0f, 1120.0f, 20.0f);
+            addTerrainRibbon(StaticMatBucket::Asphalt, false, a, 26.0f, physics::kRoadSurfaceLift + 0.005f, -1120.0f, 1120.0f, 20.0f);
             for (float side : { -1.0f, 1.0f })
             {
-                AddBatchedBox(buckets, StaticMatBucket::Concrete, { a + side * 15.6f, gy + 0.08f, 0.0f }, { 5.2f, 0.16f, 2100.0f }, false);
-                AddBatchedBox(buckets, StaticMatBucket::Concrete, { 0.0f, gy + 0.085f, a + side * 15.6f }, { 2100.0f, 0.16f, 5.2f }, false);
-                AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { a + side * 13.15f, gy + 0.10f, 0.0f }, { 0.35f, 0.20f, 2100.0f }, false);
-                AddBatchedBox(buckets, StaticMatBucket::ArenaStone, { 0.0f, gy + 0.105f, a + side * 13.15f }, { 2100.0f, 0.20f, 0.35f }, false);
+                addTerrainRibbon(StaticMatBucket::Concrete,   true,  a + side * 15.6f, 5.2f,  physics::kSidewalkSurfaceLift - 0.003f, -1120.0f, 1120.0f, 20.0f);
+                addTerrainRibbon(StaticMatBucket::Concrete,   false, a + side * 15.6f, 5.2f,  physics::kSidewalkSurfaceLift + 0.003f, -1120.0f, 1120.0f, 20.0f);
+                addTerrainRibbon(StaticMatBucket::ArenaStone, true,  a + side * 13.15f, 0.35f, physics::kCurbSurfaceLift - 0.002f,    -1120.0f, 1120.0f, 20.0f);
+                addTerrainRibbon(StaticMatBucket::ArenaStone, false, a + side * 13.15f, 0.35f, physics::kCurbSurfaceLift + 0.002f,    -1120.0f, 1120.0f, 20.0f);
             }
         }
         // Painted road labels, UVs oriented so text reads forward.
@@ -1376,7 +1422,7 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
                 if (distCore < 320.0f)
                 {
                     // Downtown / Bricktown / Midtown: full paved concrete block pad + asphalt parking lot with painted white stall lines!
-                    AddBatchedBox(buckets, walkMat, { cx, gy + 0.04f, cz }, { bw - 4.0f, 0.08f, bd - 4.0f }, false);
+                    AddBatchedBox(buckets, walkMat, { cx, gy + 0.095f, cz }, { bw - 4.0f, 0.08f, bd - 4.0f }, false);
                     if (((ix + iz) & 1) == 0 && bw > 44.0f && bd > 44.0f)
                     {
                         float lotW = bw * 0.42f;
@@ -1784,6 +1830,7 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
 
     m_eggModel.Load(device, ctx, resolver.Resolve("models/dino_egg.glb"));
     m_saddleModel.Load(device, ctx, resolver.Resolve("models/saddle.glb"));
+    m_saddleModel.SetAutoGround(false);
     // v4.2.0 fitted battle armor shells (surface-fitted per dinosaur model, tiers 1..3)
     {
         static const char* kArmorModels[12] = { "brachiosaurus", "trex", "triceratops", "velociraptor", "stegosaurus", "pteranodon",
@@ -1794,6 +1841,7 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
                 std::string key = std::string(mn) + "_t" + std::to_string(t);
                 auto mdl = std::make_unique<GltfModel>();
                 mdl->Load(device, ctx, resolver.Resolve("models/dino_armor_" + key + ".glb"));
+                mdl->SetAutoGround(false);
                 m_dinoArmorModels[key] = std::move(mdl);
             }
     }
@@ -1802,6 +1850,7 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
     m_gunModels[2].Load(device, ctx, resolver.Resolve("models/gun_assault_rifle.glb"));
     m_gunModels[3].Load(device, ctx, resolver.Resolve("models/gun_sniper_rifle.glb"));
     m_gunModels[4].Load(device, ctx, resolver.Resolve("models/gun_rocket_launcher.glb"));
+    for (int gi = 0; gi < 5; ++gi) m_gunModels[gi].SetAutoGround(false);
     // v2.5: Load all 6 distinct sculpted modern 3D .glb vehicle classes (ZERO blocky cars!)
     m_carModels[0].LoadVehicle(device, ctx, resolver.Resolve("models/car_sedan.glb"));
     m_carModels[1].LoadVehicle(device, ctx, resolver.Resolve("models/car_pickup.glb"));
@@ -1912,7 +1961,7 @@ bool CityWorld::Init(ID3D11Device* device, ID3D11DeviceContext* ctx, const Asset
         float t = static_cast<float>((i * 53 + 17) % 100) / 100.0f;
         float sx = ped.waypoints[prevWp].x + (ped.waypoints[ped.nextWp].x - ped.waypoints[prevWp].x) * t;
         float sz = ped.waypoints[prevWp].y + (ped.waypoints[ped.nextWp].y - ped.waypoints[prevWp].y) * t;
-        ped.pos = { sx, 0.14f, sz };
+        ped.pos = { sx, physics::GetSurfaceHeight(sx, sz, 0.0f), sz };
         ped.speed = 1.65f + static_cast<float>(i % 5) * 0.25f;
         ped.animTime = static_cast<float>(i) * 0.6f;
         ped.tint = pedTints[i % 10];
@@ -2789,6 +2838,19 @@ void CityWorld::Draw(
                     np.foreArmREuler = { 0.65f * env, 0.0f, 0.0f };
                     np.armLEuler = { 0.30f * env + 0.15f * std::cos((gp.lastTimeOfDay * 3600.0f) * 4.2f + seed) * env, 0.0f, -0.12f * env };
                 }
+                // v4.3.0: Unmistakable visible hit-flinch / head-snap / torso-recoil on ALL pedestrians!
+                if (ped.hitReactTimer > 0.0f)
+                {
+                    float fl = std::sin(std::clamp(ped.hitReactTimer / 0.45f, 0.0f, 1.0f) * 3.14159f);
+                    float d = ped.hitReactDir;
+                    np.spineEuler = { -0.04f * fl, 0.20f * d * fl, -0.08f * d * fl }; // keep hips/legs upright & planted!
+                    np.chestEuler = { -0.22f * fl, 0.34f * d * fl, -0.14f * d * fl }; // crisp ~12.5 deg upper-chest recoil
+                    np.headEuler  = { -0.34f * fl, 0.48f * d * fl,  0.18f * d * fl }; // sharp head snap
+                    np.armREuler  = { 0.78f * fl,  0.14f * fl, 0.30f * fl };
+                    np.armLEuler  = { 0.78f * fl,  0.14f * fl, 0.30f * fl };
+                    np.foreArmREuler = { 1.15f * fl, 0.0f, 0.0f };
+                    np.foreArmLEuler = { 1.15f * fl, 0.0f, 0.0f };
+                }
                 pedModel.ApplyUpperBodyPose(np);
             }
             float fallP = (ped.state == PedState::KnockedOut) ? 1.52f : ((ped.state == PedState::KnockedDown) ? ped.knockPitch : 0.0f);
@@ -2963,6 +3025,30 @@ void CityWorld::Draw(
                     int oAnim = useOfficer ? (m_citizenRun[5] >= 0 ? m_citizenRun[5] : m_citizenWalk[5])
                                            : (m_playerRun >= 0 ? m_playerRun : (m_playerWalk >= 0 ? m_playerWalk : 0));
                     officerModel.UpdateAnimation(oAnim >= 0 ? oAnim : 0, pu.animTime);
+                    // v4.3.0: Visible hit-flinch / head-snap / stagger reaction on ALL police officers!
+                    if (pu.hitReactTimer > 0.0f || pu.staggerTimer > 0.0f)
+                    {
+                        float fl = std::sin(std::clamp(std::max(pu.hitReactTimer, pu.staggerTimer * 0.7f) / 0.45f, 0.0f, 1.0f) * 3.14159f);
+                        float d = pu.hitReactDir;
+                        UpperBodyPose op; op.active = true;
+                        op.spineEuler    = { -0.04f * fl, 0.22f * d * fl, -0.08f * d * fl }; // keep hips/legs upright & planted!
+                        op.chestEuler    = { -0.24f * fl, 0.36f * d * fl, -0.14f * d * fl }; // crisp ~14 deg upper-chest recoil
+                        op.headEuler     = { -0.36f * fl, 0.50f * d * fl,  0.18f * d * fl }; // sharp head snap
+                        op.armREuler     = { 0.82f * fl,  0.14f * fl, 0.32f * fl };
+                        op.armLEuler     = { 0.82f * fl,  0.14f * fl, 0.32f * fl };
+                        op.foreArmREuler = { 1.18f * fl, 0.0f, 0.0f };
+                        op.foreArmLEuler = { 1.18f * fl, 0.0f, 0.0f };
+                        officerModel.ApplyUpperBodyPose(op);
+                    }
+                    else if (pu.isAiming)
+                    {
+                        UpperBodyPose op; op.active = true;
+                        op.armREuler = { 1.25f, 0.12f, 0.06f };
+                        op.foreArmREuler = { 0.18f, 0.0f, 0.0f };
+                        op.armLEuler = { 1.15f, 0.25f, 0.04f };
+                        op.foreArmLEuler = { 0.35f, 0.0f, 0.0f };
+                        officerModel.ApplyUpperBodyPose(op);
+                    }
                     XMMATRIX ow = XMMatrixRotationY(pu.yaw) * XMMatrixTranslation(pu.pos.x, pu.pos.y, pu.pos.z);
                     HumanAppearance oa = MakePedAppearance(static_cast<size_t>(&pu - gp.policeUnits.data()) + 2, { 1, 1, 1, 1 });
                     oa.jacket = { 0.12f, 0.20f, 0.44f, 1.0f }; // Dark navy police uniform
@@ -3307,26 +3393,28 @@ void CityWorld::Draw(
                 float t = 1.0f - std::clamp(p.swingAnimTimer / p.swingAnimDuration, 0.0f, 1.0f);
                 if (p.swingAnimKind == 1 || p.swingAnimKind == 2)
                 {
-                    // v3.0: Fluid 3-phase full-body two-handed axe/pickaxe swing (anticipation windup -> explosive torso twist & shoulder whip -> follow-through!)
-                    float wind = std::clamp(t / 0.30f, 0.0f, 1.0f);
-                    float strike = std::clamp((t - 0.30f) / 0.38f, 0.0f, 1.0f);
-                    float recov = std::clamp((t - 0.68f) / 0.32f, 0.0f, 1.0f);
-                    float sWind = wind * wind * (3.0f - 2.0f * wind);
-                    float sStrk = strike * strike * (3.0f - 2.0f * strike);
-                    float sRecv = recov * recov * (3.0f - 2.0f * recov);
-                    float spinePitch = -0.22f * sWind + 0.48f * sStrk - 0.26f * sRecv;
-                    float spineYaw   = -0.42f * sWind + 0.94f * sStrk - 0.52f * sRecv;
-                    float armPitch   = 0.35f + 2.25f * sWind - 2.45f * sStrk + 0.25f * sRecv;
-                    float elbowBend  = 1.15f * sWind - 0.42f * sStrk + 0.38f * sRecv;
-                    float wristSnap  = -0.35f * sWind + 0.85f * sStrk - 0.25f * sRecv;
-                    ubp.spineEuler    = { spinePitch * 0.45f, spineYaw * 0.42f, -0.08f * sWind + 0.14f * sStrk };
-                    ubp.chestEuler    = { spinePitch * 0.55f, spineYaw * 0.58f, -0.06f * sWind + 0.10f * sStrk };
-                    ubp.headEuler     = { -spinePitch * 0.35f, -spineYaw * 0.35f, 0.0f };
-                    ubp.armREuler     = { armPitch, -0.32f + 0.55f * sStrk, 0.28f * sWind - 0.18f * sStrk };
-                    ubp.foreArmREuler = { std::max(0.25f, elbowBend), 0.0f, wristSnap * 0.35f };
-                    ubp.handREuler = { wristSnap, 0.15f * sStrk, -0.22f * sWind + 0.40f * sStrk };
-                    ubp.armLEuler     = { armPitch * 0.92f, 0.46f + 0.32f * sStrk, -0.22f * sWind + 0.15f * sStrk };
-                    ubp.foreArmLEuler = { std::max(0.22f, elbowBend + 0.18f), 0.0f, 0.0f };
+                    // v4.3.0: Anatomically natural 3-phase axe/pickaxe chop (clean overhead-front windup -> forward chop -> balanced recovery; zero elbow hyperextension or torso clipping!)
+                    float wind   = std::clamp(t / 0.32f, 0.0f, 1.0f);
+                    float strike = std::clamp((t - 0.32f) / 0.36f, 0.0f, 1.0f);
+                    float recov  = std::clamp((t - 0.68f) / 0.32f, 0.0f, 1.0f);
+                    float sWind  = wind * wind * (3.0f - 2.0f * wind);
+                    float sStrk  = strike * strike * (3.0f - 2.0f * strike);
+                    float sRecv  = recov * recov * (3.0f - 2.0f * recov);
+                    float spinePitch = -0.14f * sWind + 0.32f * sStrk - 0.18f * sRecv;
+                    float spineYaw   = -0.26f * sWind + 0.56f * sStrk - 0.30f * sRecv;
+                    // Canonical forward arm raise strictly in [0.25 .. 1.65 rad], arms held cleanly in front of chest
+                    float armFwdR    = 0.35f + 1.25f * sWind - 1.30f * sStrk + 0.18f * sRecv;
+                    float armFwdL    = 0.32f + 1.15f * sWind - 1.18f * sStrk + 0.16f * sRecv;
+                    float elbowFlex  = std::clamp(0.45f + 0.65f * sWind - 0.42f * sStrk + 0.22f * sRecv, 0.22f, 1.25f);
+                    float wristSnap  = -0.22f * sWind + 0.48f * sStrk - 0.26f * sRecv;
+                    ubp.spineEuler    = { spinePitch * 0.45f, spineYaw * 0.45f, 0.0f };
+                    ubp.chestEuler    = { spinePitch * 0.55f, spineYaw * 0.55f, 0.0f };
+                    ubp.headEuler     = { -spinePitch * 0.30f, -spineYaw * 0.35f, 0.0f };
+                    ubp.armREuler     = { armFwdR, 0.18f * sWind + 0.26f * sStrk, 0.24f * sWind + 0.12f * (1.0f - sStrk) };
+                    ubp.foreArmREuler = { elbowFlex, 0.0f, 0.0f };
+                    ubp.handREuler    = { wristSnap, 0.0f, 0.0f };
+                    ubp.armLEuler     = { armFwdL, 0.28f * sWind + 0.22f * sStrk, 0.18f * sWind + 0.10f * (1.0f - sStrk) };
+                    ubp.foreArmLEuler = { std::clamp(elbowFlex + 0.12f, 0.25f, 1.35f), 0.0f, 0.0f };
                 }
                 else if (p.swingAnimKind == 3)
                 {
@@ -3782,14 +3870,14 @@ void CityWorld::Draw(
                 const auto& p = gp.players[pi];
                 if (p.drivingVehicleIdx >= 0 || p.isFlying) continue;
                 float gy = physics::GetSurfaceHeight(p.pos.x, p.pos.z, p.pos.y);
-                XMMATRIX shW = XMMatrixScaling(1.25f, 1.25f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixTranslation(p.pos.x, gy + 0.04f, p.pos.z);
+                XMMATRIX shW = XMMatrixScaling(1.25f, 1.25f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixTranslation(p.pos.x, gy + 0.095f, p.pos.z);
                 DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.58f });
             }
             for (const auto& wd : gp.wildDinos)
             {
                 if (wd.tamed || wd.hp <= 0.0f) continue;
                 float gy = physics::GetSurfaceHeight(wd.pos.x, wd.pos.z, wd.pos.y);
-                XMMATRIX shW = XMMatrixScaling(3.2f, 4.4f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixRotationY(wd.yaw) * XMMatrixTranslation(wd.pos.x, gy + 0.04f, wd.pos.z);
+                XMMATRIX shW = XMMatrixScaling(3.2f, 4.4f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixRotationY(wd.yaw) * XMMatrixTranslation(wd.pos.x, gy + 0.095f, wd.pos.z);
                 DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.62f });
             }
             for (int pi = 0; pi < activePlayers; ++pi)
@@ -3803,7 +3891,7 @@ void CityWorld::Draw(
                     if (isRiddenFlyer) continue;
                     float gy = physics::GetSurfaceHeight(od.pos.x, od.pos.z, od.pos.y);
                     float stageScale = 0.72f + 0.24f * static_cast<float>(std::clamp(od.stage, 0, 3));
-                    XMMATRIX shW = XMMatrixScaling(2.6f * stageScale, 3.6f * stageScale, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixRotationY(od.yaw) * XMMatrixTranslation(od.pos.x, gy + 0.04f, od.pos.z);
+                    XMMATRIX shW = XMMatrixScaling(2.6f * stageScale, 3.6f * stageScale, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixRotationY(od.yaw) * XMMatrixTranslation(od.pos.x, gy + 0.095f, od.pos.z);
                     DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.60f });
                 }
             }
@@ -3814,8 +3902,25 @@ void CityWorld::Draw(
                 // player (4P split-screen GPU budget) without dropping shadows near other players.
                 if (!IsInViewCone(cc, ped.pos, splitN >= 2 ? 48.0f : 65.0f, 10.0f)) continue;
                 float gy = physics::GetSurfaceHeight(ped.pos.x, ped.pos.z, ped.pos.y);
-                XMMATRIX shW = XMMatrixScaling(1.15f, 1.15f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixTranslation(ped.pos.x, gy + 0.04f, ped.pos.z);
+                XMMATRIX shW = XMMatrixScaling(1.15f, 1.15f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixTranslation(ped.pos.x, gy + 0.095f, ped.pos.z);
                 DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.52f });
+            }
+            // v4.3.0: Ground contact shadows under ALL vehicles & police units!
+            for (const auto& v : gp.vehicles)
+            {
+                if (!IsInViewCone(cc, v.pos, splitN >= 2 ? 75.0f : 115.0f, 12.0f)) continue;
+                float gy = physics::GetSurfaceHeight(v.pos.x, v.pos.z, v.pos.y);
+                XMMATRIX shW = XMMatrixScaling(v.halfW * 2.55f, v.halfL * 2.45f, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixRotationY(v.yaw) * XMMatrixTranslation(v.pos.x, gy + 0.095f, v.pos.z);
+                DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, 0.68f });
+            }
+            for (const auto& pu : gp.policeUnits)
+            {
+                if (!IsInViewCone(cc, pu.pos, splitN >= 2 ? 65.0f : 95.0f, 10.0f)) continue;
+                float gy = physics::GetSurfaceHeight(pu.pos.x, pu.pos.z, pu.pos.y);
+                float sx = pu.isCruiser ? 2.5f : 1.15f;
+                float sz = pu.isCruiser ? 5.2f : 1.15f;
+                XMMATRIX shW = XMMatrixScaling(sx, sz, 1.0f) * XMMatrixRotationX(1.570796f) * XMMatrixRotationY(pu.yaw) * XMMatrixTranslation(pu.pos.x, gy + 0.095f, pu.pos.z);
+                DrawTexturedQuad(ctx, objectCB, m_contactShadowSRV.Get(), fallbackWhite, shW, { 1.0f, 1.0f, 1.0f, pu.isCruiser ? 0.68f : 0.54f });
             }
         }
 
