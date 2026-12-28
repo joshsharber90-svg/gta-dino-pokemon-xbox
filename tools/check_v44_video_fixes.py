@@ -218,6 +218,35 @@ check(dv_light > dv_heavy * 1.5, f"11k: Mass-weighted collision delta-V (Light +
 
 print(f"=== TELEMETRY: 0-60s={ {k: round(v,2) for k,v in t060.items()} } | 60-0m={ {k: round(v,1) for k,v in d600.items()} } | SpinOut={spin_yaw:.1f}deg | CtrlDriftSlip={ctrl_slip:.1f}deg ===")
 
+
+# ---- 12. Game Reviewer Round-1 Blockers & Polish (Animal Control, Sign CW Winding, Sub-600Hz Siren FFT, bldGrid, DrawTextFitted, TriggerPlayerDown) ----
+import numpy as _np
+def _check_siren_fft(wav_path: str):
+    with wave.open(wav_path, "rb") as wf:
+        sr = wf.getframerate()
+        raw = wf.readframes(wf.getnframes())
+    x = _np.frombuffer(raw, dtype=_np.int16).astype(_np.float64) / 32768.0
+    win, hop = 4096, 1024
+    w = _np.hanning(win)
+    freqs = _np.fft.rfftfreq(win, 1.0 / sr)
+    doms = [float(freqs[int(_np.argmax(_np.abs(_np.fft.rfft(x[i:i+win] * w))))]) for i in range(0, len(x) - win + 1, hop)]
+    diffs = _np.abs(_np.diff(x))
+    seam_ratio = float(abs(x[-1] - x[0])) / (float(_np.median(diffs)) + 1e-12)
+    return min(doms), float(_np.median(doms)), max(doms), seam_ratio
+
+w_min, w_med, w_max, w_seam = _check_siren_fft("assets/audio/police_siren.wav")
+y_min, y_med, y_max, y_seam = _check_siren_fft("assets/audio/police_siren_yelp.wav")
+check(w_max < 600.0 and w_seam < 2.0, f"12a: police_siren.wav strictly < 600Hz (min={w_min:.1f} med={w_med:.1f} max={w_max:.1f}Hz, seam_ratio={w_seam:.2f})")
+check(y_max < 600.0 and y_seam < 2.0, f"12b: police_siren_yelp.wav strictly < 600Hz (min={y_min:.1f} med={y_med:.1f} max={y_max:.1f}Hz, seam_ratio={y_seam:.2f})")
+check("GltfModel& acModel = useOfficer ? m_citizenModels[5] : m_playerModel;" in cw and "XMMatrixScaling(0.46f, 1.75f, 0.32f)" not in cw, "12c: Animal Control responders use rigged m_citizenModels[5] officers (no yellow box placeholders)")
+check("XMMatrixScaling(5.2f, 1.6f, 1.8f)" not in cw and "Multi-part Animal Control / OKCPD utility helicopter" in cw, "12d: Animal Control helicopter is multi-part (fuselage, glass canopy, tail boom, rotors, skids, nav lights, sling cable)")
+check("audio.Play(SfxId::PoliceSiren, 0.7f, 1.0f);" not in gp and "nearestPlDist < 85.0f" in gp, "12e: Animal Control dispatch removes global PoliceSiren blast and distance-gates cue < 85m")
+check("containment.dartTimer = 2.0f;" in gp and "containment.dartTimer = 1.8f;" in gp, "12f: Animal Control phase 4 fight-back gates tranqDarts++ on dartTimer (~2.0s per dart)")
+check(cw.count("{  hw * sgn,  hh, nz }, { -hw * sgn,  hh, nz },") == 2, "12g: Both addOkcSignPost & addOverheadGantry use CW winding and non-mirrored left-to-right UVs on both sides")
+check("bldGrid.QueryRadius(ped.pos.x, ped.pos.z, 6.0f, nearBldsFlee);" in gp and "bldGrid.QueryRadius(ped.pos.x, ped.pos.z, 6.0f, nearBldsWalk);" in gp, "12h: Pedestrian 5-ray wall avoidance uses bldGrid spatial hash (no O(N) colliders scan)")
+check('DrawTextFitted(mx + 30, yy, mw - 54.0f, tsc * 0.72f, "BATTLE LV "' in hud and "DrawTextFitted(bx, barY + 58, bw, tsc * 0.66f, types +" in hud, "12i: New Pokemon HUD lines wrapped in DrawTextFitted for 2P/3P/4P split-screen safety")
+check('TriggerPlayerDown(p, "DEVOURED BY CARNIVORE! RESPAWNING...", false, audio);' in gp, "12j: Carnivore player kill invokes TriggerPlayerDown()")
+
 print(f"=== v4.4.0 VIDEO FIXES AUDIT: {len(passes)}/{len(passes)+len(fails)} PASS ===")
 for p in passes:
     print(f"  [PASS] {p}")

@@ -1178,9 +1178,11 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
                 float nz = (side == 0) ? 0.07f : -0.07f;
                 float sgn = (side == 0) ? 1.0f : -1.0f;
                 uint32_t base = static_cast<uint32_t>(b.verts.size());
+                // v4.4.0 Blocker 2 fix: CW winding for D3D11_CULL_BACK (FrontCounterClockwise=FALSE)
+                // and outward-facing left-to-right UVs on BOTH front (side=0) and back (side=1) faces.
                 XMFLOAT3 local[4] = {
-                    { -hw * sgn,  hh, nz }, {  hw * sgn,  hh, nz },
-                    {  hw * sgn, -hh, nz }, { -hw * sgn, -hh, nz }
+                    {  hw * sgn,  hh, nz }, { -hw * sgn,  hh, nz },
+                    { -hw * sgn, -hh, nz }, {  hw * sgn, -hh, nz }
                 };
                 XMFLOAT2 uvs[4] = { {u0, v0}, {u1, v0}, {u1, v1}, {u0, v1} };
                 XMFLOAT3 wn = { -sn * sgn, 0.0f, c * sgn };
@@ -1309,9 +1311,11 @@ void CityWorld::RebuildStaticCityGeometry(ID3D11Device* device, const AssetResol
                 float nz = (side == 0) ? 0.28f : -0.28f;
                 float sgn = (side == 0) ? 1.0f : -1.0f;
                 uint32_t base = static_cast<uint32_t>(b.verts.size());
+                // v4.4.0 Blocker 2 fix: CW winding for D3D11_CULL_BACK (FrontCounterClockwise=FALSE)
+                // and outward-facing left-to-right UVs on BOTH front (side=0) and back (side=1) faces.
                 XMFLOAT3 local[4] = {
-                    { -hw * sgn,  hh, nz }, {  hw * sgn,  hh, nz },
-                    {  hw * sgn, -hh, nz }, { -hw * sgn, -hh, nz }
+                    {  hw * sgn,  hh, nz }, { -hw * sgn,  hh, nz },
+                    { -hw * sgn, -hh, nz }, {  hw * sgn, -hh, nz }
                 };
                 XMFLOAT2 uvs[4] = { {u0, v0}, {u1, v0}, {u1, v1}, {u0, v1} };
                 XMFLOAT3 wn = { -sn * sgn, 0.0f, c * sgn };
@@ -2817,37 +2821,126 @@ void CityWorld::Draw(
             DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(wl.isOre ? 0.55f : 0.34f, wl.isOre ? 0.45f : 0.34f, wl.isOre ? 0.55f : 1.35f) * XMMatrixRotationY(wl.yaw) * XMMatrixTranslation(wl.pos.x, wl.pos.y, wl.pos.z), m, shadowPass);
         }
         PbrMaterial brassMat; brassMat.baseColorFactor = { 0.92f, 0.76f, 0.28f, 1.0f }; brassMat.metallicFactor = 0.85f; brassMat.roughnessFactor = 0.25f;
-        // v4.4.0 Animal Control containment: responders, tranquilizer darts, heavy metal box, helicopter airlift
+        // v4.4.0 Animal Control containment: rigged officers with tranquilizer rifles, heavy steel cage, multi-part helicopter airlift
         if (gp.containment.active)
         {
             const auto& c = gp.containment;
             float gy = physics::GetSurfaceHeight(c.pos.x, c.pos.z, c.pos.y);
-            PbrMaterial metal; metal.baseColorFactor = { 0.28f, 0.30f, 0.33f, 1.0f }; metal.metallicFactor = 0.85f; metal.roughnessFactor = 0.38f;
-            PbrMaterial dark; dark.baseColorFactor = { 0.08f, 0.09f, 0.10f, 1.0f }; dark.metallicFactor = 0.6f; dark.roughnessFactor = 0.45f;
-            PbrMaterial heli; heli.baseColorFactor = { 0.12f, 0.16f, 0.22f, 1.0f }; heli.metallicFactor = 0.4f; heli.roughnessFactor = 0.35f;
-            PbrMaterial vest; vest.baseColorFactor = { 0.85f, 0.72f, 0.18f, 1.0f }; vest.roughnessFactor = 0.7f;
+            PbrMaterial metal;     metal.baseColorFactor = { 0.28f, 0.31f, 0.35f, 1.0f }; metal.metallicFactor = 0.85f; metal.roughnessFactor = 0.36f;
+            PbrMaterial dark;      dark.baseColorFactor  = { 0.08f, 0.09f, 0.11f, 1.0f }; dark.metallicFactor  = 0.65f; dark.roughnessFactor  = 0.42f;
+            PbrMaterial heliBody;  heliBody.baseColorFactor = { 0.11f, 0.16f, 0.24f, 1.0f }; heliBody.metallicFactor = 0.55f; heliBody.roughnessFactor = 0.32f;
+            PbrMaterial heliTrim;  heliTrim.baseColorFactor = { 0.88f, 0.72f, 0.14f, 1.0f }; heliTrim.metallicFactor = 0.35f; heliTrim.roughnessFactor = 0.38f;
+            PbrMaterial glassMat;  glassMat.baseColorFactor = { 0.06f, 0.12f, 0.18f, 0.88f }; glassMat.metallicFactor = 0.90f; glassMat.roughnessFactor = 0.08f;
+            PbrMaterial redNav;    redNav.baseColorFactor   = { 1.00f, 0.15f, 0.12f, 1.0f }; redNav.emissiveBoost = 2.8f;
+            PbrMaterial greenNav;  greenNav.baseColorFactor = { 0.12f, 1.00f, 0.28f, 1.0f }; greenNav.emissiveBoost = 2.8f;
+            PbrMaterial strobeNav; strobeNav.baseColorFactor = { 1.00f, 0.98f, 0.92f, 1.0f }; strobeNav.emissiveBoost = (std::fmod(c.timer, 0.9f) < 0.14f) ? 3.5f : 0.2f;
+
+            // Rigged Animal Control / OKCPD containment officers (standing aiming tranq rifles, or downed cleanly when knocked out)
             int standing = std::max(0, c.responders - c.respondersDown);
-            for (int r = 0; r < standing; ++r)
+            const bool useOfficer = m_citizenModels[5].IsLoaded();
+            GltfModel& acModel = useOfficer ? m_citizenModels[5] : m_playerModel;
+            if (acModel.IsLoaded())
             {
-                const XMFLOAT3& rp = c.responderPos[r];
-                float ry = physics::GetSurfaceHeight(rp.x, rp.z, 0.0f);
-                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.46f, 1.75f, 0.32f) * XMMatrixTranslation(rp.x, ry + 0.88f, rp.z), vest, shadowPass);
+                for (int r = 0; r < c.responders && r < 4; ++r)
+                {
+                    const XMFLOAT3& rp = c.responderPos[r];
+                    float ry = physics::GetSurfaceHeight(rp.x, rp.z, 0.0f);
+                    float yawToDino = std::atan2(c.pos.x - rp.x, c.pos.z - rp.z);
+                    bool isDown = (r >= standing);
+                    int animIdx = useOfficer
+                        ? (isDown ? m_citizenIdle[5] : ((c.phase == 0 && m_citizenRun[5] >= 0) ? m_citizenRun[5] : m_citizenIdle[5]))
+                        : ((c.phase == 0 && m_playerRun >= 0) ? m_playerRun : (m_playerIdle >= 0 ? m_playerIdle : 0));
+                    acModel.UpdateAnimation(animIdx >= 0 ? animIdx : 0, isDown ? 0.0f : (c.timer * 1.15f + r * 0.4f));
+                    if (!isDown && c.phase >= 1)
+                    {
+                        UpperBodyPose aimPose; aimPose.active = true;
+                        aimPose.armREuler     = { 1.28f,  0.10f,  0.05f };
+                        aimPose.foreArmREuler = { 0.22f,  0.00f,  0.00f };
+                        aimPose.armLEuler     = { 1.18f,  0.28f,  0.04f };
+                        aimPose.foreArmLEuler = { 0.36f,  0.00f,  0.00f };
+                        acModel.ApplyUpperBodyPose(aimPose);
+                    }
+                    XMMATRIX rw = isDown
+                        ? (XMMatrixRotationX(1.52f) * XMMatrixRotationY(yawToDino + 0.6f) * XMMatrixTranslation(rp.x, ry + 0.24f, rp.z))
+                        : (XMMatrixRotationY(yawToDino) * XMMatrixTranslation(rp.x, ry, rp.z));
+                    HumanAppearance ha = MakePedAppearance(static_cast<size_t>(r) + 12, { 1, 1, 1, 1 });
+                    ha.jacket = { 0.14f, 0.24f, 0.42f, 1.0f };
+                    ha.pants  = { 0.10f, 0.14f, 0.24f, 1.0f };
+                    acModel.Draw(ctx, objectCB, boneCB, rw, fallbackWhite, shadowPass, transparentPass, { 1, 1, 1, 1 }, useOfficer ? nullptr : &ha);
+                    // Tranquilizer rifle held in aiming stance
+                    if (!isDown && !transparentPass && m_gunModels[1].IsLoaded())
+                    {
+                        XMMATRIX gunW = XMMatrixScaling(0.85f, 0.85f, 0.85f) * XMMatrixTranslation(0.18f, 1.34f, 0.46f) * XMMatrixRotationY(yawToDino) * XMMatrixTranslation(rp.x, ry, rp.z);
+                        m_gunModels[1].Draw(ctx, objectCB, boneCB, gunW, fallbackWhite, shadowPass, false, { 0.30f, 0.34f, 0.38f, 1.0f });
+                    }
+                }
             }
+
+            // Heavy steel containment cage (corner frame, roof/floor deck, reinforced vertical & horizontal bars)
             if (c.phase >= 2)
             {
                 float lift = (c.phase == 3) ? c.boxLift : 0.0f;
-                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(6.4f, 3.6f, 3.4f) * XMMatrixTranslation(c.pos.x, gy + 1.8f + lift, c.pos.z), metal, shadowPass);
+                float cy = gy + lift;
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(6.4f, 0.22f, 3.4f) * XMMatrixTranslation(c.pos.x, cy + 0.11f, c.pos.z), metal, shadowPass);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(6.4f, 0.22f, 3.4f) * XMMatrixTranslation(c.pos.x, cy + 3.49f, c.pos.z), metal, shadowPass);
+                for (float sx : { -3.1f, 3.1f })
+                    for (float sz : { -1.6f, 1.6f })
+                        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.22f, 3.6f, 0.22f) * XMMatrixTranslation(c.pos.x + sx, cy + 1.8f, c.pos.z + sz), metal, shadowPass);
                 for (int bar = -2; bar <= 2; ++bar)
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.12f, 3.2f, 3.5f) * XMMatrixTranslation(c.pos.x + bar * 1.1f, gy + 1.8f + lift, c.pos.z), dark, false);
+                {
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.10f, 3.3f, 0.10f) * XMMatrixTranslation(c.pos.x + bar * 1.1f, cy + 1.8f, c.pos.z + 1.62f), dark, false);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.10f, 3.3f, 0.10f) * XMMatrixTranslation(c.pos.x + bar * 1.1f, cy + 1.8f, c.pos.z - 1.62f), dark, false);
+                }
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(6.4f, 0.14f, 0.12f) * XMMatrixTranslation(c.pos.x, cy + 1.8f, c.pos.z + 1.66f), heliTrim, false);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(6.4f, 0.14f, 0.12f) * XMMatrixTranslation(c.pos.x, cy + 1.8f, c.pos.z - 1.66f), heliTrim, false);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.12f, 0.14f, 3.4f) * XMMatrixTranslation(c.pos.x + 3.16f, cy + 1.8f, c.pos.z), heliTrim, false);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.12f, 0.14f, 3.4f) * XMMatrixTranslation(c.pos.x - 3.16f, cy + 1.8f, c.pos.z), heliTrim, false);
             }
-            if (c.phase >= 1 || c.phase == 0)
+
+            // Multi-part Animal Control / OKCPD utility helicopter (tapered fuselage, cockpit glass, tail boom, fin, rotors, skids, nav lights, sling cable)
+            if (c.phase >= 0)
             {
                 float hy = gy + c.heliY + ((c.phase == 3) ? c.boxLift * 0.4f : 0.0f);
-                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(5.2f, 1.6f, 1.8f) * XMMatrixTranslation(c.pos.x, hy, c.pos.z), heli, shadowPass);
-                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(9.5f, 0.08f, 0.35f) * XMMatrixRotationY(c.timer * 18.0f) * XMMatrixTranslation(c.pos.x, hy + 1.1f, c.pos.z), dark, false);
-                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.35f, 0.08f, 9.5f) * XMMatrixRotationY(c.timer * 18.0f) * XMMatrixTranslation(c.pos.x, hy + 1.1f, c.pos.z), dark, false);
+                float hYaw = std::sin(c.timer * 0.35f) * 0.18f;
+                float hPitch = (c.phase == 0) ? -0.10f : 0.02f;
+                XMMATRIX hBase = XMMatrixRotationX(hPitch) * XMMatrixRotationY(hYaw) * XMMatrixTranslation(c.pos.x, hy, c.pos.z);
+                // Main cabin fuselage + tapered nose + upper turbine cowling + gold OKC stripe
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(2.10f, 1.55f, 4.40f) * hBase, heliBody, shadowPass);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.78f, 1.12f, 1.45f) * XMMatrixTranslation(0.0f, -0.16f, 2.65f) * hBase, heliBody, shadowPass);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.25f, 0.62f, 2.60f) * XMMatrixTranslation(0.0f, 0.96f, -0.25f) * hBase, dark, shadowPass);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(2.16f, 0.22f, 4.20f) * XMMatrixTranslation(0.0f, -0.15f, -0.05f) * hBase, heliTrim, false);
+                // Wrap-around dark tinted cockpit glass canopy
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.86f, 0.88f, 1.65f) * XMMatrixTranslation(0.0f, 0.22f, 2.15f) * hBase, glassMat, false);
+                // Slim tapered tail boom + horizontal stabilizer + vertical tail fin + spinning tail rotor
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.48f, 0.56f, 4.80f) * XMMatrixTranslation(0.0f, 0.28f, -4.40f) * hBase, heliBody, shadowPass);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(1.90f, 0.10f, 0.55f) * XMMatrixTranslation(0.0f, 0.30f, -5.60f) * hBase, heliTrim, false);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.14f, 1.75f, 0.95f) * XMMatrixTranslation(0.0f, 0.92f, -6.55f) * hBase, heliBody, shadowPass);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.08f, 1.65f, 0.16f) * XMMatrixRotationX(c.timer * 28.0f) * XMMatrixTranslation(0.24f, 1.10f, -6.65f) * hBase, dark, false);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.08f, 0.16f, 1.65f) * XMMatrixRotationX(c.timer * 28.0f) * XMMatrixTranslation(0.24f, 1.10f, -6.65f) * hBase, dark, false);
+                // Twin landing skids & 4 vertical struts
+                for (float sx : { -1.18f, 1.18f })
+                {
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.12f, 0.12f, 4.60f) * XMMatrixTranslation(sx, -1.35f, 0.25f) * hBase, dark, false);
+                    for (float sz : { -1.15f, 1.35f })
+                        DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.10f, 0.72f, 0.10f) * XMMatrixTranslation(sx * 0.88f, -1.00f, sz) * hBase, dark, false);
+                }
+                // Main rotor mast + hub + spinning 4-blade main rotor
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.26f, 0.75f, 0.26f) * XMMatrixTranslation(0.0f, 1.48f, -0.10f) * hBase, metal, false);
+                XMMATRIX rotorSpin = XMMatrixRotationY(c.timer * 20.0f) * XMMatrixTranslation(0.0f, 1.84f, -0.10f) * hBase;
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(10.6f, 0.06f, 0.34f) * rotorSpin, dark, false);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.34f, 0.06f, 10.6f) * rotorSpin, dark, false);
+                // Navigation lights (red port, green starboard, flashing white tail strobe)
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.16f, 0.16f, 0.16f) * XMMatrixTranslation(-1.12f, -0.05f, 1.60f) * hBase, redNav, false);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.16f, 0.16f, 0.16f) * XMMatrixTranslation( 1.12f, -0.05f, 1.60f) * hBase, greenNav, false);
+                DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.18f, 0.18f, 0.18f) * XMMatrixTranslation( 0.00f,  1.86f, -6.55f) * hBase, strobeNav, false);
+                // Heavy steel sling cable from belly winch down to containment cage during airlift
                 if (c.phase == 3)
-                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.08f, std::max(0.5f, hy - (gy + 3.6f + c.boxLift)), 0.08f) * XMMatrixTranslation(c.pos.x, (hy + gy + 3.6f + c.boxLift) * 0.5f, c.pos.z), dark, false);
+                {
+                    float cableTop = hy - 1.25f;
+                    float cableBot = gy + 3.55f + c.boxLift;
+                    float cableLen = std::max(0.5f, cableTop - cableBot);
+                    DrawUnitBox(ctx, objectCB, fallbackWhite, XMMatrixScaling(0.10f, cableLen, 0.10f) * XMMatrixTranslation(c.pos.x, (cableTop + cableBot) * 0.5f, c.pos.z), dark, false);
+                }
             }
         }
         for (const auto& sc : gp.shellCasings)

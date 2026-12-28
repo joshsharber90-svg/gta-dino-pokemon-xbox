@@ -113,16 +113,16 @@
     {
       "path": "audio/police_siren.wav",
       "version": "3.3.0",
-      "sha256": "da1e4f22e60977cb1adf6cc80e5ab36908e01fe71fb0495d7512bbbecea04eaa",
+      "sha256": "926e9ed285b30f172579875703b5fb08f4eda2f1f890372bf274f0d9585446ec",
       "size": 352844,
       "bytes": 352844
     },
     {
       "path": "audio/police_siren_yelp.wav",
       "version": "3.3.0",
-      "sha256": "e71f68824ded81e3acbc563a07d393eafdaeb2d3c3c9fee8b180153d94f43b50",
-      "size": 211724,
-      "bytes": 211724
+      "sha256": "a21dc507db9b8e47b37bedc6b9d9ee9c21fc7955297296e99df952d279a313f1",
+      "size": 176444,
+      "bytes": 176444
     },
     {
       "path": "audio/rain_ambience_loop.wav",

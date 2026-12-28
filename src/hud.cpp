@@ -901,7 +901,7 @@ void HudRenderer::DrawMenuOverlay(
                 DrawTextFitted(x + 8, yy, mw - 48.0f, tsc2, (sel ? "> " : "  ") + label, sel ? XMFLOAT4{ 1, 0.95f, 0.65f, 1 } : XMFLOAT4{ 0.92f, 0.94f, 0.98f, 1 });
             };
             prepRow(mx + 16, yy, mw - 32, p.menuCursor == 0, "DINO < " + sp.name + (d.isRental ? " (STARTER RENTAL)" : "") + " >   " + std::to_string(di + 1) + "/" + std::to_string(p.dinos.size()), tsc); yy += st;
-            DrawText(mx + 30, yy, tsc * 0.72f, "BATTLE LV " + std::to_string(d.trainerLevel) + "/50   XP " + std::to_string(d.trainerXp) + "/" + std::to_string(gp.PkXpForNextLevel(d.trainerLevel)) + "   BOND " + std::to_string(d.bond) + "/100   TYPE " + std::string(GameplayState::PkOfficialTypeName(GameplayState::PkOfficialType1(d.speciesIdx))) + "/" + GameplayState::PkOfficialTypeName(GameplayState::PkOfficialType2(d.speciesIdx)) + "   IV " + std::to_string(d.ivAtk) + "   EV " + std::to_string(d.evAtk + d.evHp + d.evDef + d.evSpA + d.evSpD + d.evSpe) + "/510", { 0.95f, 0.88f, 0.55f, 1 }); yy += st * 0.85f;
+            DrawTextFitted(mx + 30, yy, mw - 54.0f, tsc * 0.72f, "BATTLE LV " + std::to_string(d.trainerLevel) + "/50   XP " + std::to_string(d.trainerXp) + "/" + std::to_string(gp.PkXpForNextLevel(d.trainerLevel)) + "   BOND " + std::to_string(d.bond) + "/100   TYPE " + std::string(GameplayState::PkOfficialTypeName(GameplayState::PkOfficialType1(d.speciesIdx))) + "/" + GameplayState::PkOfficialTypeName(GameplayState::PkOfficialType2(d.speciesIdx)) + "   IV " + std::to_string(d.ivAtk) + "   EV " + std::to_string(d.evAtk + d.evHp + d.evDef + d.evSpA + d.evSpD + d.evSpe) + "/510", { 0.95f, 0.88f, 0.55f, 1 }); yy += st * 0.85f;
             DrawText(mx + 30, yy, tsc * 0.72f, "TRAINING  HP+" + std::to_string(d.trainHp) + "  ATK+" + std::to_string(d.trainAtk) + "  DEF+" + std::to_string(d.trainDef) + "  SPD+" + std::to_string(d.trainSpd), { 0.75f, 0.90f, 1.0f, 1 }); yy += st;
             prepRow(mx + 16, yy, mw - 32, p.menuCursor == 1, "TRAINING DRILL ($60)  - RAISES A STAT + BOND", tsc); yy += st;
             prepRow(mx + 16, yy, mw - 32, p.menuCursor == 2, "FEED TREAT  - BOND UP   (TREATS: " + std::to_string(p.treats) + ")", tsc); yy += st;
@@ -941,7 +941,7 @@ void HudRenderer::DrawMenuOverlay(
                     std::string st = GameplayState::PkStatusName(b.status);
                     auto stageTxt = [](const char* n, int v) { return v == 0 ? std::string() : (std::string(" ") + n + (v > 0 ? "+" : "") + std::to_string(v)); };
                     std::string stages = stageTxt("ATK", b.stageAtk) + stageTxt("DEF", b.stageDef) + stageTxt("SPA", b.stageSpA) + stageTxt("SPD", b.stageSpD) + stageTxt("SPE", b.stageSpe);
-                    DrawText(bx, barY + 58, tsc * 0.66f, types + (st.empty() ? "" : ("   " + st)) + stages, st.empty() ? XMFLOAT4{ 0.95f, 0.90f, 0.60f, 1 } : XMFLOAT4{ 1.0f, 0.62f, 0.35f, 1 });
+                    DrawTextFitted(bx, barY + 58, bw, tsc * 0.66f, types + (st.empty() ? "" : ("   " + st)) + stages, st.empty() ? XMFLOAT4{ 0.95f, 0.90f, 0.60f, 1 } : XMFLOAT4{ 1.0f, 0.62f, 0.35f, 1 });
                 }
             }
             if (gp.pk.bannerTimer > 0.0f && !gp.pk.banner.empty())

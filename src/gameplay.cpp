@@ -4101,15 +4101,21 @@ void GameplayState::UpdateWorldGameplay(
                 float baseYaw = std::atan2(dx, dz);
                 float steerYaw = baseYaw;
                 static const float kPedProbes[5] = { 0.0f, 0.55f, -0.55f, 1.15f, -1.15f };
+                static thread_local std::vector<int> nearBldsFlee;
+                bldGrid.QueryRadius(ped.pos.x, ped.pos.z, 6.0f, nearBldsFlee);
                 for (float off : kPedProbes)
                 {
                     float ty = baseYaw + off;
                     float px = ped.pos.x + std::sin(ty) * 2.2f;
                     float pz = ped.pos.z + std::cos(ty) * 2.2f;
                     bool hitWall = false;
-                    for (const auto& ab : colliders)
+                    for (int bIdx : nearBldsFlee)
+                    {
+                        if (bIdx < 0 || bIdx >= static_cast<int>(colliders.size())) continue;
+                        const auto& ab = colliders[static_cast<size_t>(bIdx)];
                         if (ab.maxPt.y >= 1.2f && px + 0.5f > ab.minPt.x && px - 0.5f < ab.maxPt.x && pz + 0.5f > ab.minPt.z && pz - 0.5f < ab.maxPt.z)
                         { hitWall = true; break; }
+                    }
                     if (!hitWall) { steerYaw = ty; break; }
                 }
                 ped.pos.x += std::sin(steerYaw) * spd * dt;
@@ -4188,6 +4194,8 @@ void GameplayState::UpdateWorldGameplay(
                     float baseYaw = std::atan2(safeVel.x, safeVel.y);
                     float steerYaw = baseYaw;
                     static const float kWalkProbes[5] = { 0.0f, 0.55f, -0.55f, 1.15f, -1.15f };
+                    static thread_local std::vector<int> nearBldsWalk;
+                    bldGrid.QueryRadius(ped.pos.x, ped.pos.z, 6.0f, nearBldsWalk);
                     bool foundClear = false;
                     for (float off : kWalkProbes)
                     {
@@ -4195,9 +4203,13 @@ void GameplayState::UpdateWorldGameplay(
                         float px = ped.pos.x + std::sin(ty) * 2.1f;
                         float pz = ped.pos.z + std::cos(ty) * 2.1f;
                         bool hitW = false;
-                        for (const auto& ab : colliders)
+                        for (int bIdx : nearBldsWalk)
+                        {
+                            if (bIdx < 0 || bIdx >= static_cast<int>(colliders.size())) continue;
+                            const auto& ab = colliders[static_cast<size_t>(bIdx)];
                             if (ab.maxPt.y >= 1.2f && px + 0.5f > ab.minPt.x && px - 0.5f < ab.maxPt.x && pz + 0.5f > ab.minPt.z && pz - 0.5f < ab.maxPt.z)
                             { hitW = true; break; }
+                        }
                         if (!hitW) { steerYaw = ty; foundClear = true; break; }
                     }
                     if (!foundClear) ped.nextWp = (ped.nextWp + 1) % ped.waypoints.size();
@@ -11735,7 +11747,7 @@ void GameplayState::UpdateCarnivoreHuntsAndContainment(float dt, int activePlaye
                 PlayerState& p = players[wd.huntPersonIdx];
                 p.hp = std::max(0.0f, p.hp - 55.0f);
                 p.cameraShakeTimer = std::max(p.cameraShakeTimer, 0.55f);
-                if (p.hp <= 0.0f) { p.respawnTimer = 4.0f; }
+                if (p.hp <= 0.0f) { TriggerPlayerDown(p, "DEVOURED BY CARNIVORE! RESPAWNING...", false, audio); }
             }
             audio.Play(SfxId::DinoRoarLarge, 1.0f, species.empty() ? 0.8f : species[std::clamp(wd.speciesIdx, 0, static_cast<int>(species.size()) - 1)].roarPitch);
             SpawnDustBurst(wd.pos, { 0.0f, 1.0f, 0.0f }, 10);
@@ -11757,12 +11769,23 @@ void GameplayState::UpdateCarnivoreHuntsAndContainment(float dt, int activePlaye
                     float a = static_cast<float>(r) * 1.5708f + 0.4f;
                     containment.responderPos[r] = { wd.pos.x + std::cos(a) * 26.0f, 0.0f, wd.pos.z + std::sin(a) * 26.0f };
                 }
+                float nearestPlDist = 9999.0f;
                 for (int pl = 0; pl < activePlayers; ++pl)
                 {
-                    players[pl].toastText = "ANIMAL CONTROL DISPATCHED: TRANQUILIZER TEAM EN ROUTE";
-                    players[pl].toastTimer = 4.0f;
+                    float dPl = physics::Dist2D(players[pl].pos, wd.pos);
+                    nearestPlDist = std::min(nearestPlDist, dPl);
+                    if (dPl < 85.0f)
+                    {
+                        players[pl].toastText = "ANIMAL CONTROL DISPATCHED: TRANQUILIZER TEAM EN ROUTE";
+                        players[pl].toastTimer = 4.0f;
+                    }
                 }
-                audio.Play(SfxId::PoliceSiren, 0.7f, 1.0f);
+                // Distance-gated quiet dispatch cue (NEVER blast a global 4s PoliceSiren one-shot)
+                if (nearestPlDist < 85.0f)
+                {
+                    float atten = 1.0f - (nearestPlDist / 85.0f);
+                    audio.Play(SfxId::CarHorn, 0.24f * atten * atten, 1.15f);
+                }
             }
         }
     }
@@ -11838,6 +11861,7 @@ void GameplayState::UpdateCarnivoreHuntsAndContainment(float dt, int activePlaye
             containment.foughtBack = true;
             containment.phase = 4;
             containment.timer = 0.0f;
+            containment.dartTimer = 1.8f;
         }
         if (dino.tranqDarts >= 3 && containment.phase == 1)
         {
@@ -11860,13 +11884,23 @@ void GameplayState::UpdateCarnivoreHuntsAndContainment(float dt, int activePlaye
         }
         if (containment.respondersDown >= 2)
         {
-            // remaining team still sedates it after a struggle, not an instant capture
-            dino.tranqDarts++;
-            if (dino.tranqDarts >= 5)
+            // Remaining team fires timed tranquilizer darts (~2.0s apart) so the fight-back plays out over several seconds
+            containment.dartTimer -= dt;
+            if (containment.dartTimer <= 0.0f)
             {
-                dino.sedateTimer = 14.0f;
-                containment.phase = 2;
-                containment.timer = 0.0f;
+                containment.dartTimer = 2.0f;
+                dino.tranqDarts++;
+                float nearestD = 9999.0f;
+                for (int pl = 0; pl < activePlayers; ++pl)
+                    nearestD = std::min(nearestD, physics::Dist2D(players[pl].pos, dino.pos));
+                if (nearestD < 85.0f)
+                    audio.Play(SfxId::LassoThrow, 0.45f * (1.0f - nearestD / 85.0f), 1.45f);
+                if (dino.tranqDarts >= 5)
+                {
+                    dino.sedateTimer = 14.0f;
+                    containment.phase = 2;
+                    containment.timer = 0.0f;
+                }
             }
         }
     }

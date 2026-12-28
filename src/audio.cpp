@@ -234,18 +234,20 @@ void AudioEngine::SynthesizeAll()
         return std::tanh((sub + crackle) * 2.4f) * 0.98f;
     });
 
-    // PoliceSiren: long GTA-style rising/falling wail
-    makeBuf(SfxId::PoliceSiren, 0.85f, [](float t, float u, auto& /*noise*/) {
+    // PoliceSiren: warm low-pitched wail strictly below 600 Hz (340-540 Hz)
+    makeBuf(SfxId::PoliceSiren, 2.00f, [](float t, float u, auto& /*noise*/) {
         float env = std::sin(3.14159f * u);
-        float f = 640.0f + 490.0f * std::sin(3.14159f * u);
-        return std::tanh(std::sin(TWO_PI * f * t) * 1.55f) * env * 0.44f;
+        // Phase integral of f(t) = 440 - 100*cos(pi*t): phi(t) = 2*pi*(440*t - (100/pi)*sin(pi*t))
+        float phi = TWO_PI * (440.0f * t - (100.0f / 3.14159265f) * std::sin(3.14159265f * t));
+        return std::sin(phi) * env * 0.34f;
     });
 
-    // PoliceSirenYelp: urgent high-tempo pursuit yelp when cruisers close in
-    makeBuf(SfxId::PoliceSirenYelp, 0.52f, [](float t, float u, auto& /*noise*/) {
+    // PoliceSirenYelp: rhythmic warm pursuit yelp strictly below 600 Hz (360-540 Hz)
+    makeBuf(SfxId::PoliceSirenYelp, 1.00f, [](float t, float u, auto& /*noise*/) {
         float env = std::sin(3.14159f * u);
-        float f = 760.0f + 560.0f * std::sin(TWO_PI * 5.8f * t);
-        return std::tanh(std::sin(TWO_PI * f * t) * 1.65f) * env * 0.46f;
+        // Phase integral of f(t) = 450 - 90*cos(6*pi*t)
+        float phi = TWO_PI * (450.0f * t - (90.0f / (6.0f * 3.14159265f)) * std::sin(6.0f * 3.14159265f * t));
+        return std::sin(phi) * env * 0.36f;
     });
 
     // WastedSting: deep cinematic bass-drop + echoing low drone for iconic GTA 'wasted' sequence
