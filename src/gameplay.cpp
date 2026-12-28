@@ -6095,7 +6095,7 @@ void GameplayState::HandleMountToggle(PlayerState& p, AudioEngine& audio)
             p.hasParachute = true;
             p.parachuteOpen = false;
             p.velY = std::max(p.velY, -1.5f);
-            p.toastText = "Bailed out! Press [A] anytime to open Parachute!";
+            p.toastText = "Bailed out! Press [A] / [X] anytime to open Parachute!";
             p.toastTimer = 3.2f;
             audio.Play(SfxId::DinoWingFlap, 0.72f, 1.15f);
             return;
@@ -8582,22 +8582,15 @@ void GameplayState::UpdatePlayer(
         if (in.btnB && !p.grounded && p.ridingDinoIdx < 0 && p.velY < -2.0f)
             p.parkourRollTimer = 0.45f;
 
-        // v4.5.0: Open parachute anytime mid-fall with [A]/[X], AND automatic reserve deployment before impact so flying bail-outs ALWAYS land safely (0 fall damage)!
-        if (!p.grounded && p.ridingDinoIdx < 0 && p.hasParachute && !p.parachuteOpen)
+        // v4.5.1: Strictly manual parachute deployment via [A]/[X] — fast freefall until player presses deploy, never auto-deploys!
+        if (!p.grounded && p.ridingDinoIdx < 0 && p.hasParachute && !p.parachuteOpen && (in.btnA || in.btnX) && p.pos.y > supportY + 1.2f)
         {
-            const bool manualOpen = (in.btnA || in.btnX) && p.pos.y > supportY + 1.2f;
-            const bool autoReserve = (p.velY < -3.0f) && ((p.pos.y - supportY) <= 12.0f || (p.fallPeakY - p.pos.y) >= 3.5f);
-            if (manualOpen || autoReserve)
-            {
-                p.parachuteOpen = true;
-                p.velY = std::max(p.velY, -5.6f);
-                p.fallPeakY = p.pos.y;
-                p.toastText = autoReserve && !manualOpen
-                    ? "Auto-Parachute Deployed! Glide with [LS] for a safe landing!"
-                    : "Parachute Deployed! Glide with [LS] for a safe landing!";
-                p.toastTimer = 2.4f;
-                audio.Play(SfxId::DinoWingFlap, 0.80f, 0.90f);
-            }
+            p.parachuteOpen = true;
+            p.velY = std::max(p.velY, -5.6f);
+            p.fallPeakY = p.pos.y;
+            p.toastText = "Parachute Deployed! Glide with [LS] for a safe landing!";
+            p.toastTimer = 2.4f;
+            audio.Play(SfxId::DinoWingFlap, 0.80f, 0.90f);
         }
 
         if (!p.grounded || p.pos.y > supportY)

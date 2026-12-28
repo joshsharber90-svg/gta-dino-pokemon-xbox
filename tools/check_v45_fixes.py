@@ -39,7 +39,7 @@ check("1a_truetype_atlas_1024_rgba", im.size == (1024, 1024) and im.mode == "RGB
 check("1b_truetype_smooth_antialiasing", mid_aa > 5000, f"anti-aliased edge pixels={mid_aa}")
 check("1c_truetype_95_mixed_case_glyphs", "kHudFontGlyphs[95]" in font_h and "'a'" in font_h and "'Z'" in font_h)
 check("1d_hud_uses_proportional_truetype", "kHudFontGlyphs[c - 32]" in hud_h and "kHudFontGlyphs[c - 32]" in hud_cpp and "kHudWhiteU0" in hud_cpp)
-check("1e_version_bumped_4_5_0", 'Version="4.5.0.0"' in manifest_xml and "v4.5.0" in hud_cpp)
+check("1e_version_bumped_4_5_1", 'Version="4.5.1.0"' in manifest_xml and "v4.5.1" in hud_cpp)
 
 # 2. Paycom Center Pokemon Battle Arena UI (ZERO giant black box!)
 pk_pos = hud_cpp.find("if (p.menu == MenuMode::ArenaModeSelect || p.menu == MenuMode::TrainerPrep || p.menu == MenuMode::PokemonBattle")
@@ -69,7 +69,7 @@ check("4b_live_rider_bone_bob_coupling", "Couple rider directly to live dino str
 check("4c_continuous_pteranodon_wing_flap", "std::max(p.flapAmp, 0.42f)" in city_cpp)
 check("4d_brachiosaurus_camera_pullback", "float giantPad = std::max(0.0f, dinoEffH - 4.2f);" in rend_cpp)
 check("4e_auto_parachute_on_flying_bailout", "p.hasParachute = true;" in gp_cpp and "kParachuteSafeDescentMps = -5.6f" in gp_cpp and "!landedWithParachute" in gp_cpp)
-check("4f_3d_parachute_canopy_and_hud_prompt", "Curved 5-cell ram-air parachute canopy" in city_cpp and "[A] OPEN PARACHUTE" in hud_cpp)
+check("4f_3d_parachute_canopy_and_hud_prompt", "Curved 5-cell ram-air parachute canopy" in city_cpp and "[A] / [X] OPEN PARACHUTE" in hud_cpp)
 
 # 5. Driving Physics: Post-Bump Lateral Damping, Flipped Car Stability, Cop PIT Cooldown, Car-vs-Dino Collision
 check("5a_post_bump_lateral_tire_damping", "float vLat = (v.velX * rX + v.velZ * rZ) * 0.42f;" in gp_cpp)
@@ -223,9 +223,12 @@ check("10c_all_arena_floor_slabs_top_le_zero_and_non_coplanar",
       len(arena_floor_re) >= 4 and len(bad_slabs) == 0 and not coplanar and zero_count == 1,
       f"tops={slab_tops}, bad={bad_slabs}, coplanar={coplanar}")
 
-# 10d: Parachute automatic reserve deployment + respawn/death reset
-check("10d_parachute_auto_reserve_and_respawn_reset",
-      "const bool autoReserve = (p.velY < -3.0f)" in gp_cpp and
+# 10d: Strictly manual parachute deployment ([A]/[X] only, NO auto-reserve!) + respawn/death reset
+check("10d_parachute_manual_only_and_respawn_reset",
+      "autoReserve" not in gp_cpp and
+      "p.hasParachute = true;" in gp_cpp and
+      "(in.btnA || in.btnX) && p.pos.y > supportY + 1.2f" in gp_cpp and
+      "kParachuteSafeDescentMps = -5.6f" in gp_cpp and
       "p.isFlying = false;\n    p.hasParachute = false;\n    p.parachuteOpen = false;" in gp_cpp)
 
 # 10e: Rooftop landings — no upper altitude cap (zero high-speed tunneling), keeps 0.52m upward step-up cap

@@ -1269,8 +1269,8 @@ void HudRenderer::DrawMenuOverlay(
     {
         float pStep = compactMenu ? 36.0f : 54.0f;
         float pyCur = py + (compactMenu ? 18.0f : 26.0f);
-        DrawTextFitted(px + 26, pyCur + 2, pw - 52, sc * 1.25f, "PAUSE MENU  -  OKC 1:1 (v4.5.0)", { 0.0f, 0.0f, 0.0f, 0.92f });
-        DrawTextFitted(px + 24, pyCur,     pw - 52, sc * 1.25f, "PAUSE MENU  -  OKC 1:1 (v4.5.0)", { 1.00f, 0.88f, 0.36f, 1.0f });
+        DrawTextFitted(px + 26, pyCur + 2, pw - 52, sc * 1.25f, "PAUSE MENU  -  OKC 1:1 (v4.5.1)", { 0.0f, 0.0f, 0.0f, 0.92f });
+        DrawTextFitted(px + 24, pyCur,     pw - 52, sc * 1.25f, "PAUSE MENU  -  OKC 1:1 (v4.5.1)", { 1.00f, 0.88f, 0.36f, 1.0f });
         pyCur += pStep * 1.18f;
         int rowOff = 0;
         drawRow(0, pyCur, "RESUME GAME"); pyCur += pStep;
@@ -1515,7 +1515,7 @@ void HudRenderer::DrawPlayerViewportHud(
     // v4.5.0: Auto-parachute prompt when jumping off a flying dinosaur (boxless crisp TrueType text)
     if (p.menu == MenuMode::None && p.hasParachute && !p.grounded && p.ridingDinoIdx < 0 && p.drivingVehicleIdx < 0 && p.pos.y > 3.0f)
     {
-        std::string pTxt = p.parachuteOpen ? "PARACHUTE OPEN  [LS: GLIDE]  SAFE LANDING" : "[A] OPEN PARACHUTE";
+        std::string pTxt = p.parachuteOpen ? "PARACHUTE OPEN  [LS: GLIDE]  SAFE LANDING" : "[A] / [X] OPEN PARACHUTE";
         float pSc = (vp.h < 600.0f) ? 1.45f : 1.95f;
         float tw = MeasureTextWidth(pTxt, pSc);
         DrawText(vp.x + (vp.w - tw) * 0.5f, vp.y + vp.h * 0.74f, pSc, pTxt,
